@@ -65,12 +65,12 @@
 - [x] Create `constants/config.ts` with environment variable exports
 - [x] **Test**: Log config values (ensure they load correctly)
 
-### 1.5 Configure NativeWind v4
-- [ ] Create `tailwind.config.js` with custom theme colors
-- [ ] Update `babel.config.js` with NativeWind plugin
-- [ ] Create `global.css` with Tailwind directives
-- [ ] Set up theme colors matching design system
-- [ ] **Test**: Apply Tailwind classes to a View component
+### 1.5 Configure NativeWind v4 ✅
+- [x] Create `tailwind.config.js` with custom theme colors
+- [x] Update `babel.config.js` with NativeWind plugin
+- [x] Create `global.css` with Tailwind directives
+- [x] Set up theme colors matching design system
+- [x] **Test**: Apply Tailwind classes to a View component (TypeScript compiles ✓, iOS test pending environment setup)
 
 ### 1.6 Configure Expo Router
 - [ ] Update `app.json` with Expo Router scheme
