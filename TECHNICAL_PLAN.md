@@ -45,13 +45,13 @@
 - [x] Install sharing: `expo-sharing`
 - [x] **Test**: Build runs without dependency errors
 
-### 1.3 Install UI & Styling Dependencies
-- [ ] Install NativeWind v4: `nativewind@^4.0.0 tailwindcss`
-- [ ] Install icon library: `lucide-react-native`
-- [ ] Install gesture handler: `react-native-gesture-handler`
-- [ ] Install reanimated: `react-native-reanimated`
-- [ ] Install safe area context: `react-native-safe-area-context`
-- [ ] **Test**: Import and render a Lucide icon
+### 1.3 Install UI & Styling Dependencies ✅
+- [x] Install NativeWind v4: `nativewind@^4.0.0 tailwindcss`
+- [x] Install icon library: `lucide-react-native`
+- [x] Install gesture handler: `react-native-gesture-handler`
+- [x] Install reanimated: `react-native-reanimated`
+- [x] Install safe area context: `react-native-safe-area-context`
+- [x] **Test**: Import and render a Lucide icon
 
 ### 1.4 Configure Development Environment
 - [ ] Create `.env.local` with placeholder keys:
