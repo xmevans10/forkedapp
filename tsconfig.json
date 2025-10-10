@@ -1,6 +1,38 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true
-  }
+    "strict": true,
+    "strictNullChecks": true,
+    "noImplicitAny": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "@components/*": ["components/*"],
+      "@components": ["components"],
+      "@stores/*": ["stores/*"],
+      "@stores": ["stores"],
+      "@services/*": ["services/*"],
+      "@services": ["services"],
+      "@types/*": ["types/*"],
+      "@types": ["types"],
+      "@constants/*": ["constants/*"],
+      "@constants": ["constants"],
+      "@utils/*": ["utils/*"],
+      "@utils": ["utils"],
+      "@hooks/*": ["hooks/*"],
+      "@hooks": ["hooks"]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
 }

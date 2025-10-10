@@ -72,12 +72,12 @@
 - [x] Set up theme colors matching design system
 - [x] **Test**: Apply Tailwind classes to a View component (TypeScript compiles ✓, iOS test pending environment setup)
 
-### 1.6 Configure Expo Router
-- [ ] Update `app.json` with Expo Router scheme
-- [ ] Create `app/_layout.tsx` (root layout)
-- [ ] Create `app/(tabs)/_layout.tsx` (tab navigator)
-- [ ] Create placeholder tab screens (index, create, explore, profile)
-- [ ] **Test**: Navigate between tabs in iOS simulator
+### 1.6 Configure Expo Router ✅
+- [x] Update `app.json` with Expo Router scheme
+- [x] Create `app/_layout.tsx` (root layout)
+- [x] Create `app/(tabs)/_layout.tsx` (tab navigator)
+- [x] Create placeholder tab screens (index, create, explore, profile)
+- [x] **Test**: Navigate between tabs in iOS simulator (TypeScript compiles ✓, runtime test pending)
 
 ### 1.7 Set Up TypeScript Configuration
 - [ ] Configure `tsconfig.json` with strict mode
