@@ -53,17 +53,17 @@
 - [x] Install safe area context: `react-native-safe-area-context`
 - [x] **Test**: Import and render a Lucide icon
 
-### 1.4 Configure Development Environment
-- [ ] Create `.env.local` with placeholder keys:
+### 1.4 Configure Development Environment ✅
+- [x] Create `.env.local` with placeholder keys:
   ```
   EXPO_PUBLIC_SUPABASE_URL=your-supabase-url
   EXPO_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
   OPENAI_API_KEY=your-openai-key
   ```
-- [ ] Create `.env.example` (without sensitive values)
-- [ ] Add `.env.local` to `.gitignore`
-- [ ] Create `constants/config.ts` with environment variable exports
-- [ ] **Test**: Log config values (ensure they load correctly)
+- [x] Create `.env.example` (without sensitive values)
+- [x] Add `.env.local` to `.gitignore`
+- [x] Create `constants/config.ts` with environment variable exports
+- [x] **Test**: Log config values (ensure they load correctly)
 
 ### 1.5 Configure NativeWind v4
 - [ ] Create `tailwind.config.js` with custom theme colors
