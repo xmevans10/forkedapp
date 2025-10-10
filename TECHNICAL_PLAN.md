@@ -34,16 +34,16 @@
 - [x] Create index.ts barrel exports for each directory
 - [x] **Test**: Run `npm start` and verify app loads in iOS simulator
 
-### 1.2 Install Core Dependencies
-- [ ] Install Supabase client: `@supabase/supabase-js`
-- [ ] Install OpenAI SDK: `openai`
-- [ ] Install Zustand: `zustand`
-- [ ] Install Expo Router: `expo-router`
-- [ ] Install secure storage: `expo-secure-store`
-- [ ] Install image picker: `expo-image-picker`
-- [ ] Install file system: `expo-file-system`
-- [ ] Install sharing: `expo-sharing`
-- [ ] **Test**: Build runs without dependency errors
+### 1.2 Install Core Dependencies ✅
+- [x] Install Supabase client: `@supabase/supabase-js`
+- [x] Install OpenAI SDK: `openai`
+- [x] Install Zustand: `zustand`
+- [x] Install Expo Router: `expo-router`
+- [x] Install secure storage: `expo-secure-store`
+- [x] Install image picker: `expo-image-picker`
+- [x] Install file system: `expo-file-system`
+- [x] Install sharing: `expo-sharing`
+- [x] **Test**: Build runs without dependency errors
 
 ### 1.3 Install UI & Styling Dependencies
 - [ ] Install NativeWind v4: `nativewind@^4.0.0 tailwindcss`
