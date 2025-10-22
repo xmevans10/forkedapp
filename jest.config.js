@@ -1,0 +1,32 @@
+module.exports = {
+  preset: 'jest-expo',
+  testMatch: [
+    '<rootDir>/**/__tests__/**/*.(spec|test).[jt]s?(x)',
+    '<rootDir>/**/*.(spec|test).[jt]s?(x)',
+  ],
+  setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
+  transformIgnorePatterns: [
+    'node_modules/(?!(?:@react-native|react-native|@react-native-async-storage|@react-navigation|react-clone-referenced-element|react-native-gesture-handler|expo-.*|@expo|expo-modules-core|@unimodules)/)',
+  ],
+  moduleNameMapper: {
+    '^@components/(.*)$': '<rootDir>/components/$1',
+    '^@components$': '<rootDir>/components',
+    '^@stores/(.*)$': '<rootDir>/stores/$1',
+    '^@stores$': '<rootDir>/stores',
+    '^@services/(.*)$': '<rootDir>/services/$1',
+    '^@services$': '<rootDir>/services',
+    '^@types/(.*)$': '<rootDir>/types/$1',
+    '^@types$': '<rootDir>/types',
+    '^@constants/(.*)$': '<rootDir>/constants/$1',
+    '^@constants$': '<rootDir>/constants',
+    '^@utils/(.*)$': '<rootDir>/utils/$1',
+    '^@utils$': '<rootDir>/utils',
+    '^@hooks/(.*)$': '<rootDir>/hooks/$1',
+    '^@hooks$': '<rootDir>/hooks',
+    '^@contexts/(.*)$': '<rootDir>/contexts/$1',
+    '^@contexts$': '<rootDir>/contexts',
+    '^@qa/(.*)$': '<rootDir>/qa-evidence/$1',
+  },
+  moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json'],
+  clearMocks: true,
+};

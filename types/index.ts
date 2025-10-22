@@ -1,7 +1,18 @@
 // Barrel export for TypeScript types
 
+// Re-export database types
+export * from './database';
+
+// Re-export billing types
+export * from './billing';
+
 // Base types
 export type UUID = string;
+
+// Recipe types
+// Note: lowercase to match database.ts and RecipeSchema
+export type Difficulty = 'easy' | 'medium' | 'hard';
+export type MealType = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
 
 // Theme types
 export type ThemeMode = 'light' | 'dark' | 'auto';

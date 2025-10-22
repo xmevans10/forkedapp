@@ -1,0 +1,379 @@
+/**
+ * Database types for Supabase tables
+ * Auto-generated from schema, keep in sync with migrations
+ */
+
+import { z } from 'zod';
+
+export type UUID = string;
+export type Timestamp = string;
+
+// User profile
+export interface User {
+  id: UUID;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface UserInsert extends Omit<User, 'created_at' | 'updated_at'> {}
+export interface UserUpdate extends Partial<Omit<User, 'id' | 'created_at' | 'updated_at'>> {}
+
+// Recipe
+export interface Recipe {
+  id: UUID;
+  user_id: UUID;
+  title: string;
+  prompt: string;
+  description: string | null;
+  caption: string | null;
+  image_url: string | null;
+  ingredients: Ingredient[];
+  steps: RecipeStep[];
+  style: string | null;
+  dietary_tags: string[];
+  difficulty: 'easy' | 'medium' | 'hard' | null;
+  prep_time: number | null;
+  cook_time: number | null;
+  servings: number | null;
+  meal_type: string | null;
+  spice_level: string | null;
+  course_type: string | null;
+  custom_tags: string[];
+  is_public: boolean;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface Ingredient {
+  name: string;
+  amount: string;
+  unit?: string;
+}
+
+export interface RecipeStep {
+  step: number;
+  instruction: string;
+  duration?: number; // in minutes
+}
+
+export interface RecipeInsert extends Omit<Recipe, 'id' | 'created_at' | 'updated_at'> {}
+export interface RecipeUpdate extends Partial<Omit<Recipe, 'id' | 'user_id' | 'created_at' | 'updated_at'>> {}
+
+// Recipe with author info and counts (from get_recipe_feed function)
+export interface RecipeFeedItem {
+  id: UUID;
+  user_id: UUID;
+  title: string;
+  description: string | null;
+  image_url: string | null;
+  style: string | null;
+  dietary_tags: string[];
+  difficulty: 'easy' | 'medium' | 'hard' | null;
+  prep_time: number | null;
+  cook_time: number | null;
+  servings: number | null;
+  created_at: Timestamp;
+  author_username: string;
+  author_display_name: string | null;
+  author_avatar_url: string | null;
+  likes_count: number;
+  remixes_count: number;
+  is_liked: boolean;
+  is_saved: boolean;
+}
+
+// Like
+export interface Like {
+  id: UUID;
+  user_id: UUID;
+  recipe_id: UUID;
+  created_at: Timestamp;
+}
+
+export interface LikeInsert extends Omit<Like, 'id' | 'created_at'> {}
+
+// Save/Bookmark
+export interface Save {
+  id: UUID;
+  user_id: UUID;
+  recipe_id: UUID;
+  created_at: Timestamp;
+}
+
+export interface SaveInsert extends Omit<Save, 'id' | 'created_at'> {}
+
+// Follow
+export interface Follow {
+  id: UUID;
+  follower_id: UUID;
+  following_id: UUID;
+  created_at: Timestamp;
+}
+
+export interface FollowInsert extends Omit<Follow, 'id' | 'created_at'> {}
+
+// Remix
+export interface Remix {
+  id: UUID;
+  original_recipe_id: UUID;
+  remixed_recipe_id: UUID;
+  created_at: Timestamp;
+}
+
+export interface RemixInsert extends Omit<Remix, 'id' | 'created_at'> {}
+
+// Comment
+export interface Comment {
+  id: UUID;
+  recipe_id: UUID;
+  user_id: UUID;
+  comment_text: string;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface CommentInsert extends Omit<Comment, 'id' | 'created_at' | 'updated_at'> {}
+
+// Comment with author info (from get_recipe_comments function)
+export interface CommentWithAuthor {
+  id: UUID;
+  recipe_id: UUID;
+  user_id: UUID;
+  comment_text: string;
+  created_at: Timestamp;
+  author_username: string;
+  author_display_name: string | null;
+  author_avatar_url: string | null;
+}
+
+// User statistics (from get_user_stats function)
+export interface UserStats {
+  recipes_count: number;
+  followers_count: number;
+  following_count: number;
+  total_likes_received: number;
+}
+
+// Search filters
+export interface RecipeSearchFilters {
+  query?: string;
+  dietary_tags?: string[];
+  style?: string;
+  limit?: number;
+  offset?: number;
+}
+
+// Database function responses
+export interface RecipeSearchResult {
+  id: UUID;
+  user_id: UUID;
+  title: string;
+  description: string | null;
+  image_url: string | null;
+  style: string | null;
+  dietary_tags: string[];
+  difficulty: 'easy' | 'medium' | 'hard' | null;
+  prep_time: number | null;
+  cook_time: number | null;
+  servings: number | null;
+  created_at: Timestamp;
+  author_username: string;
+  author_display_name: string | null;
+  author_avatar_url: string | null;
+  likes_count: number;
+  is_liked: boolean;
+  is_saved: boolean;
+}
+
+export interface SavedRecipe {
+  id: UUID;
+  user_id: UUID;
+  title: string;
+  description: string | null;
+  image_url: string | null;
+  style: string | null;
+  dietary_tags: string[];
+  created_at: Timestamp;
+  saved_at: Timestamp;
+  author_username: string;
+  author_display_name: string | null;
+  author_avatar_url: string | null;
+}
+
+// Notification types
+export type NotificationType = 'follow' | 'like' | 'remix' | 'comment';
+
+export interface Notification {
+  id: UUID;
+  user_id: UUID;
+  actor_id: UUID;
+  type: NotificationType;
+  recipe_id: UUID | null;
+  message: string;
+  is_read: boolean;
+  created_at: Timestamp;
+}
+
+export interface NotificationWithDetails extends Notification {
+  actor_username: string;
+  actor_display_name: string | null;
+  actor_avatar_url: string | null;
+  recipe_title: string | null;
+}
+
+export interface NotificationInsert extends Omit<Notification, 'id' | 'created_at'> {}
+
+// Dietary restriction options
+export const DIETARY_TAGS = [
+  'vegan',
+  'vegetarian',
+  'gluten-free',
+  'dairy-free',
+  'nut-free',
+  'keto',
+  'paleo',
+  'low-carb',
+  'high-protein',
+  'halal',
+  'kosher',
+] as const;
+
+export type DietaryTag = typeof DIETARY_TAGS[number];
+
+// Cuisine/style options
+export const CUISINE_STYLES = [
+  'italian',
+  'mexican',
+  'chinese',
+  'japanese',
+  'indian',
+  'thai',
+  'french',
+  'greek',
+  'mediterranean',
+  'american',
+  'korean',
+  'vietnamese',
+  'middle-eastern',
+  'african',
+  'caribbean',
+  'fusion',
+] as const;
+
+export type CuisineStyle = typeof CUISINE_STYLES[number];
+
+// Meal type options
+export const MEAL_TYPES = [
+  'breakfast',
+  'lunch',
+  'dinner',
+  'snack',
+] as const;
+
+export type MealType = typeof MEAL_TYPES[number];
+
+// Spice level options
+export const SPICE_LEVELS = [
+  'mild',
+  'medium',
+  'hot',
+] as const;
+
+export type SpiceLevel = typeof SPICE_LEVELS[number];
+
+// Course type options
+export const COURSE_TYPES = [
+  'appetizer',
+  'main',
+  'dessert',
+  'side',
+] as const;
+
+export type CourseType = typeof COURSE_TYPES[number];
+
+// ============================================================
+// CANONICAL RECIPE SCHEMA (Data Quality Remediation)
+// ============================================================
+
+/**
+ * Canonical Recipe type - single source of truth for recipe data structure
+ * Used across local storage, DB persistence, and UI rendering
+ */
+export interface CanonicalRecipe {
+  // Identity
+  id?: string;
+  temp_id?: string;
+  db_id?: string;
+  
+  // Core fields
+  title: string;
+  description: string;
+  prompt: string;
+  caption?: string;
+  
+  // Arrays (NEVER null - use empty arrays instead)
+  ingredients: Array<{ name: string; amount: string; unit?: string }>;
+  steps: string[];
+  dietaryTags: string[];
+  
+  // Optional metadata
+  imageUrl?: string;
+  style?: string;
+  difficulty?: 'easy' | 'medium' | 'hard';
+  prepTime?: number;
+  cookTime?: number;
+  servings?: number;
+  mealType?: string;
+  spiceLevel?: string;
+  courseType?: string;
+  customTags?: string[];
+  
+  // Sync state
+  sync_state?: 'pending' | 'synced' | 'error';
+  is_public?: boolean;
+}
+
+/**
+ * Zod schema for runtime validation
+ * Coerces null values to appropriate defaults
+ */
+export const RecipeSchema = z.object({
+  id: z.string().optional(),
+  temp_id: z.string().optional(),
+  db_id: z.string().optional(),
+  
+  title: z.string().min(1).max(200),
+  description: z.string().default(''),
+  prompt: z.string().min(1).max(500),
+  caption: z.string().max(200).optional(),
+  
+  // Coerce null to empty array for defensive programming
+  ingredients: z.array(z.object({
+    name: z.string(),
+    amount: z.string(),
+    unit: z.string().optional(),
+  })).default([]),
+  steps: z.array(z.string()).default([]),
+  dietaryTags: z.array(z.string()).default([]),
+  
+  imageUrl: z.string().optional(),
+  style: z.string().optional(),
+  difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
+  prepTime: z.number().optional(),
+  cookTime: z.number().optional(),
+  servings: z.number().optional(),
+  mealType: z.string().optional(),
+  spiceLevel: z.string().optional(),
+  courseType: z.string().optional(),
+  customTags: z.array(z.string()).default([]),
+  
+  sync_state: z.enum(['pending', 'synced', 'error']).optional(),
+  is_public: z.boolean().optional(),
+});
+
+export type ValidatedRecipe = z.infer<typeof RecipeSchema>;
+

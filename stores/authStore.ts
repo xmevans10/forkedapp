@@ -1,0 +1,355 @@
+import { create } from 'zustand';
+import * as SecureStore from 'expo-secure-store';
+import { supabase, validateSchemaHealth } from '@services/supabase';
+import * as authService from '@services/auth';
+import { setSentryUser, clearSentryUser } from '@services/sentry';
+import type { User } from '@types';
+import type { Session } from '@supabase/supabase-js';
+import { logTelemetry } from '@utils/telemetry';
+
+const SESSION_KEY = 'auth-session';
+
+/**
+ * Trim session object to fit within SecureStore 2KB limit
+ * Only stores essential tokens, discards verbose metadata
+ */
+const trimSessionForStorage = (session: Session): any => {
+  return {
+    access_token: session.access_token,
+    refresh_token: session.refresh_token,
+    expires_at: session.expires_at,
+    expires_in: session.expires_in,
+    token_type: session.token_type,
+    // Omit: user object (can be refetched), provider metadata, etc.
+  };
+};
+
+interface AuthState {
+  // State
+  user: User | null;
+  session: Session | null;
+  isLoading: boolean;
+  isAuthenticated: boolean;
+  isInitialized: boolean;
+  schemaHealthError: string | null;
+
+  // Actions
+  initialize: () => Promise<void>;
+  signUp: (email: string, password: string, username: string, displayName?: string) => Promise<{ error: Error | null }>;
+  signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
+  signInWithGoogle: () => Promise<{ error: Error | null }>;
+  signInWithApple: () => Promise<{ error: Error | null }>;
+  signOut: () => Promise<void>;
+  updateUser: (updates: Partial<User>) => Promise<{ error: Error | null }>;
+  setUser: (user: User | null) => void;
+  setSession: (session: Session | null) => void;
+  setLoading: (isLoading: boolean) => void;
+}
+
+export const useAuthStore = create<AuthState>((set, get) => ({
+  // Initial state
+  user: null,
+  session: null,
+  isLoading: true,
+  isAuthenticated: false,
+  isInitialized: false,
+  schemaHealthError: null,
+
+  // Initialize: Load session and set up auth listener
+  initialize: async () => {
+    try {
+      set({ isLoading: true });
+
+      // 1. Validate schema health
+      const schemaHealth = await validateSchemaHealth();
+      if (!schemaHealth.valid) {
+        console.error('[Auth Store] Schema validation failed:', schemaHealth.error);
+        set({ 
+          schemaHealthError: schemaHealth.error || 'Schema validation failed',
+          isLoading: false, 
+          isInitialized: true 
+        });
+        // Continue initialization but surface the error
+      }
+
+      // 2. Get current session from Supabase
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+
+      if (sessionError) {
+        console.error('Error getting session:', sessionError);
+        set({ isLoading: false, isInitialized: true });
+        return;
+      }
+
+      if (session) {
+        // 3. Fetch user profile
+        const { user, error: userError } = await authService.getCurrentUser();
+
+        if (userError) {
+          console.error('Error fetching user:', userError);
+          set({ session: null, user: null, isAuthenticated: false, isLoading: false, isInitialized: true });
+          return;
+        }
+
+        // 4. Set user and session
+        set({
+          session,
+          user,
+          isAuthenticated: true,
+          isLoading: false,
+          isInitialized: true,
+        });
+
+        // 5. Set Sentry user context for error tracking
+        if (user) {
+          setSentryUser(user.id, user.email, user.username);
+        }
+
+        // 6. Persist session (trimmed to fit SecureStore 2KB limit)
+        const trimmedSession = trimSessionForStorage(session);
+        const sessionStr = JSON.stringify(trimmedSession);
+        const sessionSizeKB = new Blob([sessionStr]).size / 1024;
+        
+        if (sessionSizeKB > 1.5) {
+          console.warn(`[Auth Store] Trimmed session payload is ${sessionSizeKB.toFixed(2)} KB (approaching 2 KB SecureStore limit)`);
+          logTelemetry('securestore_payload_warning', { size_kb: sessionSizeKB, trimmed: true });
+        } else {
+          console.log(`[Auth Store] Session stored: ${sessionSizeKB.toFixed(2)} KB`);
+        }
+        
+        await SecureStore.setItemAsync(SESSION_KEY, sessionStr);
+      } else {
+        set({ isLoading: false, isInitialized: true });
+      }
+
+      // 7. Set up auth state listener
+      supabase.auth.onAuthStateChange(async (event, session) => {
+        console.log('Auth state changed:', event);
+
+        if (event === 'SIGNED_IN' && session) {
+          const { user, error } = await authService.getCurrentUser();
+          if (!error && user) {
+            set({ session, user, isAuthenticated: true, isLoading: false });
+            setSentryUser(user.id, user.email, user.username);
+            
+            // Persist session (trimmed to fit SecureStore 2KB limit)
+            const trimmedSession = trimSessionForStorage(session);
+            const sessionStr = JSON.stringify(trimmedSession);
+            const sessionSizeKB = new Blob([sessionStr]).size / 1024;
+            
+            if (sessionSizeKB > 1.5) {
+              console.warn(`[Auth Store] Trimmed session payload is ${sessionSizeKB.toFixed(2)} KB (approaching 2 KB SecureStore limit)`);
+              logTelemetry('securestore_payload_warning', { size_kb: sessionSizeKB, trimmed: true });
+            }
+            
+            await SecureStore.setItemAsync(SESSION_KEY, sessionStr);
+          }
+        } else if (event === 'SIGNED_OUT') {
+          set({ session: null, user: null, isAuthenticated: false, isLoading: false });
+          clearSentryUser();
+          await SecureStore.deleteItemAsync(SESSION_KEY);
+        } else if (event === 'USER_UPDATED' && session) {
+          const { user, error } = await authService.getCurrentUser();
+          if (!error && user) {
+            set({ session, user });
+            setSentryUser(user.id, user.email, user.username);
+          }
+        }
+      });
+    } catch (error) {
+      console.error('Initialize error:', error);
+      set({ isLoading: false, isInitialized: true });
+    }
+  },
+
+  // Sign up new user
+  signUp: async (email, password, username, displayName) => {
+    try {
+      set({ isLoading: true });
+
+      const { error } = await authService.signUp({
+        email,
+        password,
+        username,
+        displayName,
+      });
+
+      if (error) {
+        set({ isLoading: false });
+        return { error };
+      }
+
+      // User and session will be set by the onAuthStateChange listener
+      return { error: null };
+    } catch (error) {
+      console.error('Sign up error:', error);
+      set({ isLoading: false });
+      return { error: error as Error };
+    }
+  },
+
+  // Sign in existing user
+  signIn: async (email, password) => {
+    try {
+      set({ isLoading: true });
+
+      const { error } = await authService.signIn({
+        email,
+        password,
+      });
+
+      if (error) {
+        set({ isLoading: false });
+        return { error };
+      }
+
+      // User and session will be set by the onAuthStateChange listener
+      return { error: null };
+    } catch (error) {
+      console.error('Sign in error:', error);
+      set({ isLoading: false });
+      return { error: error as Error };
+    }
+  },
+
+  // Sign in with Google OAuth
+  signInWithGoogle: async () => {
+    try {
+      set({ isLoading: true });
+
+      const { error } = await authService.signInWithGoogle();
+
+      if (error) {
+        set({ isLoading: false });
+        logTelemetry('auth_oauth_error', {
+          provider: 'google',
+          message: error.message,
+        });
+        return { error };
+      }
+
+      logTelemetry('auth_oauth_success', {
+        provider: 'google',
+      });
+
+      // User and session will be set by the onAuthStateChange listener
+      return { error: null };
+    } catch (error) {
+      console.error('Sign in with Google error:', error);
+      set({ isLoading: false });
+      logTelemetry('auth_oauth_error', {
+        provider: 'google',
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return { error: error as Error };
+    }
+  },
+
+  // Sign in with Apple OAuth
+  signInWithApple: async () => {
+    try {
+      set({ isLoading: true });
+
+      const { error } = await authService.signInWithApple();
+
+      if (error) {
+        set({ isLoading: false });
+        logTelemetry('auth_oauth_error', {
+          provider: 'apple',
+          message: error.message,
+        });
+        return { error };
+      }
+
+      logTelemetry('auth_oauth_success', {
+        provider: 'apple',
+      });
+
+      // User and session will be set by the onAuthStateChange listener
+      return { error: null };
+    } catch (error) {
+      console.error('Sign in with Apple error:', error);
+      set({ isLoading: false });
+      logTelemetry('auth_oauth_error', {
+        provider: 'apple',
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return { error: error as Error };
+    }
+  },
+
+  // Sign out user
+  signOut: async () => {
+    try {
+      set({ isLoading: true });
+
+      const { error } = await authService.signOut();
+
+      if (error) {
+        console.error('Sign out error:', error);
+      }
+
+      // Clear state (will also be handled by onAuthStateChange listener)
+      set({
+        user: null,
+        session: null,
+        isAuthenticated: false,
+        isLoading: false,
+      });
+
+      // Clear persisted session
+      await SecureStore.deleteItemAsync(SESSION_KEY);
+    } catch (error) {
+      console.error('Sign out error:', error);
+      set({ isLoading: false });
+    }
+  },
+
+  // Update user profile
+  updateUser: async (updates) => {
+    try {
+      const { user } = get();
+      if (!user) {
+        return { error: new Error('No user logged in') };
+      }
+
+      console.log('=== AUTH STORE UPDATE DEBUG ===');
+      console.log('Current user before update:', user);
+      console.log('Updates being applied:', updates);
+      console.log('Bio in updates:', updates.bio);
+
+      const { user: updatedUser, error } = await authService.updateProfile(user.id, updates);
+
+      console.log('Auth service response:', { updatedUser, error });
+
+      if (error) {
+        console.error('Auth service error:', error);
+        return { error };
+      }
+
+      if (updatedUser) {
+        console.log('Setting new user state:', updatedUser);
+        console.log('New bio value:', updatedUser.bio);
+        set({ user: updatedUser });
+        
+        // Verify state was set
+        const { user: currentUser } = get();
+        console.log('User state after set:', currentUser);
+        console.log('Bio in state after set:', currentUser?.bio);
+      }
+
+      return { error: null };
+    } catch (error) {
+      console.error('Update user error:', error);
+      return { error: error as Error };
+    }
+  },
+
+  // Alias for updateUser (for clarity)
+  updateProfile: async (updates) => get().updateUser(updates),
+
+  // Direct setters (for external use if needed)
+  setUser: (user) => set({ user, isAuthenticated: !!user }),
+  setSession: (session) => set({ session }),
+  setLoading: (isLoading) => set({ isLoading }),
+}));

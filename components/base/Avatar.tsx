@@ -1,0 +1,85 @@
+import React, { useState } from 'react';
+import { View, Image, StyleSheet } from 'react-native';
+import { Text } from './Text';
+import { useTheme } from '@contexts';
+
+export type AvatarSize = 'sm' | 'md' | 'lg' | 'xl';
+
+export interface AvatarProps {
+  /** Avatar image URL */
+  imageUrl?: string;
+  /** Avatar image URI (alias for imageUrl) */
+  uri?: string | null;
+  /** Fallback text (usually initials) */
+  fallbackText?: string;
+  /** Size variant */
+  size?: AvatarSize;
+  /** Custom className for NativeWind */
+  className?: string;
+}
+
+const sizeStyles = {
+  sm: { width: 32, height: 32, fontSize: 'xs' as const },
+  md: { width: 48, height: 48, fontSize: 'sm' as const },
+  lg: { width: 64, height: 64, fontSize: 'base' as const },
+  xl: { width: 96, height: 96, fontSize: 'xl' as const },
+};
+
+export const Avatar = ({
+  imageUrl,
+  uri,
+  fallbackText = '?',
+  size = 'md',
+  className = '',
+}: AvatarProps) => {
+  const { colors } = useTheme();
+  const [imageError, setImageError] = useState(false);
+  const sizeConfig = sizeStyles[size];
+
+  // Use uri as alias for imageUrl
+  const avatarUri = uri || imageUrl;
+
+  const containerStyle = [
+    styles.container,
+    {
+      width: sizeConfig.width,
+      height: sizeConfig.height,
+      backgroundColor: colors.accentPrimary,
+    },
+  ];
+
+  return (
+    <View style={containerStyle} className={className}>
+      {avatarUri && !imageError ? (
+        <Image
+          source={{ uri: avatarUri }}
+          style={styles.image}
+          resizeMode="cover"
+          onError={() => setImageError(true)}
+        />
+      ) : (
+        <Text
+          size={sizeConfig.fontSize}
+          weight="bold"
+          style={{ color: colors.background }}
+        >
+          {fallbackText.slice(0, 2).toUpperCase()}
+        </Text>
+      )}
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  image: {
+    width: '100%',
+    height: '100%',
+  },
+});
+

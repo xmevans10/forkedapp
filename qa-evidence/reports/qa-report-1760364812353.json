@@ -1,0 +1,62 @@
+{
+  "timestamp": "2025-10-13T14:13:32.254Z",
+  "tests": [
+    {
+      "name": "Metro Bundler",
+      "status": "PASS",
+      "details": {
+        "platform": "iOS"
+      }
+    },
+    {
+      "name": "OpenAI GPT-4o-mini",
+      "status": "PASS",
+      "details": {
+        "configured": true,
+        "length": 164
+      }
+    },
+    {
+      "name": "Gemini 2.0 Flash Image",
+      "status": "PASS",
+      "details": {
+        "configured": true,
+        "length": 39
+      }
+    },
+    {
+      "name": "Supabase Backend",
+      "status": "PASS",
+      "details": {
+        "configured": true,
+        "length": 40
+      }
+    },
+    {
+      "name": "iOS Bundle",
+      "status": "PASS",
+      "details": {
+        "size": null,
+        "platform": "iOS"
+      }
+    }
+  ],
+  "evidence": {
+    "manifest": {
+      "type": "manifest",
+      "data": {
+        "runtime": "exposdk:54.0.0",
+        "bundleUrl": "http://127.0.0.1:8081/index.ts.bundle?platform=ios&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.bytecode=1&transform.routerRoot=app&unstable_transformProfile=hermes-stable"
+      }
+    },
+    "environment": {
+      "type": "environment",
+      "data": {
+        "openaiConfigured": true,
+        "geminiConfigured": true,
+        "supabaseConfigured": true
+      }
+    },
+    "timestamp": "2025-10-13T14:13:32.353Z"
+  }
+}

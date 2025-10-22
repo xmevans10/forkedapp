@@ -31,7 +31,12 @@ yarn-error.*
 *.pem
 
 # local env files
+# 🚨 NEVER commit .env.local or any file with real API keys
 .env*.local
+.env
+.env.development
+.env.production
+# Exception: .env.example is safe and should be committed
 
 # typescript
 *.tsbuildinfo

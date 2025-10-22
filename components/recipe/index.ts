@@ -1,3 +1,11 @@
 // Barrel export for recipe components
-// Components will be exported here as they are created
-
+export * from './RecipeModal';
+export * from './RemixModal';
+export * from './GeneratingModal';
+export { RecipeCard } from './RecipeCard';
+export { RecipeCardSkeleton } from './RecipeCardSkeleton';
+export type { RecipeCardProps, Recipe, Difficulty, MealType } from './RecipeCard';
+export { CommentInput } from './CommentInput';
+export { CommentList } from './CommentList';
+export type { CommentInputProps } from './CommentInput';
+export type { CommentListProps } from './CommentList';

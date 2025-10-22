@@ -1,0 +1,275 @@
+/**
+ * Recipe Validation & Data Adapters
+ * Provides runtime validation and data transformation utilities
+ */
+
+import { z } from 'zod';
+import { RecipeSchema, type ValidatedRecipe, type CanonicalRecipe, type RecipeInsert } from '../types/database';
+
+// Session flag to log ingredient auto-fill warning only once
+let ingredientAutoFillLogged = false;
+
+/**
+ * Sanitize recipe data before validation
+ * Coerces junk/null values to safe defaults to prevent crashes
+ * 
+ * Purpose: Accept messy legacy/local data and normalize to safe shape
+ * @param raw - Potentially malformed recipe object
+ * @returns Sanitized recipe object ready for validation
+ */
+export function sanitizeRecipe(raw: any): any {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      title: '',
+      prompt: '',
+      description: '',
+      ingredients: [],
+      steps: [],
+      dietaryTags: [],
+      difficulty: 'medium',
+    };
+  }
+
+  const sanitized = { ...raw };
+
+  // Coerce strings to safe defaults
+  if (!sanitized.title || typeof sanitized.title !== 'string') {
+    sanitized.title = 'Untitled Recipe';
+  }
+  if (!sanitized.description || typeof sanitized.description !== 'string') {
+    sanitized.description = '';
+  }
+  // Prompt requires min(1) per schema - derive from title if missing
+  if (!sanitized.prompt || typeof sanitized.prompt !== 'string' || sanitized.prompt.trim() === '') {
+    sanitized.prompt = sanitized.title || 'User-generated recipe';
+  }
+  // Caption: sanitize and limit to 200 chars
+  if (sanitized.caption && typeof sanitized.caption === 'string') {
+    sanitized.caption = sanitized.caption.trim().slice(0, 200);
+  } else {
+    sanitized.caption = undefined;
+  }
+
+  // Coerce difficulty to valid enum or default
+  const validDifficulties = ['easy', 'medium', 'hard'];
+  if (!validDifficulties.includes(sanitized.difficulty)) {
+    sanitized.difficulty = 'medium';
+  }
+
+  // Sanitize ingredients array - filter out null/invalid entries
+  // Support both legacy {item} and new {name} formats
+  // Always populate name field with fallback to 'ingredient' to prevent empty names
+  if (!Array.isArray(sanitized.ingredients)) {
+    sanitized.ingredients = [];
+  } else {
+    let autoFillCount = 0;
+    sanitized.ingredients = sanitized.ingredients
+      .filter(Boolean)
+      .map((ing: any) => {
+        if (typeof ing === 'string') {
+          const trimmed = ing.trim();
+          if (!trimmed) autoFillCount++;
+          return { name: trimmed || 'ingredient', amount: '', unit: undefined };
+        }
+        const name = String(ing?.name ?? ing?.item ?? 'ingredient').trim();
+        const amount = String(ing?.amount ?? '').trim();
+        const unit = ing?.unit ? String(ing.unit).trim() : undefined;
+        // Track if we had to auto-fill
+        if (!name || name === 'ingredient') {
+          if (!ing?.name && !ing?.item) autoFillCount++;
+        }
+        // Always ensure name is populated
+        return { name: name || 'ingredient', amount, unit };
+      })
+      .filter(Boolean);
+    
+    // Log telemetry once per session when auto-fill occurs
+    if (autoFillCount > 0 && !ingredientAutoFillLogged) {
+      ingredientAutoFillLogged = true;
+      // Lazy import to avoid circular dependency
+      import('./telemetry').then(({ logTelemetry }) => {
+        logTelemetry('ingredient_auto_filled', {
+          count: autoFillCount,
+          recipeTitle: sanitized.title || 'unknown',
+          sampleIngredient: sanitized.ingredients?.[0] || null,
+        });
+      }).catch(err => {
+        console.warn('[Validation] Failed to log ingredient auto-fill telemetry:', err);
+      });
+      console.warn(`[Validation] Auto-filled ${autoFillCount} ingredient(s) with fallback name for recipe: ${sanitized.title}`);
+    }
+  }
+
+  // Sanitize steps array - filter out null/empty entries
+  if (!Array.isArray(sanitized.steps)) {
+    sanitized.steps = [];
+  } else {
+    sanitized.steps = sanitized.steps
+      .filter(Boolean)
+      .map((step: any) => {
+        if (typeof step === 'string') {
+          return step.trim();
+        }
+        const text = String(step?.text ?? step?.instruction ?? '').trim();
+        return text || null;
+      })
+      .filter(Boolean);
+  }
+
+  // Sanitize dietary tags array
+  if (!Array.isArray(sanitized.dietaryTags)) {
+    sanitized.dietaryTags = [];
+  } else {
+    sanitized.dietaryTags = sanitized.dietaryTags
+      .filter((tag: any) => tag && typeof tag === 'string')
+      .map((tag: any) => String(tag).trim());
+  }
+
+  // Sanitize new metadata fields
+  // Meal type, spice level, course type: trim and limit length
+  if (sanitized.mealType && typeof sanitized.mealType === 'string') {
+    sanitized.mealType = sanitized.mealType.trim().slice(0, 50);
+  }
+  if (sanitized.spiceLevel && typeof sanitized.spiceLevel === 'string') {
+    sanitized.spiceLevel = sanitized.spiceLevel.trim().slice(0, 50);
+  }
+  if (sanitized.courseType && typeof sanitized.courseType === 'string') {
+    sanitized.courseType = sanitized.courseType.trim().slice(0, 50);
+  }
+
+  // Sanitize custom tags array (max 10 tags, 50 chars each)
+  if (!Array.isArray(sanitized.customTags)) {
+    sanitized.customTags = [];
+  } else {
+    sanitized.customTags = sanitized.customTags
+      .filter((tag: any) => tag && typeof tag === 'string')
+      .map((tag: any) => String(tag).trim().slice(0, 50))
+      .filter((tag: string) => tag.length > 0)
+      .slice(0, 10); // Max 10 tags
+  }
+
+  return sanitized;
+}
+
+/**
+ * Validate recipe data at runtime
+ * Returns validation result with parsed recipe or error details
+ * 
+ * Purpose: Safe validator that never crashes - handles all error types
+ * Phase 3: Enhanced with reason codes for better diagnostics
+ * @param raw - Raw recipe object (will be sanitized first)
+ * @returns Validation result with recipe or detailed errors with reason codes
+ */
+export function validateRecipe(raw: any): { 
+  valid: boolean; 
+  recipe?: ValidatedRecipe; 
+  errors?: string[];
+  reasonCode?: string;
+} {
+  try {
+    // First sanitize the input to coerce junk to safe defaults
+    const sanitized = sanitizeRecipe(raw);
+    
+    // Then validate with Zod schema
+    const recipe = RecipeSchema.parse(sanitized);
+    return { valid: true, recipe };
+  } catch (error: unknown) {
+    // Handle Zod validation errors with detailed messages and reason codes
+    if (error instanceof z.ZodError) {
+      // Categorize validation errors by field
+      const issues = error.issues || [];
+      let reasonCode = 'validation_failed';
+      
+      // Determine primary reason code based on first critical error
+      if (issues.some(i => i.path.includes('title') && i.message.includes('min'))) {
+        reasonCode = 'empty_title';
+      } else if (issues.some(i => i.path.includes('ingredients'))) {
+        reasonCode = 'invalid_ingredients';
+      } else if (issues.some(i => i.path.includes('steps'))) {
+        reasonCode = 'invalid_steps';
+      } else if (issues.some(i => i.path.includes('prompt'))) {
+        reasonCode = 'missing_prompt';
+      }
+      
+      return { 
+        valid: false, 
+        errors: issues.map((e: any) => `${e.path.join('.')}: ${e.message}`),
+        reasonCode,
+      };
+    }
+    // Handle standard JavaScript errors (TypeError, ReferenceError, etc.)
+    if (error instanceof Error) {
+      return { 
+        valid: false, 
+        errors: [error.message],
+        reasonCode: 'runtime_error',
+      };
+    }
+    // Fallback for unknown error types (primitives, null, etc.)
+    return { 
+      valid: false, 
+      errors: [String(error) || 'Unknown validation error'],
+      reasonCode: 'unknown_error',
+    };
+  }
+}
+
+/**
+ * Safe array helper - returns empty array for null/undefined
+ * Defensive programming to prevent .map() crashes
+ */
+export function safeArray<T>(value: T[] | null | undefined): T[] {
+  return Array.isArray(value) ? value : [];
+}
+
+/**
+ * Display adapter for ingredient rendering in UI
+ * Supports both legacy {item} and new {name, unit} formats
+ * Falls back to 'ingredient' if no name is available
+ */
+export function formatIngredientDisplay(ing: { name?: string; amount: string; unit?: string; item?: string }): string {
+  const name = (ing.name ?? ing.item ?? 'ingredient').toString().trim() || 'ingredient';
+  const amount = (ing.amount ?? '').toString().trim();
+  const unit = (ing.unit ?? '').toString().trim();
+
+  const parts = [amount, unit, name].filter(Boolean);
+  const formatted = parts.length > 0 ? parts.join(' ') : name;
+
+  return formatted.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Persistence adapter: CanonicalRecipe → RecipeInsert (for DB)
+ * Transforms local recipe format to Supabase-compatible structure
+ */
+export function toRecipeInsert(recipe: CanonicalRecipe, userId: string): RecipeInsert {
+  return {
+    user_id: userId,
+    title: recipe.title.slice(0, 200),
+    prompt: recipe.prompt.slice(0, 500),
+    description: recipe.description?.slice(0, 500) || null,
+    caption: recipe.caption?.slice(0, 200) || null,
+    image_url: recipe.imageUrl || null,
+    ingredients: recipe.ingredients.map((ing) => ({
+      name: ing.name,
+      amount: ing.amount,
+      unit: ing.unit,
+    })),
+    steps: recipe.steps.map((step: string, idx: number) => ({
+      step: idx + 1,
+      instruction: step,
+      duration: undefined,
+    })),
+    style: recipe.style || null,
+    dietary_tags: recipe.dietaryTags,
+    difficulty: recipe.difficulty || null,
+    prep_time: recipe.prepTime || null,
+    cook_time: recipe.cookTime || null,
+    servings: recipe.servings || null,
+    meal_type: recipe.mealType || null,
+    spice_level: recipe.spiceLevel || null,
+    course_type: recipe.courseType || null,
+    custom_tags: recipe.customTags || [],
+    is_public: recipe.is_public ?? false,
+  };
+}

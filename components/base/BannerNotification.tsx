@@ -1,0 +1,152 @@
+import React, { useEffect } from 'react';
+import { View, TouchableOpacity, Animated, Dimensions } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Text } from './Text';
+import { useTheme } from '@contexts';
+
+export type BannerType = 'success' | 'info' | 'error' | 'warning';
+
+export interface BannerNotificationProps {
+  message: string;
+  type?: BannerType;
+  duration?: number;
+  onDismiss?: () => void;
+  visible: boolean;
+}
+
+const { width } = Dimensions.get('window');
+
+export function BannerNotification({
+  message,
+  type = 'info',
+  duration = 4000,
+  onDismiss,
+  visible,
+}: BannerNotificationProps) {
+  const { colors } = useTheme();
+  const slideAnim = React.useRef(new Animated.Value(-100)).current;
+
+  useEffect(() => {
+    if (visible) {
+      // Slide in
+      Animated.spring(slideAnim, {
+        toValue: 0,
+        useNativeDriver: true,
+        tension: 65,
+        friction: 11,
+      }).start();
+
+      // Auto-dismiss after duration
+      if (duration > 0) {
+        const timer = setTimeout(() => {
+          handleDismiss();
+        }, duration);
+
+        return () => clearTimeout(timer);
+      }
+    } else {
+      // Slide out
+      Animated.timing(slideAnim, {
+        toValue: -100,
+        duration: 200,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [visible, duration]);
+
+  const handleDismiss = () => {
+    Animated.timing(slideAnim, {
+      toValue: -100,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      onDismiss?.();
+    });
+  };
+
+  const getBackgroundColor = () => {
+    switch (type) {
+      case 'success':
+        return '#10B981'; // green-500
+      case 'error':
+        return '#EF4444'; // red-500
+      case 'warning':
+        return '#F59E0B'; // amber-500
+      case 'info':
+      default:
+        return colors.accentPrimary;
+    }
+  };
+
+  const getIcon = () => {
+    switch (type) {
+      case 'success':
+        return 'checkmark-circle';
+      case 'error':
+        return 'alert-circle';
+      case 'warning':
+        return 'warning';
+      case 'info':
+      default:
+        return 'information-circle';
+    }
+  };
+
+  if (!visible) return null;
+
+  return (
+    <Animated.View
+      style={{
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        zIndex: 9999,
+        transform: [{ translateY: slideAnim }],
+      }}
+    >
+      <View
+        style={{
+          marginTop: 50, // Account for status bar
+          marginHorizontal: 16,
+          backgroundColor: getBackgroundColor(),
+          borderRadius: 12,
+          padding: 16,
+          flexDirection: 'row',
+          alignItems: 'center',
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: 4 },
+          shadowOpacity: 0.3,
+          shadowRadius: 8,
+          elevation: 8,
+        }}
+      >
+        <Ionicons name={getIcon()} size={24} color="#FFFFFF" />
+        
+        <Text
+          size="sm"
+          weight="medium"
+          style={{
+            flex: 1,
+            color: '#FFFFFF',
+            marginLeft: 12,
+          }}
+        >
+          {message}
+        </Text>
+
+        <TouchableOpacity
+          onPress={handleDismiss}
+          style={{
+            padding: 4,
+            marginLeft: 8,
+          }}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Ionicons name="close" size={20} color="#FFFFFF" />
+        </TouchableOpacity>
+      </View>
+    </Animated.View>
+  );
+}
+

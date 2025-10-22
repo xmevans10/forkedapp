@@ -1,0 +1,240 @@
+/**
+ * Telemetry & Analytics Event Logging
+ * Centralized logging for key application events
+ */
+
+/**
+ * Log telemetry event with optional metadata
+ * Currently logs to console; integrate with Sentry/Mixpanel/etc. as needed
+ */
+export function logTelemetry(event: string, data?: Record<string, any>) {
+  const timestamp = new Date().toISOString();
+  console.log(`[Telemetry:${timestamp}] ${event}`, data || {});
+  
+  // TODO: Integrate with analytics service
+  // Example: Sentry.captureMessage(event, { extra: data });
+  // Example: Mixpanel.track(event, data);
+}
+
+/**
+ * Telemetry Events (for reference)
+ * 
+ * - recipe_malformed_seen: Malformed recipe detected in UI
+ * - legacy_visual_call_blocked: Deprecated function called
+ * - counts_mismatch_detected: Count discrepancy between sources
+ * - draft_backfilled_to_db: Local draft successfully synced to DB
+ * - recipe_quarantined: Recipe failed validation and was quarantined
+ * - app_error_boundary_caught: Error boundary caught an error
+ * - migration_started: Background migration initiated
+ * - migration_completed: Background migration finished
+ * - auth_oauth_success / auth_oauth_error: OAuth flow outcomes
+ * - password_reset_request / password_reset_error / password_reset_complete: Password reset lifecycle
+ * - account_delete_requested / account_delete_completed: Account removal attempts
+ * - ai_request_success: AI API request succeeded (Gemini/Flux)
+ * - ai_request_error: AI API request failed (Gemini/Flux)
+ * - gemini_quota_failure: Quota/429 error from Gemini (text generation)
+ * - gemini_auto_disabled: Image generation auto-disabled due to quota
+ * - gemini_auto_recovery_attempt: Auto-recovery attempted after cooldown
+ * - gemini_quota_manual_reset: Manual quota state reset
+ * - gemini_force_enabled: Force enabled image generation
+ * - image_generation_skipped: Image generation skipped (quota or disabled)
+ * - manual_recipe_started / manual_recipe_created / manual_recipe_synced
+ * - remix_started / remix_completed / remix_failed
+ */
+
+/**
+ * Log an AI API request with detailed metrics (provider-agnostic)
+ */
+export function logAIRequest(
+  provider: 'gemini' | 'flux',
+  modelType: 'text' | 'image',
+  modelName: string,
+  startTime: number,
+  success: boolean,
+  errorType?: string,
+  errorMessage?: string
+) {
+  const latency = Date.now() - startTime;
+  const event = success ? 'ai_request_success' : 'ai_request_error';
+  
+  logTelemetry(event, {
+    provider,
+    modelType,
+    modelName,
+    latency,
+    success,
+    errorType,
+    errorMessage,
+  });
+}
+
+/**
+ * @deprecated Use logAIRequest instead
+ * Legacy Gemini-specific logging function
+ */
+export function logGeminiRequest(
+  modelType: 'text' | 'image',
+  modelName: string,
+  startTime: number,
+  success: boolean,
+  errorType?: string,
+  errorMessage?: string
+) {
+  return logAIRequest('gemini', modelType, modelName, startTime, success, errorType, errorMessage);
+}
+
+/**
+ * Log a quota failure with auto-disable context
+ */
+export function logQuotaFailure(
+  modelType: 'text' | 'image',
+  modelName: string,
+  autoDisableTriggered: boolean
+) {
+  logTelemetry('gemini_quota_failure', {
+    modelType,
+    modelName,
+    autoDisableTriggered,
+    timestamp: Date.now(),
+  });
+}
+
+/**
+ * Log when image generation is skipped
+ */
+export function logImageGenerationSkipped(reason: string, nextRetryTime?: number) {
+  logTelemetry('image_generation_skipped', {
+    reason,
+    nextRetryTime,
+    timestamp: Date.now(),
+  });
+}
+
+/**
+ * Log image retry events (Phase 2: Graceful Missing Info)
+ */
+export function logImageRetryClicked(recipeId: string, reason?: string) {
+  logTelemetry('recipe_image_retry_clicked', {
+    recipeId,
+    reason,
+    timestamp: Date.now(),
+  });
+}
+
+export function logImageRetrySuccess(recipeId: string, latency: number) {
+  logTelemetry('recipe_image_retry_success', {
+    recipeId,
+    latency,
+    timestamp: Date.now(),
+  });
+}
+
+export function logImageRetryFailed(recipeId: string, error: string, latency: number) {
+  logTelemetry('recipe_image_retry_failed', {
+    recipeId,
+    error,
+    latency,
+    timestamp: Date.now(),
+  });
+}
+
+/**
+ * Log recipe generation with cost tracking
+ * Captures token usage and estimated cost for billing analytics
+ */
+export function logRecipeGeneration(
+  userId: string,
+  modelName: string,
+  tokens: { input: number; output: number },
+  costUsd: number
+) {
+  logTelemetry('recipe_generated_with_cost', {
+    userId,
+    modelName,
+    inputTokens: tokens.input,
+    outputTokens: tokens.output,
+    totalTokens: tokens.input + tokens.output,
+    costUsd,
+    timestamp: Date.now(),
+  });
+}
+
+/**
+ * Log image generation with cost tracking
+ * Captures model used and estimated cost for billing analytics
+ */
+export function logImageGeneration(
+  userId: string,
+  modelName: string,
+  costUsd: number,
+  success: boolean
+) {
+  logTelemetry('image_generated_with_cost', {
+    userId,
+    modelName,
+    costUsd,
+    success,
+    timestamp: Date.now(),
+  });
+}
+
+/**
+ * Log when quota limit is hit (for monetization analytics)
+ */
+export function logQuotaLimitHit(
+  userId: string,
+  quotaType: 'recipe' | 'image',
+  tier: string,
+  used: number,
+  limit: number
+) {
+  logTelemetry('quota_limit_hit', {
+    userId,
+    quotaType,
+    tier,
+    used,
+    limit,
+    timestamp: Date.now(),
+  });
+}
+
+/**
+ * Log subscription tier change
+ */
+export function logSubscriptionEvent(
+  userId: string,
+  event: 'subscribed' | 'upgraded' | 'downgraded' | 'canceled' | 'renewed',
+  fromTier: string | null,
+  toTier: string
+) {
+  logTelemetry('subscription_event', {
+    userId,
+    event,
+    fromTier,
+    toTier,
+    timestamp: Date.now(),
+  });
+}
+
+/**
+ * Log Flux prompt sent to BFL API for debugging and prompt engineering
+ */
+export function logFluxPromptSent(
+  recipeTitle: string,
+  prompt: string,
+  modelParams: {
+    width?: number;
+    height?: number;
+    prompt_upsampling?: boolean;
+    safety_tolerance?: number;
+    output_format?: string;
+  }
+) {
+  logTelemetry('flux_prompt_sent', {
+    recipeTitle,
+    prompt,
+    promptLength: prompt.length,
+    modelParams,
+    timestamp: Date.now(),
+  });
+}

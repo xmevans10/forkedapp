@@ -1,0 +1,263 @@
+import { supabase } from './supabase';
+import type { User, UserUpdate, PaginatedResponse } from '@types';
+
+export interface UserServiceResponse<T> {
+  data?: T;
+  error?: Error;
+}
+
+export interface UserStats {
+  recipeCount: number;
+  followersCount: number;
+  followingCount: number;
+  totalLikes: number;
+}
+
+/**
+ * Get user profile by ID
+ */
+export const getUserById = async (userId: string): Promise<UserServiceResponse<User>> => {
+  try {
+    const { data, error } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', userId)
+      .single();
+
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+
+    return { data };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+  }
+};
+
+/**
+ * Get user profile by username
+ */
+export const getUserByUsername = async (username: string): Promise<UserServiceResponse<User>> => {
+  try {
+    const { data, error } = await supabase
+      .from('users')
+      .select('*')
+      .eq('username', username)
+      .single();
+
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+
+    return { data };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+  }
+};
+
+/**
+ * Update user profile
+ */
+export const updateUserProfile = async (
+  userId: string,
+  updates: UserUpdate
+): Promise<UserServiceResponse<User>> => {
+  try {
+    const { data, error } = await supabase
+      .from('users')
+      .update(updates)
+      .eq('id', userId)
+      .select()
+      .single();
+
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+
+    return { data };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+  }
+};
+
+/**
+ * Upload user avatar
+ */
+export const uploadAvatar = async (
+  userId: string,
+  file: File | Blob
+): Promise<UserServiceResponse<string>> => {
+  try {
+    const fileExt = file instanceof File ? file.name.split('.').pop() : 'jpg';
+    const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
+    // Store avatars under <userId>/... so Supabase storage policies pass
+    const filePath = `${userId}/${fileName}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('avatars')
+      .upload(filePath, file, {
+        upsert: true,
+      });
+
+    if (uploadError) {
+      return { error: new Error(uploadError.message) };
+    }
+
+    const { data: { publicUrl } } = supabase.storage
+      .from('avatars')
+      .getPublicUrl(filePath);
+
+    // Update user profile with new avatar URL
+    const updateResult = await updateUserProfile(userId, { avatar_url: publicUrl });
+
+    if (updateResult.error) {
+      return { error: updateResult.error };
+    }
+
+    return { data: publicUrl };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+  }
+};
+
+/**
+ * Get user's recipes with pagination
+ */
+export const getUserRecipes = async (
+  userId: string,
+  limit: number = 20,
+  offset: number = 0
+): Promise<UserServiceResponse<PaginatedResponse<any>>> => {
+  try {
+    const { data, error, count } = await supabase
+      .from('recipes')
+      .select('*', { count: 'exact' })
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+
+    return {
+      data: {
+        data: data || [],
+        page: Math.floor(offset / limit) + 1,
+        pageSize: limit,
+        totalCount: count || 0,
+        hasMore: (count || 0) > offset + limit,
+      }
+    };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+  }
+};
+
+/**
+ * Get recipes liked by user with pagination
+ */
+export const getUserLikedRecipes = async (
+  userId: string,
+  limit: number = 20,
+  offset: number = 0
+): Promise<UserServiceResponse<PaginatedResponse<any>>> => {
+  try {
+    const { data, error, count } = await supabase
+      .from('recipes')
+      .select(`
+        *,
+        likes!inner(user_id)
+      `, { count: 'exact' })
+      .eq('likes.user_id', userId)
+      .order('created_at', { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+
+    return {
+      data: {
+        data: data || [],
+        page: Math.floor(offset / limit) + 1,
+        pageSize: limit,
+        totalCount: count || 0,
+        hasMore: (count || 0) > offset + limit,
+      }
+    };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+  }
+};
+
+/**
+ * Get user statistics
+ */
+export const getUserStats = async (userId: string): Promise<UserServiceResponse<UserStats>> => {
+  try {
+    // Get recipe count
+    const { count: recipeCount, error: recipeError } = await supabase
+      .from('recipes')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId);
+
+    if (recipeError) {
+      return { error: new Error(recipeError.message) };
+    }
+
+    // Get followers count
+    const { count: followersCount, error: followersError } = await supabase
+      .from('follows')
+      .select('id', { count: 'exact', head: true })
+      .eq('following_id', userId);
+
+    if (followersError) {
+      return { error: new Error(followersError.message) };
+    }
+
+    // Get following count
+    const { count: followingCount, error: followingError } = await supabase
+      .from('follows')
+      .select('id', { count: 'exact', head: true })
+      .eq('follower_id', userId);
+
+    if (followingError) {
+      return { error: new Error(followingError.message) };
+    }
+
+    // Get total likes (sum of all recipe likes)
+    const { data: likesData, error: likesError } = await supabase
+      .from('recipes')
+      .select('id')
+      .eq('user_id', userId);
+
+    if (likesError) {
+      return { error: new Error(likesError.message) };
+    }
+
+    let totalLikes = 0;
+    if (likesData && likesData.length > 0) {
+      const recipeIds = likesData.map(r => r.id);
+      const { count: likesCount, error: likesCountError } = await supabase
+        .from('likes')
+        .select('*', { count: 'exact', head: true })
+        .in('recipe_id', recipeIds);
+
+      if (!likesCountError) {
+        totalLikes = likesCount || 0;
+      }
+    }
+
+    return {
+      data: {
+        recipeCount: recipeCount || 0,
+        followersCount: followersCount || 0,
+        followingCount: followingCount || 0,
+        totalLikes,
+      }
+    };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+  }
+};
