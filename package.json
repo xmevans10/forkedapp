@@ -12,7 +12,8 @@
     "check:imports": "ts-node scripts/check-forbidden-imports.ts",
     "test:quota": "jest services/__tests__/quotaState.test.ts",
     "bot:post": "ts-node scripts/bot-recipe-generator.ts",
-    "bot:post-v2": "ts-node scripts/bot-recipe-generator-v2.ts"
+    "bot:post-v2": "ts-node scripts/bot-recipe-generator-v2.ts",
+    "bot:server": "ts-node scripts/bot-api-server.ts"
   },
   "dependencies": {
     "@expo-google-fonts/dm-sans": "^0.4.2",

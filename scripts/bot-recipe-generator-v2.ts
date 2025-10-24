@@ -2,17 +2,13 @@
 
 /**
  * Bot Recipe Generator v2
- * Uses the same services as normal users instead of manual database insertion
+ * Calls the Supabase Edge Function to simulate the actual user flow
  * This ensures proper validation, sanitization, and business logic
  */
 
 import * as dotenv from 'dotenv';
 import * as path from 'path';
 import * as fs from 'fs';
-// Note: We can't import the user services directly because they depend on React Native/Expo modules
-// Instead, we'll call the APIs directly and use database operations
-import { createClient } from '@supabase/supabase-js';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 
 // Load environment variables
 console.log('🔧 Environment Setup Debug');
@@ -62,39 +58,22 @@ if (!envLoaded) {
 }
 
 // Check required environment variables
-const botUserId = process.env.BOT_USER_ID;
-const geminiApiKey = process.env.GEMINI_API_KEY;
-const bflApiKey = process.env.BFL_API_KEY;
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
 console.log('\n🌍 Environment Variables:');
-console.log(`  BOT_USER_ID: ${botUserId ? `✅ Set (${botUserId.length} chars)` : '❌ Not set'}`);
-console.log(`  GEMINI_API_KEY: ${geminiApiKey ? `✅ Set (${geminiApiKey.length} chars)` : '❌ Not set'}`);
-console.log(`  BFL_API_KEY: ${bflApiKey ? `✅ Set (${bflApiKey.length} chars)` : '❌ Not set'}`);
+console.log(`  EXPO_PUBLIC_SUPABASE_URL: ${supabaseUrl ? `✅ Set (${supabaseUrl.length} chars)` : '❌ Not set'}`);
+console.log(`  EXPO_PUBLIC_SUPABASE_ANON_KEY: ${supabaseAnonKey ? `✅ Set (${supabaseAnonKey.length} chars)` : '❌ Not set'}`);
 
-if (!botUserId || !geminiApiKey) {
-  console.error('❌ Missing required environment variables');
+if (!supabaseUrl || !supabaseAnonKey) {
+  console.error('❌ Missing required Supabase environment variables');
   process.exit(1);
 }
 
-// Initialize Supabase client for direct database access
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-if (!supabaseUrl || !supabaseServiceKey) {
-  console.error('❌ Missing Supabase environment variables');
-  process.exit(1);
-}
-
-// Use service role key to bypass RLS policies
-const supabase = createClient(supabaseUrl, supabaseServiceKey);
-
-// Initialize Gemini AI
-const genAI = new GoogleGenerativeAI(geminiApiKey);
-
-console.log('✅ Successfully initialized services');
+console.log('✅ Successfully loaded environment variables');
 
 async function generateBotRecipe() {
-  console.log('\n🤖 Generating bot recipe using direct APIs...');
+  console.log('\n🤖 Calling local API server to generate bot recipe...');
   
   // Use the same prompt structure as the original bot
   const prompts = [
@@ -121,122 +100,46 @@ async function generateBotRecipe() {
 
   console.log(`📝 Selected prompt: ${style} style with ${dietaryTags.join(', ')} dietary restrictions`);
 
-  // Step 1: Generate recipe using Gemini directly
-  console.log('🔮 Generating recipe with Gemini...');
-  const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-lite' });
+  // Call the local API server
+  const apiUrl = 'http://localhost:3001/generate-recipe';
   
-  const recipePrompt = `${prompt}
-
-Please respond with a JSON object containing:
-{
-  "title": "Recipe title",
-  "description": "Brief description",
-  "caption": "Social media caption",
-  "ingredients": ["ingredient 1", "ingredient 2", ...],
-  "steps": ["step 1", "step 2", ...],
-  "prepTime": "prep time in minutes",
-  "cookTime": "cook time in minutes",
-  "servings": number
-}`;
-
-  const result = await model.generateContent(recipePrompt);
-  const response = await result.response;
-  const text = response.text();
+  console.log(`📡 Calling API: ${apiUrl}`);
   
-  // Parse the JSON response
-  let recipe;
   try {
-    // Extract JSON from response (handle markdown formatting)
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      recipe = JSON.parse(jsonMatch[0]);
+    const response = await fetch(apiUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        prompt,
+        style,
+        dietaryTags,
+        servings: 4
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`API call failed: ${response.status} ${response.statusText}\n${errorText}`);
+    }
+
+    const result = await response.json();
+    
+    if (result.success) {
+      console.log(`✅ Bot recipe created successfully: ${result.recipe_id}`);
+      console.log(`📝 Title: ${result.title}`);
+      console.log(`🖼️ Image: ${result.image_url ? 'Generated' : 'Skipped'}`);
+      console.log(`🌐 Public: true`);
+      return result;
     } else {
-      throw new Error('No JSON found in response');
+      throw new Error(`API returned error: ${result.error || 'Unknown error'}`);
     }
-  } catch (parseError) {
-    console.error('❌ Failed to parse recipe JSON:', parseError);
-    console.log('Raw response:', text);
-    throw new Error('Failed to parse recipe from Gemini response');
+    
+  } catch (error) {
+    console.error('❌ API call failed:', error);
+    throw error;
   }
-
-  console.log(`✅ Generated recipe: "${recipe.title}"`);
-
-  // Step 2: Generate image using BFL API (optional)
-  let imageUrl = '';
-  if (bflApiKey) {
-    console.log('🎨 Generating recipe image with BFL...');
-    try {
-      const bflResponse = await fetch('https://api.blackforestlabs.ai/v1/generate', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${bflApiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          prompt: `Food photography: ${recipe.title}, professional food styling, appetizing, high quality`,
-          model: 'flux-dev',
-          width: 1024,
-          height: 1024,
-        }),
-      });
-
-      if (bflResponse.ok) {
-        const bflData = await bflResponse.json();
-        if (bflData.images && bflData.images[0]) {
-          imageUrl = bflData.images[0];
-          console.log('✅ Image generated successfully');
-        }
-      } else {
-        console.log('⚠️ Image generation failed, continuing without image');
-      }
-    } catch (imageError) {
-      console.log('⚠️ Image generation error, continuing without image:', imageError.message);
-    }
-  } else {
-    console.log('⚠️ No BFL API key, skipping image generation');
-  }
-
-  // Step 3: Save recipe directly to database
-  console.log('💾 Saving recipe to database...');
-  const recipeData = {
-    user_id: botUserId,
-    title: recipe.title?.slice(0, 200) || 'Bot Recipe',
-    description: recipe.description?.slice(0, 500) || null,
-    caption: recipe.caption?.slice(0, 200) || null,
-    prompt: prompt.slice(0, 500),
-    image_url: imageUrl || null,
-    ingredients: recipe.ingredients || [],
-    steps: recipe.steps || [],
-    style: style,
-    dietary_tags: dietaryTags,
-    prep_time: recipe.prepTime || null,
-    cook_time: recipe.cookTime || null,
-    servings: recipe.servings || 4,
-    is_public: true, // Bot recipes are public
-  };
-
-  const { data: savedRecipe, error } = await supabase
-    .from('recipes')
-    .insert(recipeData)
-    .select()
-    .single();
-  
-  if (error) {
-    console.error('❌ Database error:', error);
-    throw new Error(`Failed to save recipe: ${error.message}`);
-  }
-  
-  if (savedRecipe) {
-    console.log(`✅ Bot recipe created successfully: ${savedRecipe.id}`);
-    console.log(`📝 Title: ${savedRecipe.title}`);
-    console.log(`🖼️ Image: ${imageUrl ? 'Generated' : 'Skipped'}`);
-    console.log(`👤 User: ${botUserId}`);
-    console.log(`🌐 Public: ${savedRecipe.is_public}`);
-  } else {
-    throw new Error('Failed to save recipe to database');
-  }
-
-  return savedRecipe;
 }
 
 // Run the bot recipe generation
