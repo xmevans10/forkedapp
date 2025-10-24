@@ -9,6 +9,10 @@
 import * as dotenv from 'dotenv';
 import * as path from 'path';
 import * as fs from 'fs';
+// Note: We can't import the user services directly because they depend on React Native/Expo modules
+// Instead, we'll call the APIs directly and use database operations
+import { createClient } from '@supabase/supabase-js';
+import { GoogleGenerativeAI } from '@google/generative-ai';
 
 // Load environment variables
 console.log('🔧 Environment Setup Debug');
@@ -72,121 +76,182 @@ if (!botUserId || !geminiApiKey) {
   process.exit(1);
 }
 
-// Import the same services that normal users use
-console.log('\n📦 Importing user services...');
-try {
-  const { generateRecipeWithQuotaCheck } = require('../services/recipeGeneration');
-  const { generateRecipeImageWithQuotaCheck } = require('../services/recipeGeneration');
-  const { createRecipe } = require('../services/recipes');
-  
-  console.log('✅ Successfully imported user services');
+// Initialize Supabase client for direct database access
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  async function generateBotRecipe() {
-    console.log('\n🤖 Generating bot recipe using user services...');
-    
-    // Use the same prompt structure as the original bot
-    const prompts = [
-      "Create a fusion dinner recipe that serves 4 people. Make it mild spice level and suitable as a main. Dietary considerations: keto, paleo, dairy-free. Make it creative, delicious, and shareable on social media.",
-      "Create a comfort food recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: vegetarian, gluten-free. Make it hearty, satisfying, and perfect for a family dinner.",
-      "Create a healthy lunch recipe that serves 2 people. Make it medium difficulty and suitable as a main. Dietary considerations: low-carb, high-protein. Make it nutritious, flavorful, and perfect for meal prep.",
-      "Create a street snack recipe that serves 3 people. Make it easy difficulty and suitable as an appetizer. Dietary considerations: vegan, nut-free. Make it crispy, flavorful, and perfect for sharing.",
-      "Create a fine dinner recipe that serves 4 people. Make it medium difficulty and suitable as a main. Dietary considerations: pescatarian, low-sodium. Make it elegant, sophisticated, and restaurant-quality."
-    ];
-
-    const styles = ['comfort', 'fusion', 'healthy', 'street', 'fine'];
-    const dietaryOptions = [
-      ['keto', 'paleo', 'dairy-free'],
-      ['vegetarian', 'gluten-free'],
-      ['low-carb', 'high-protein'],
-      ['vegan', 'nut-free'],
-      ['pescatarian', 'low-sodium']
-    ];
-
-    const randomIndex = Math.floor(Math.random() * prompts.length);
-    const prompt = prompts[randomIndex];
-    const style = styles[randomIndex];
-    const dietaryTags = dietaryOptions[randomIndex];
-
-    console.log(`📝 Selected prompt: ${style} style with ${dietaryTags.join(', ')} dietary restrictions`);
-
-    // Use the same generation options as normal users
-    const options = {
-      prompt,
-      style,
-      dietaryTags,
-      servings: 4
-    };
-
-    // Step 1: Generate recipe using the same service as users
-    console.log('🔮 Generating recipe with quota check...');
-    const recipe = await generateRecipeWithQuotaCheck(botUserId, options);
-    console.log(`✅ Generated recipe: "${recipe.title}"`);
-
-    // Step 2: Generate image using the same service as users
-    console.log('🎨 Generating recipe image with quota check...');
-    const imageResult = await generateRecipeImageWithQuotaCheck(botUserId, recipe);
-    
-    let imageUrl = '';
-    if (imageResult.success && imageResult.imageUrl) {
-      imageUrl = imageResult.imageUrl;
-      console.log('✅ Image generated successfully');
-    } else {
-      console.log('⚠️ Image generation skipped:', imageResult.reason || 'No image available');
-    }
-
-    // Step 3: Save recipe using the same service as users
-    console.log('💾 Saving recipe to database...');
-    const recipeData = {
-      user_id: botUserId,
-      title: recipe.title.slice(0, 200),
-      description: recipe.description?.slice(0, 500) || null,
-      caption: recipe.caption?.slice(0, 200) || null,
-      prompt: recipe.prompt?.slice(0, 500) || prompt,
-      image_url: imageUrl || null,
-      ingredients: recipe.ingredients,
-      steps: recipe.steps,
-      style: recipe.style || style,
-      dietary_tags: recipe.dietaryTags || dietaryTags,
-      prep_time: recipe.prepTime || null,
-      cook_time: recipe.cookTime || null,
-      servings: recipe.servings || 4,
-      is_public: true, // Bot recipes are public
-    };
-
-    const savedRecipe = await createRecipe(recipeData);
-    
-    if (savedRecipe) {
-      console.log(`✅ Bot recipe created successfully: ${savedRecipe.id}`);
-      console.log(`📝 Title: ${savedRecipe.title}`);
-      console.log(`🖼️ Image: ${imageUrl ? 'Generated' : 'Skipped'}`);
-      console.log(`👤 User: ${botUserId}`);
-      console.log(`🌐 Public: ${savedRecipe.is_public}`);
-    } else {
-      throw new Error('Failed to save recipe to database');
-    }
-
-    return savedRecipe;
-  }
-
-  // Run the bot recipe generation
-  async function main() {
-    console.log('\n🤖 Bot Recipe Generator v2');
-    console.log('==========================\n');
-
-    try {
-      await generateBotRecipe();
-      console.log('\n🎉 Bot recipe generation completed successfully!');
-    } catch (error) {
-      console.error('\n❌ Bot recipe generation failed:', error);
-      process.exit(1);
-    }
-  }
-
-  // Execute main function
-  main();
-
-} catch (importError) {
-  console.error('❌ Failed to import user services:', importError);
-  console.error('Make sure you\'re running from the project root directory');
+if (!supabaseUrl || !supabaseServiceKey) {
+  console.error('❌ Missing Supabase environment variables');
   process.exit(1);
 }
+
+// Use service role key to bypass RLS policies
+const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+// Initialize Gemini AI
+const genAI = new GoogleGenerativeAI(geminiApiKey);
+
+console.log('✅ Successfully initialized services');
+
+async function generateBotRecipe() {
+  console.log('\n🤖 Generating bot recipe using direct APIs...');
+  
+  // Use the same prompt structure as the original bot
+  const prompts = [
+    "Create a fusion dinner recipe that serves 4 people. Make it mild spice level and suitable as a main. Dietary considerations: keto, paleo, dairy-free. Make it creative, delicious, and shareable on social media.",
+    "Create a comfort food recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: vegetarian, gluten-free. Make it hearty, satisfying, and perfect for a family dinner.",
+    "Create a healthy lunch recipe that serves 2 people. Make it medium difficulty and suitable as a main. Dietary considerations: low-carb, high-protein. Make it nutritious, flavorful, and perfect for meal prep.",
+    "Create a street snack recipe that serves 3 people. Make it easy difficulty and suitable as an appetizer. Dietary considerations: vegan, nut-free. Make it crispy, flavorful, and perfect for sharing.",
+    "Create a fine dinner recipe that serves 4 people. Make it medium difficulty and suitable as a main. Dietary considerations: pescatarian, low-sodium. Make it elegant, sophisticated, and restaurant-quality."
+  ];
+
+  const styles = ['comfort', 'fusion', 'healthy', 'street', 'fine'];
+  const dietaryOptions = [
+    ['keto', 'paleo', 'dairy-free'],
+    ['vegetarian', 'gluten-free'],
+    ['low-carb', 'high-protein'],
+    ['vegan', 'nut-free'],
+    ['pescatarian', 'low-sodium']
+  ];
+
+  const randomIndex = Math.floor(Math.random() * prompts.length);
+  const prompt = prompts[randomIndex];
+  const style = styles[randomIndex];
+  const dietaryTags = dietaryOptions[randomIndex];
+
+  console.log(`📝 Selected prompt: ${style} style with ${dietaryTags.join(', ')} dietary restrictions`);
+
+  // Step 1: Generate recipe using Gemini directly
+  console.log('🔮 Generating recipe with Gemini...');
+  const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-lite' });
+  
+  const recipePrompt = `${prompt}
+
+Please respond with a JSON object containing:
+{
+  "title": "Recipe title",
+  "description": "Brief description",
+  "caption": "Social media caption",
+  "ingredients": ["ingredient 1", "ingredient 2", ...],
+  "steps": ["step 1", "step 2", ...],
+  "prepTime": "prep time in minutes",
+  "cookTime": "cook time in minutes",
+  "servings": number
+}`;
+
+  const result = await model.generateContent(recipePrompt);
+  const response = await result.response;
+  const text = response.text();
+  
+  // Parse the JSON response
+  let recipe;
+  try {
+    // Extract JSON from response (handle markdown formatting)
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      recipe = JSON.parse(jsonMatch[0]);
+    } else {
+      throw new Error('No JSON found in response');
+    }
+  } catch (parseError) {
+    console.error('❌ Failed to parse recipe JSON:', parseError);
+    console.log('Raw response:', text);
+    throw new Error('Failed to parse recipe from Gemini response');
+  }
+
+  console.log(`✅ Generated recipe: "${recipe.title}"`);
+
+  // Step 2: Generate image using BFL API (optional)
+  let imageUrl = '';
+  if (bflApiKey) {
+    console.log('🎨 Generating recipe image with BFL...');
+    try {
+      const bflResponse = await fetch('https://api.blackforestlabs.ai/v1/generate', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${bflApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          prompt: `Food photography: ${recipe.title}, professional food styling, appetizing, high quality`,
+          model: 'flux-dev',
+          width: 1024,
+          height: 1024,
+        }),
+      });
+
+      if (bflResponse.ok) {
+        const bflData = await bflResponse.json();
+        if (bflData.images && bflData.images[0]) {
+          imageUrl = bflData.images[0];
+          console.log('✅ Image generated successfully');
+        }
+      } else {
+        console.log('⚠️ Image generation failed, continuing without image');
+      }
+    } catch (imageError) {
+      console.log('⚠️ Image generation error, continuing without image:', imageError.message);
+    }
+  } else {
+    console.log('⚠️ No BFL API key, skipping image generation');
+  }
+
+  // Step 3: Save recipe directly to database
+  console.log('💾 Saving recipe to database...');
+  const recipeData = {
+    user_id: botUserId,
+    title: recipe.title?.slice(0, 200) || 'Bot Recipe',
+    description: recipe.description?.slice(0, 500) || null,
+    caption: recipe.caption?.slice(0, 200) || null,
+    prompt: prompt.slice(0, 500),
+    image_url: imageUrl || null,
+    ingredients: recipe.ingredients || [],
+    steps: recipe.steps || [],
+    style: style,
+    dietary_tags: dietaryTags,
+    prep_time: recipe.prepTime || null,
+    cook_time: recipe.cookTime || null,
+    servings: recipe.servings || 4,
+    is_public: true, // Bot recipes are public
+  };
+
+  const { data: savedRecipe, error } = await supabase
+    .from('recipes')
+    .insert(recipeData)
+    .select()
+    .single();
+  
+  if (error) {
+    console.error('❌ Database error:', error);
+    throw new Error(`Failed to save recipe: ${error.message}`);
+  }
+  
+  if (savedRecipe) {
+    console.log(`✅ Bot recipe created successfully: ${savedRecipe.id}`);
+    console.log(`📝 Title: ${savedRecipe.title}`);
+    console.log(`🖼️ Image: ${imageUrl ? 'Generated' : 'Skipped'}`);
+    console.log(`👤 User: ${botUserId}`);
+    console.log(`🌐 Public: ${savedRecipe.is_public}`);
+  } else {
+    throw new Error('Failed to save recipe to database');
+  }
+
+  return savedRecipe;
+}
+
+// Run the bot recipe generation
+async function main() {
+  console.log('\n🤖 Bot Recipe Generator v2');
+  console.log('==========================\n');
+
+  try {
+    await generateBotRecipe();
+    console.log('\n🎉 Bot recipe generation completed successfully!');
+  } catch (error) {
+    console.error('\n❌ Bot recipe generation failed:', error);
+    process.exit(1);
+  }
+}
+
+// Execute main function
+main();
