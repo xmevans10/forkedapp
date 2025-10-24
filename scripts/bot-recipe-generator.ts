@@ -93,6 +93,7 @@ const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ||
                    process.env.EXPO_PUBLIC_SUPABASE_URL;
 
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 const botUserId = process.env.BOT_USER_ID;
 
 console.log('\n🔍 Supabase URL Detection');
@@ -126,7 +127,7 @@ console.log('===================================');
 
 const missingVars = [];
 if (!supabaseUrl) missingVars.push('EXPO_PUBLIC_SUPABASE_URL');
-if (!supabaseServiceKey) missingVars.push('SUPABASE_SERVICE_ROLE_KEY');
+if (!supabaseServiceKey && !supabaseAnonKey) missingVars.push('SUPABASE_SERVICE_ROLE_KEY or EXPO_PUBLIC_SUPABASE_ANON_KEY');
 if (!botUserId) missingVars.push('BOT_USER_ID');
 
 if (missingVars.length > 0) {
@@ -135,6 +136,7 @@ if (missingVars.length > 0) {
   console.error('\nDetailed status:');
   console.error(`  EXPO_PUBLIC_SUPABASE_URL: ${supabaseUrl ? `✅ Set (${supabaseUrl.length} chars)` : '❌ Not set'}`);
   console.error(`  SUPABASE_SERVICE_ROLE_KEY: ${supabaseServiceKey ? `✅ Set (${supabaseServiceKey.length} chars)` : '❌ Not set'}`);
+  console.error(`  EXPO_PUBLIC_SUPABASE_ANON_KEY: ${supabaseAnonKey ? `✅ Set (${supabaseAnonKey.length} chars)` : '❌ Not set'}`);
   console.error(`  BOT_USER_ID: ${botUserId ? `✅ Set (${botUserId.length} chars)` : '❌ Not set'}`);
   
   console.error('\n🔧 Troubleshooting:');
@@ -152,8 +154,18 @@ console.log('\n🔗 Supabase Connection Test');
 console.log('============================');
 console.log('URL:', supabaseUrl);
 console.log('Service Key (first 10 chars):', supabaseServiceKey ? supabaseServiceKey.substring(0, 10) + '...' : 'Not set');
+console.log('Anon Key (first 10 chars):', supabaseAnonKey ? supabaseAnonKey.substring(0, 10) + '...' : 'Not set');
 
-const supabase = createClient(supabaseUrl, supabaseServiceKey);
+// Use service role key if available, otherwise fall back to anon key
+const supabaseKey = supabaseServiceKey || supabaseAnonKey;
+console.log('Using key type:', supabaseServiceKey ? 'Service Role' : 'Anon Key');
+
+const supabase = createClient(supabaseUrl, supabaseKey, {
+  auth: {
+    autoRefreshToken: false,
+    persistSession: false
+  }
+});
 
 // Initialize Gemini
 console.log('\n🤖 Gemini API Setup');
