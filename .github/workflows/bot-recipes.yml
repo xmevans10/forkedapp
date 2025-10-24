@@ -33,7 +33,7 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BOT_USER_ID: ${{ secrets.BOT_USER_ID }}
-        run: npm run bot:post
+        run: npm run bot:post-v2
 
       - name: Upload logs on failure
         if: failure()

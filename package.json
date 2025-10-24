@@ -9,9 +9,10 @@
     "web": "expo start --web",
     "test": "jest",
     "test:watch": "jest --watch",
-    "bot:post": "ts-node -r dotenv/config -r tsconfig-paths/register scripts/bot-recipe-generator.ts dotenv_config_path=.env.local",
     "check:imports": "ts-node scripts/check-forbidden-imports.ts",
-    "test:quota": "jest services/__tests__/quotaState.test.ts"
+    "test:quota": "jest services/__tests__/quotaState.test.ts",
+    "bot:post": "ts-node scripts/bot-recipe-generator.ts",
+    "bot:post-v2": "ts-node scripts/bot-recipe-generator-v2.ts"
   },
   "dependencies": {
     "@expo-google-fonts/dm-sans": "^0.4.2",
