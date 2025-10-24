@@ -25,18 +25,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Start bot API server
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          BFL_API_KEY: ${{ secrets.BFL_API_KEY }}
-          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          BOT_USER_ID: ${{ secrets.BOT_USER_ID }}
-        run: |
-          npm run bot:server &
-          sleep 5
-
       - name: Generate and post bot recipe
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}

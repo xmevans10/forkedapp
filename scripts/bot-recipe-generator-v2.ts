@@ -73,55 +73,25 @@ if (!supabaseUrl || !supabaseAnonKey) {
 console.log('✅ Successfully loaded environment variables');
 
 async function generateBotRecipe() {
-  console.log('\n🤖 Calling local API server to generate bot recipe...');
+  console.log('\n🤖 Calling Supabase Edge Function to generate bot recipe...');
   
-  // Use the same prompt structure as the original bot
-  const prompts = [
-    "Create a fusion dinner recipe that serves 4 people. Make it mild spice level and suitable as a main. Dietary considerations: keto, paleo, dairy-free. Make it creative, delicious, and shareable on social media.",
-    "Create a comfort food recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: vegetarian, gluten-free. Make it hearty, satisfying, and perfect for a family dinner.",
-    "Create a healthy lunch recipe that serves 2 people. Make it medium difficulty and suitable as a main. Dietary considerations: low-carb, high-protein. Make it nutritious, flavorful, and perfect for meal prep.",
-    "Create a street snack recipe that serves 3 people. Make it easy difficulty and suitable as an appetizer. Dietary considerations: vegan, nut-free. Make it crispy, flavorful, and perfect for sharing.",
-    "Create a fine dinner recipe that serves 4 people. Make it medium difficulty and suitable as a main. Dietary considerations: pescatarian, low-sodium. Make it elegant, sophisticated, and restaurant-quality."
-  ];
-
-  const styles = ['comfort', 'fusion', 'healthy', 'street', 'fine'];
-  const dietaryOptions = [
-    ['keto', 'paleo', 'dairy-free'],
-    ['vegetarian', 'gluten-free'],
-    ['low-carb', 'high-protein'],
-    ['vegan', 'nut-free'],
-    ['pescatarian', 'low-sodium']
-  ];
-
-  const randomIndex = Math.floor(Math.random() * prompts.length);
-  const prompt = prompts[randomIndex];
-  const style = styles[randomIndex];
-  const dietaryTags = dietaryOptions[randomIndex];
-
-  console.log(`📝 Selected prompt: ${style} style with ${dietaryTags.join(', ')} dietary restrictions`);
-
-  // Call the local API server
-  const apiUrl = 'http://localhost:3001/generate-recipe';
+  // Call the deployed Supabase Edge Function
+  const edgeFunctionUrl = `${supabaseUrl}/functions/v1/bot-recipe-poster`;
   
-  console.log(`📡 Calling API: ${apiUrl}`);
+  console.log(`📡 Calling Edge Function: ${edgeFunctionUrl}`);
   
   try {
-    const response = await fetch(apiUrl, {
+    const response = await fetch(edgeFunctionUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'Authorization': `Bearer ${supabaseAnonKey}`,
       },
-      body: JSON.stringify({
-        prompt,
-        style,
-        dietaryTags,
-        servings: 4
-      }),
     });
 
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`API call failed: ${response.status} ${response.statusText}\n${errorText}`);
+      throw new Error(`Edge Function failed: ${response.status} ${response.statusText}\n${errorText}`);
     }
 
     const result = await response.json();
@@ -129,15 +99,14 @@ async function generateBotRecipe() {
     if (result.success) {
       console.log(`✅ Bot recipe created successfully: ${result.recipe_id}`);
       console.log(`📝 Title: ${result.title}`);
-      console.log(`🖼️ Image: ${result.image_url ? 'Generated' : 'Skipped'}`);
       console.log(`🌐 Public: true`);
       return result;
     } else {
-      throw new Error(`API returned error: ${result.error || 'Unknown error'}`);
+      throw new Error(`Edge Function returned error: ${result.error || 'Unknown error'}`);
     }
     
   } catch (error) {
-    console.error('❌ API call failed:', error);
+    console.error('❌ Edge Function call failed:', error);
     throw error;
   }
 }
