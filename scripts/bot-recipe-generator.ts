@@ -148,6 +148,11 @@ if (missingVars.length > 0) {
 
 console.log('✅ All required environment variables found');
 
+console.log('\n🔗 Supabase Connection Test');
+console.log('============================');
+console.log('URL:', supabaseUrl);
+console.log('Service Key (first 10 chars):', supabaseServiceKey ? supabaseServiceKey.substring(0, 10) + '...' : 'Not set');
+
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 // Initialize Gemini
@@ -383,7 +388,7 @@ CAMERA:
 
 High-resolution, photorealistic, professional food photography quality, appetizing presentation, Instagram-worthy aesthetic.`;
 
-    const response = await fetch('https://api.blackforestlabs.ai/v1/flux-pro-1.1', {
+    const response = await fetch('https://us1.bfl.ai/v1/flux-pro-1.1', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${bflApiKey}`,
