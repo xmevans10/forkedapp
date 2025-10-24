@@ -86,9 +86,40 @@ if (isGitHubActions) {
 }
 
 // Initialize Supabase client
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+// Try multiple possible names for the Supabase URL
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 
+                   process.env.SUPABASE_URL || 
+                   process.env.SUPABASE_PUBLIC_URL ||
+                   process.env.EXPO_PUBLIC_SUPABASE_URL;
+
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const botUserId = process.env.BOT_USER_ID;
+
+console.log('\n🔍 Supabase URL Detection');
+console.log('==========================');
+console.log('EXPO_PUBLIC_SUPABASE_URL:', process.env.EXPO_PUBLIC_SUPABASE_URL ? `✅ Set (${process.env.EXPO_PUBLIC_SUPABASE_URL.length} chars)` : '❌ Not set');
+console.log('SUPABASE_URL:', process.env.SUPABASE_URL ? `✅ Set (${process.env.SUPABASE_URL.length} chars)` : '❌ Not set');
+console.log('SUPABASE_PUBLIC_URL:', process.env.SUPABASE_PUBLIC_URL ? `✅ Set (${process.env.SUPABASE_PUBLIC_URL.length} chars)` : '❌ Not set');
+console.log('Selected URL:', supabaseUrl ? `✅ Using (${supabaseUrl.length} chars)` : '❌ None found');
+
+// Debug: Show all environment variables that might be related
+console.log('\n🔍 All Environment Variables (filtered)');
+console.log('==========================================');
+const allEnvVars = Object.keys(process.env).sort();
+const relevantVars = allEnvVars.filter(key => 
+  key.includes('SUPABASE') || 
+  key.includes('EXPO') || 
+  key.includes('BOT') || 
+  key.includes('GEMINI') || 
+  key.includes('BFL') ||
+  key.includes('GITHUB')
+);
+
+console.log('Relevant environment variables found:');
+for (const key of relevantVars) {
+  const value = process.env[key];
+  console.log(`  ${key}: ${value ? `✅ Set (${value.length} chars)` : '❌ Not set'}`);
+}
 
 console.log('\n🔍 Environment Variable Validation');
 console.log('===================================');
