@@ -75,9 +75,9 @@ if (!botUserId || !geminiApiKey) {
 // Import the same services that normal users use
 console.log('\n📦 Importing user services...');
 try {
-  const { generateRecipeWithQuotaCheck } = await import('../services/recipeGeneration');
-  const { generateRecipeImageWithQuotaCheck } = await import('../services/recipeGeneration');
-  const { createRecipe } = await import('../services/recipes');
+  const { generateRecipeWithQuotaCheck } = require('../services/recipeGeneration');
+  const { generateRecipeImageWithQuotaCheck } = require('../services/recipeGeneration');
+  const { createRecipe } = require('../services/recipes');
   
   console.log('✅ Successfully imported user services');
 
@@ -169,16 +169,21 @@ try {
   }
 
   // Run the bot recipe generation
-  console.log('\n🤖 Bot Recipe Generator v2');
-  console.log('==========================\n');
+  async function main() {
+    console.log('\n🤖 Bot Recipe Generator v2');
+    console.log('==========================\n');
 
-  try {
-    await generateBotRecipe();
-    console.log('\n🎉 Bot recipe generation completed successfully!');
-  } catch (error) {
-    console.error('\n❌ Bot recipe generation failed:', error);
-    process.exit(1);
+    try {
+      await generateBotRecipe();
+      console.log('\n🎉 Bot recipe generation completed successfully!');
+    } catch (error) {
+      console.error('\n❌ Bot recipe generation failed:', error);
+      process.exit(1);
+    }
   }
+
+  // Execute main function
+  main();
 
 } catch (importError) {
   console.error('❌ Failed to import user services:', importError);
