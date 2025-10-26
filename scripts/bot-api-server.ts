@@ -87,6 +87,13 @@ Guidelines:
 - Consider prep and cook times realistically
 - Make it accessible for home cooks
 - Assign difficulty level: "easy" (simple ingredients, basic techniques), "medium" (moderate complexity), or "hard" (advanced techniques, many steps)
+- INTELLIGENT SERVING SIZE: Determine appropriate servings based on the recipe type and context:
+  * Individual items (ice cream sundae, midnight snack, single dessert) → 1 serving
+  * Romantic/intimate meals (dinner for two, date night) → 2 servings  
+  * Family meals (standard dinner, lunch) → 4 servings
+  * Large gatherings (turkey roast, holiday feast, party food) → 6-8 servings
+  * Appetizers/small plates → 4-6 servings
+  * Consider the dish type, meal context, and typical portion expectations
 
 Return ONLY the JSON object, no other text.`;
 
