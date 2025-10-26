@@ -125,7 +125,6 @@ IMPORTANT: Return ONLY valid JSON in this exact format:
 User Request: {USER_PROMPT}
 Style: {STYLE}
 Dietary Restrictions: {DIETARY_TAGS}
-Servings: {SERVINGS}
 
 Guidelines:
 - Create a delicious, well-balanced recipe
@@ -136,6 +135,13 @@ Guidelines:
 - Consider prep and cook times realistically
 - Make it accessible for home cooks
 - Assign difficulty level: "easy" (simple ingredients, basic techniques), "medium" (moderate complexity), or "hard" (advanced techniques, many steps)
+- INTELLIGENT SERVING SIZE: Determine appropriate servings based on the recipe type and context:
+  * Individual items (ice cream sundae, midnight snack, single dessert) → 1 serving
+  * Romantic/intimate meals (dinner for two, date night) → 2 servings  
+  * Family meals (standard dinner, lunch) → 4 servings
+  * Large gatherings (turkey roast, holiday feast, party food) → 6-8 servings
+  * Appetizers/small plates → 4-6 servings
+  * Consider the dish type, meal context, and typical portion expectations
 
 Return ONLY the JSON object, no other text.
 `;
@@ -455,6 +461,7 @@ export async function generateCompleteRecipe(options: RecipeGenerationOptions): 
     const recipe = await generateRecipe(options);
     
     // Generate image with Black Forest Labs Flux1.1 Pro
+    // Note: No recipeId available yet since recipe hasn't been saved to database
     const imageResult = await generateRecipeImageWithFlux(recipe);
     
     return {
@@ -514,7 +521,7 @@ export async function regenerateRecipeImage(
     }
 
     // 3. Generate image
-    const result = await generateRecipeImageWithFlux(recipe);
+    const result = await generateRecipeImageWithFlux(recipe, userId, recipeId);
     
     if (result.success && result.imageUrl) {
       // 4. Update recipe in database with new image URL
@@ -591,7 +598,8 @@ export async function generateRecipeImageWithQuotaCheck(
     }
     
     // 2. Generate image
-    const result = await generateRecipeImageWithFlux(recipe);
+    // Note: No recipeId available in this context, only userId
+    const result = await generateRecipeImageWithFlux(recipe, userId);
     
     // 3. Log usage if generation was successful (not skipped due to API quota)
     if (result.success && result.imageUrl) {
@@ -623,8 +631,15 @@ export async function generateRecipeImageWithQuotaCheck(
 /**
  * Generate recipe image using Black Forest Labs Flux1.1 Pro (NEW IMPLEMENTATION)
  * This replaces the Gemini image generation with Flux for better quality and reliability
+ * @param recipe The recipe object
+ * @param userId User ID for storage (optional, for persistence)
+ * @param recipeId Recipe ID for storage (optional, for persistence)
  */
-export async function generateRecipeImageWithFlux(recipe: GeneratedRecipe): Promise<{ 
+export async function generateRecipeImageWithFlux(
+  recipe: GeneratedRecipe,
+  userId?: string,
+  recipeId?: string
+): Promise<{ 
   success: boolean; 
   imageUrl?: string; 
   error?: string;
@@ -652,7 +667,7 @@ export async function generateRecipeImageWithFlux(recipe: GeneratedRecipe): Prom
     console.log('Generating image with Black Forest Labs Flux1.1 Pro...');
     
     // Use Flux for image generation
-    const result = await generateFluxRecipeImage(recipe.title, recipe.style);
+    const result = await generateFluxRecipeImage(recipe.title, recipe.style, userId, recipeId);
     
     if (result.success && result.imageUrl) {
       console.log('✅ Image generated successfully with Flux1.1 Pro');
