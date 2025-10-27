@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { View, StyleSheet } from 'react-native';
-import { Text, TextArea, Button } from '@components/base';
-import { ExampleChips } from './ExampleChips';
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { Text, TextArea } from '@components/base';
 import { TrendingRecipes } from './TrendingRecipes';
 import { useTheme } from '@contexts';
+import { RANDOM_PROMPTS } from '@constants';
 
 const MAX_PROMPT_LENGTH = 500;
 
@@ -18,7 +18,6 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
   const { colors } = useTheme();
   const [prompt, setPrompt] = useState('');
   const [validationError, setValidationError] = useState('');
-  const [hasSelectedExample, setHasSelectedExample] = useState(false);
 
   // Form validation
   const isPromptValid = prompt.trim().length >= 3; // Reduced from 10 to 3 characters
@@ -30,7 +29,7 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
 
     // Validate input
     if (prompt.trim().length < 3) {
-      setValidationError('Please enter a dish name (at least 3 characters)');
+      setValidationError('tell us what you want to make (at least 3 characters)');
       return;
     }
 
@@ -44,66 +43,91 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
     }
   };
 
-  const handleSelectExample = (example: string) => {
-    setPrompt(example);
-    setHasSelectedExample(true);
+  const handleFeelingLucky = () => {
+    // Randomly select a prompt from the array
+    const randomIndex = Math.floor(Math.random() * RANDOM_PROMPTS.length);
+    const randomPrompt = RANDOM_PROMPTS[randomIndex];
+    
+    // Set the prompt and clear any validation errors
+    setPrompt(randomPrompt);
     setValidationError('');
   };
 
+
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text size="sm" style={{ color: colors.textSecondary, maxWidth: '80%' }}>
-          Describe any dish — we'll create the recipe for you.
-        </Text>
-      </View>
-
       {/* Input + Button Container */}
-      <View style={{ marginBottom: 24 }}>
-        {/* TextArea */}
+      <View style={{ marginBottom: 8 }}>
+        {/* TextArea with buttons inside */}
         <View style={{ marginBottom: 8 }}>
           <TextArea
-            placeholder="Describe your dish"
+            placeholder="watcha wanna eat?"
             value={prompt}
             onChangeText={(text) => {
               setPrompt(text);
-              if (text.length > 0 && hasSelectedExample) {
-                setHasSelectedExample(false);
-              } else if (text.length === 0) {
-                setHasSelectedExample(false);
-              }
               setValidationError('');
             }}
             maxLength={MAX_PROMPT_LENGTH}
+            showCounter={true}
             error={validationError || error || undefined}
             returnKeyType="done"
             onSubmitEditing={handleGenerateRecipe}
             accessibilityLabel="Recipe description input"
             accessibilityHint="Enter a description of the dish you want to create"
-          />
-        </View>
-
-        {/* Example Chips */}
-        <ExampleChips
-          visible={(prompt.trim().length === 0 || hasSelectedExample) && !isGenerating}
-          onSelectExample={handleSelectExample}
-        />
-
-        {/* Generate Button */}
-        <View style={{ marginTop: 12 }}>
-          <Button
-            variant="primary"
-            size="lg"
-            fullWidth
-            loading={isGenerating}
-            disabled={!canGenerate}
-            onPress={handleGenerateRecipe}
-            accessibilityLabel="Create recipe button"
-            accessibilityHint="Creates a recipe based on your description"
           >
-            {isGenerating ? 'Creating recipe...' : 'Create recipe'}
-          </Button>
+            {/* Button Row: INSIDE the chatbox */}
+            <View style={styles.buttonRow}>
+              {/* I'm Feeling Lucky Button - Secondary style */}
+              <TouchableOpacity
+                onPress={handleFeelingLucky}
+                disabled={isGenerating}
+                style={[
+                  styles.secondaryButton,
+                  { 
+                    backgroundColor: '#F9F9F7', // Same as home page background
+                    borderColor: colors.border,
+                    opacity: isGenerating ? 0.3 : 1 
+                  }
+                ]}
+                activeOpacity={isGenerating ? 1 : 0.7}
+                accessibilityLabel="I'm feeling lucky button"
+                accessibilityHint="Fills the input with a random recipe idea"
+              >
+                <Text size="xs" style={{ color: colors.accentSecondary, fontWeight: '500' }}>
+                  i'm feeling lucky
+                </Text>
+              </TouchableOpacity>
+
+              {/* Create Recipe Button */}
+              <TouchableOpacity
+                onPress={canGenerate ? handleGenerateRecipe : undefined}
+                disabled={!canGenerate}
+                style={[
+                  styles.createButton,
+                  {
+                    backgroundColor: colors.accentPrimary, // Darker green - same as focus border color
+                    opacity: 1, // Always fully opaque
+                  }
+                ]}
+                activeOpacity={0.8}
+                accessibilityLabel="Create recipe button"
+                accessibilityHint="Creates a recipe based on your description"
+              >
+                {isGenerating ? (
+                  <View style={styles.loadingContainer}>
+                    <ActivityIndicator size="small" color="white" />
+                    <Text size="xs" style={{ color: 'white', marginLeft: 6, fontWeight: '600' }}>
+                      creating recipe...
+                    </Text>
+                  </View>
+                ) : (
+                  <Text size="xs" style={{ color: 'white', fontWeight: '600' }}>
+                    create recipe
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </TextArea>
         </View>
       </View>
 
@@ -119,7 +143,43 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    marginBottom: 24,
+  buttonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    gap: 12,
+  },
+  secondaryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    minHeight: 32,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  createButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 32,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  loadingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

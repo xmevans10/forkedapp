@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
-import { View, ScrollView, Alert, TouchableOpacity, Image } from 'react-native';
+import { View, ScrollView, Alert, TouchableOpacity, Image, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Text, Button, Input, TextArea, Chip, ComboBox, TagInput, type ComboBoxOption } from '@components/base';
+import { Text, Button, Input, TextArea, ComboBox, TagInput, type ComboBoxOption } from '@components/base';
 import { useTheme } from '@contexts';
 import { useRecipeStore } from '@stores';
 import { useAuthStore } from '@stores/authStore';
@@ -65,7 +65,7 @@ export default function RecipePreviewScreen() {
       setCustomTags(recipeData.customTags || []);
     } else {
       // No recipe found, go back to create
-      Alert.alert('Error', 'No recipe found. Please generate a recipe first.');
+      Alert.alert('oops!', 'no recipe found. please generate a recipe first.');
       router.back();
     }
   }, [params.recipe, currentRecipe]);
@@ -102,28 +102,28 @@ export default function RecipePreviewScreen() {
 
   const validateRecipe = (): boolean => {
     if (!title.trim()) {
-      Alert.alert('Missing Title', 'Please enter a title for your recipe.');
+      Alert.alert('missing title', 'please enter a title for your recipe.');
       return false;
     }
 
     if (title.trim().length < 3) {
-      Alert.alert('Title Too Short', 'Recipe title must be at least 3 characters.');
+      Alert.alert('title too short', 'recipe title must be at least 3 characters.');
       return false;
     }
 
     if (!description.trim()) {
-      Alert.alert('Missing Description', 'Please enter a description for your recipe.');
+      Alert.alert('missing description', 'please enter a description for your recipe.');
       return false;
     }
 
     if (!user?.id) {
-      Alert.alert('Not Logged In', 'You must be logged in to post a recipe.');
+      Alert.alert('hey there!', 'you must be logged in to post a recipe.');
       return false;
     }
 
     // Validate prompt exists (required by database)
     if (!recipe?.prompt || recipe.prompt.trim() === '') {
-      Alert.alert('Missing Prompt', 'Recipe must have an original prompt. Please try generating again.');
+      Alert.alert('missing prompt', 'recipe must have an original prompt. try generating again?');
       return false;
     }
 
@@ -174,7 +174,7 @@ export default function RecipePreviewScreen() {
 
         // Show success message
         Alert.alert(
-          'Recipe Posted! 🎉',
+          'recipe posted! 🎉',
           `Your ${title} has been shared with the community!`,
           [
             {
@@ -193,7 +193,7 @@ export default function RecipePreviewScreen() {
     } catch (error) {
       console.error('Error posting recipe:', error);
       Alert.alert(
-        'Failed to Post',
+        'couldn\'t post',
         error instanceof Error ? error.message : 'An error occurred while posting your recipe. Please try again.',
         [{ text: 'OK' }]
       );
@@ -203,7 +203,7 @@ export default function RecipePreviewScreen() {
 
   const handleDiscard = () => {
     Alert.alert(
-      'Discard Recipe?',
+      'discard recipe?',
       'Are you sure you want to discard this recipe? This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
@@ -221,7 +221,7 @@ export default function RecipePreviewScreen() {
 
   if (!recipe) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
           <Text>Loading recipe...</Text>
         </View>
@@ -345,7 +345,9 @@ export default function RecipePreviewScreen() {
               {selectedTags.map(tagId => {
                 const tag = DIETARY_TAGS.find(t => t.id === tagId);
                 return tag ? (
-                  <Chip key={tagId} label={tag.name} selected={false} />
+                  <View key={tagId} style={styles.dietaryTag}>
+                    <Text size="sm" style={{ color: colors.textSecondary }}>{tag.name}</Text>
+                  </View>
                 ) : null;
               })}
             </View>
@@ -355,7 +357,9 @@ export default function RecipePreviewScreen() {
           {customTags.length > 0 && (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
               {customTags.map(tag => (
-                <Chip key={tag} label={tag} selected={true} />
+                <View key={tag} style={styles.customTag}>
+                  <Text size="sm" style={{ color: colors.text }}>{tag}</Text>
+                </View>
               ))}
             </View>
           )}
@@ -460,12 +464,26 @@ export default function RecipePreviewScreen() {
             </Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {DIETARY_TAGS.map(tag => (
-                <Chip
+                <TouchableOpacity
                   key={tag.id}
-                  label={tag.name}
-                  selected={selectedTags.includes(tag.id)}
+                  style={[
+                    styles.dietaryTag,
+                    {
+                      backgroundColor: selectedTags.includes(tag.id) ? colors.accentPrimary : colors.backgroundSecondary,
+                      borderColor: selectedTags.includes(tag.id) ? colors.accentPrimary : colors.border,
+                    }
+                  ]}
                   onPress={() => handleToggleTag(tag.id)}
-                />
+                >
+                  <Text 
+                    size="sm" 
+                    style={{ 
+                      color: selectedTags.includes(tag.id) ? colors.background : colors.text 
+                    }}
+                  >
+                    {tag.name}
+                  </Text>
+                </TouchableOpacity>
               ))}
             </View>
           </View>
@@ -533,4 +551,19 @@ export default function RecipePreviewScreen() {
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  dietaryTag: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  customTag: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: 'rgba(168,197,168,0.15)',
+  },
+});
 

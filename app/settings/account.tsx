@@ -1,7 +1,6 @@
 import { View, ScrollView, TouchableOpacity, Alert, TextInput, Modal, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@components/base';
-import { SubscriptionManager } from '@components/billing';
 import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores';
 import { Ionicons } from '@expo/vector-icons';
@@ -52,7 +51,7 @@ export default function AccountSettingsScreen() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
       <View style={{ flex: 1 }}>
         {/* Header */}
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 }}>
@@ -95,15 +94,6 @@ export default function AccountSettingsScreen() {
               </Text>
             </TouchableOpacity>
 
-            {/* Subscription & Billing */}
-            {user && (
-              <View style={{ marginTop: 32, paddingTop: 24, borderTopWidth: 1, borderTopColor: colors.border }}>
-                <Text size="sm" weight="bold" style={{ color: colors.textSecondary, marginBottom: 16 }}>
-                  SUBSCRIPTION & BILLING
-                </Text>
-                <SubscriptionManager userId={user.id} />
-              </View>
-            )}
 
             {/* Danger Zone */}
             <View style={{ marginTop: 32, paddingTop: 24, borderTopWidth: 1, borderTopColor: colors.border }}>

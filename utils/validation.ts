@@ -235,6 +235,7 @@ export function formatIngredientDisplay(ing: { name?: string; amount: string; un
   const parts = [amount, unit, name].filter(Boolean);
   const formatted = parts.length > 0 ? parts.join(' ') : name;
 
+  // Ensure we return a clean string that React Native can render
   return formatted.replace(/\s+/g, ' ').trim();
 }
 

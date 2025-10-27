@@ -19,3 +19,25 @@ jest.mock('expo-router', () => ({
     back: jest.fn(),
   }),
 }));
+
+// Mock FlashList - use FlatList as fallback
+jest.mock('@shopify/flash-list', () => {
+  const { FlatList } = require('react-native');
+  return jest.fn().mockImplementation((props) => <FlatList {...props} />);
+});
+
+// Mock lottie-react-native
+jest.mock('lottie-react-native', () => {
+  const { View } = require('react-native');
+  return jest.fn().mockImplementation((props) => <View {...props} />);
+});
+
+// Mock @shopify/react-native-skia
+jest.mock('@shopify/react-native-skia', () => {
+  const { View } = require('react-native');
+  return {
+    Canvas: jest.fn().mockImplementation((props) => <View {...props} />),
+    Group: jest.fn().mockImplementation((props) => <View {...props} />),
+    Circle: jest.fn().mockImplementation((props) => <View {...props} />),
+  };
+});

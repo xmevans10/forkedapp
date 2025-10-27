@@ -1,5 +1,4 @@
 import { act } from 'react-test-renderer';
-import { QuotaExceededError } from '../../types/billing';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn().mockResolvedValue(null),
@@ -94,30 +93,4 @@ describe('useRecipeStore.generateRecipe', () => {
     expect(generateRecipeImageWithQuotaCheckMock).toHaveBeenCalledWith(mockUser.id, expect.any(Object));
   });
 
-  it('captures quota errors gracefully', async () => {
-    generateRecipeWithQuotaCheckMock.mockRejectedValue(
-      new QuotaExceededError('recipe_quota_exceeded', {
-        allowed: false,
-        reason: 'recipe_quota_exceeded',
-        recipes_used: 5,
-        recipes_quota: 5,
-        images_used: 0,
-        images_quota: 0,
-      })
-    );
-
-    await act(async () => {
-      await useRecipeStore.getState().generateRecipe({
-        prompt: 'Make salad',
-        style: 'healthy',
-        dietaryTags: [],
-      });
-    });
-
-    const state = useRecipeStore.getState();
-    expect(state.error).toMatch(/monthly limit/i);
-    expect(state.isGenerating).toBe(false);
-    expect(state.generationProgress).toBe(0);
-    expect(generateRecipeImageWithQuotaCheckMock).not.toHaveBeenCalled();
-  });
 });

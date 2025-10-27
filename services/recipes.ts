@@ -58,6 +58,7 @@ export async function getRecipeById(recipeId: string): Promise<Recipe | null> {
       throw new Error(error.message);
     }
 
+
     return data;
   } catch (error) {
     console.error('getRecipeById failed:', error);

@@ -86,7 +86,7 @@ export default function GeneratingScreen() {
 
   if (error) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
         <View style={[styles.container, { paddingHorizontal: 24, paddingTop: 40 }]}>
           {/* Header */}
           <View style={styles.header}>

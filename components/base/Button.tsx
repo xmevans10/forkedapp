@@ -118,7 +118,7 @@ export const Button = ({
 
   // Determine text color
   const getTextColor = () => {
-    if (isDisabled) return colors.textTertiary;
+    if (isDisabled) return `${colors.textTertiary}70`; // 70% opacity
 
     switch (variant) {
       case 'primary':
@@ -153,7 +153,7 @@ export const Button = ({
       paddingVertical: sizeConfig.paddingVertical,
       paddingHorizontal: sizeConfig.paddingHorizontal,
       minHeight: 48, // Accessibility: minimum tap target
-      opacity: isDisabled ? 0.5 : 1,
+      // opacity handled at text level for disabled state
     },
     getBorderStyle(),
     fullWidth && styles.fullWidth,

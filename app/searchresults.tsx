@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, FlatList, TouchableOpacity, RefreshControl, Share } from 'react-native';
+import { View, TouchableOpacity, RefreshControl, Share, ScrollView } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -84,7 +85,36 @@ export default function SearchResultsScreen() {
   }, [performSearch]);
 
   const handleRecipePress = (recipe: any) => {
-    setSelectedRecipe(recipe);
+    // Transform database fields to camelCase format expected by RecipeModal
+    const mappedRecipe = {
+      id: recipe.id,
+      title: recipe.title || 'Untitled Recipe',
+      description: recipe.description || '',
+      caption: recipe.caption || undefined,
+      imageUrl: recipe.image_url || undefined,
+      authorName: recipe.author_display_name || recipe.author_username || 'Unknown',
+      author: recipe.author_username || 'unknown',
+      authorAvatarUrl: recipe.author_avatar_url,
+      prepTime: recipe.prep_time,
+      cookTime: recipe.cook_time,
+      servings: recipe.servings,
+      style: recipe.style,
+      dietaryTags: recipe.dietary_tags || [],
+      difficulty: recipe.difficulty,
+      // Transform snake_case to camelCase for metadata fields
+      mealType: typeof recipe.meal_type === 'string' ? recipe.meal_type : undefined,
+      spiceLevel: typeof recipe.spice_level === 'string' ? recipe.spice_level : undefined,
+      courseType: typeof recipe.course_type === 'string' ? recipe.course_type : undefined,
+      customTags: Array.isArray(recipe.custom_tags) ? recipe.custom_tags : [],
+      // Include other fields that might be needed
+      ingredients: recipe.ingredients || [],
+      steps: recipe.steps || [],
+      prompt: recipe.prompt,
+      remixes_count: recipe.remixes_count,
+      ...recipe // Include all other fields
+    };
+    
+    setSelectedRecipe(mappedRecipe);
     setIsBottomSheetOpen(true);
   };
 
@@ -167,12 +197,58 @@ export default function SearchResultsScreen() {
     setTimeout(() => setIsRemixModalOpen(true), 300);
   };
 
+  const handleRemixSubmit = async (changes: string) => {
+    if (!recipeToRemix) return;
+
+    // Safely format ingredients and steps
+    const ingredientsText = recipeToRemix.ingredients?.map((i: any) => 
+      `${i.amount || ''} ${i.name || i.item || ''}`
+    ).join(', ') || 'Not specified';
+    
+    const stepsText = recipeToRemix.steps?.map((s: any) => 
+      s.instruction || s
+    ).join('. ') || 'Not specified';
+
+    // Build remix prompt with original recipe context
+    const remixPrompt = `Create a new recipe based on "${recipeToRemix.title}" with these modifications: ${changes}. 
+
+Original recipe details:
+- Description: ${recipeToRemix.description || 'No description'}
+- Style: ${recipeToRemix.style || recipeToRemix.cuisine || 'comfort'}
+- Ingredients: ${ingredientsText}
+- Steps: ${stepsText}
+
+Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remixed Gelato Sundae" for gelato version of sundae). Keep the same general structure but apply the requested changes.`;
+
+    // Log telemetry
+    const { logTelemetry } = await import('@utils/telemetry');
+    logTelemetry('remix_started', { original_recipe_id: recipeToRemix.id });
+
+    // Close modal
+    setIsRemixModalOpen(false);
+
+    // Generate recipe with remix linkage
+    const { useRecipeStore } = await import('@stores');
+    const { generateRecipeWithImage } = useRecipeStore.getState();
+    try {
+      await generateRecipeWithImage({
+        prompt: remixPrompt,
+        style: recipeToRemix.style || 'comfort',
+        dietaryTags: recipeToRemix.dietary_tags || recipeToRemix.dietaryTags || [],
+        servings: recipeToRemix.servings || 4,
+        originalRecipeId: recipeToRemix.id,
+      });
+    } catch (error) {
+      console.error('Remix generation failed:', error);
+    }
+  };
+
   const handleCloseBottomSheet = () => {
     setIsBottomSheetOpen(false);
     setSelectedRecipe(null);
   };
 
-  const renderRecipeItem = ({ item }: { item: any }) => {
+  const renderRecipeItem = ({ item, index }: { item: any; index?: number }) => {
     if (type === 'cookbook') {
       // Convert GeneratedRecipe to Recipe format for cookbook
       const convertedRecipe = {
@@ -196,6 +272,7 @@ export default function SearchResultsScreen() {
         <View style={{ marginBottom: 16 }}>
           <RecipeCard
             recipe={convertedRecipe}
+            index={index}
             onPress={() => handleRecipePress(item)}
             onSave={() => handleSaveRecipe(item)}
             isSaved={true}
@@ -226,6 +303,7 @@ export default function SearchResultsScreen() {
         <View style={{ marginBottom: 16 }}>
           <RecipeCard
             recipe={recipe}
+            index={index}
             onPress={() => handleRecipePress(item)}
             onSave={() => handleSaveRecipe(item)}
             onShare={() => handleShareRecipe(item)}
@@ -268,7 +346,7 @@ export default function SearchResultsScreen() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
       {/* Header */}
       <View style={{
         flexDirection: 'row',
@@ -298,9 +376,14 @@ export default function SearchResultsScreen() {
 
       {/* Results */}
       {searchResults.length > 0 ? (
-        <FlatList
+        <FlashList
           data={searchResults}
-          renderItem={renderRecipeItem}
+          estimatedItemSize={400}
+          renderItem={({ item, index }) => (
+            <View style={{ marginBottom: 16 }}>
+              {renderRecipeItem({ item, index })}
+            </View>
+          )}
           keyExtractor={(item, index) => `${item.id || item.title}-${index}`}
           contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 }}
           showsVerticalScrollIndicator={false}
@@ -331,9 +414,9 @@ export default function SearchResultsScreen() {
       {/* Remix Modal */}
       <RemixModal
         recipe={recipeToRemix}
-        isOpen={isRemixModalOpen}
+        visible={isRemixModalOpen}
         onClose={() => setIsRemixModalOpen(false)}
-        onRemix={() => {}} // Handle remix logic
+        onSubmit={handleRemixSubmit}
       />
     </SafeAreaView>
   );

@@ -1,69 +1,47 @@
-import React, { useRef } from 'react';
-import { View, FlatList, TouchableOpacity, Image, StyleSheet, Animated } from 'react-native';
+import React from 'react';
+import { View, FlatList, StyleSheet } from 'react-native';
+// Note: Keeping FlatList for horizontal scrolling - FlashList horizontal support needs testing
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { useRouter } from 'expo-router';
-import { motion } from '@constants';
+import { RecipeCard } from '@components/recipe/RecipeCard';
 import { EmptyTrending } from './EmptyTrending';
 
 interface TrendingRecipesProps {
   recipes: any[];
 }
 
-const RecipeCard: React.FC<{ item: any; colors: any; onPress: () => void }> = ({ item, colors, onPress }) => {
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-
-  const handlePressIn = () => {
-    Animated.spring(scaleAnim, {
-      toValue: motion.scale.cardPress,
-      useNativeDriver: true,
-      ...motion.spring.press,
-    }).start();
-  };
-
-  const handlePressOut = () => {
-    Animated.spring(scaleAnim, {
-      toValue: 1,
-      useNativeDriver: true,
-      ...motion.spring.press,
-    }).start();
+const TrendingRecipeCard: React.FC<{ item: any; onPress: () => void }> = ({ item, onPress }) => {
+  // Map database fields to RecipeCard expected format
+  const mappedRecipe = {
+    id: item.id,
+    title: item.title || 'Untitled Recipe',
+    description: item.description || '',
+    imageUrl: item.image_url || undefined,
+    authorName: item.author_display_name || item.author_username || 'Unknown',
+    author: item.author_username || 'unknown',
+    authorAvatarUrl: item.author_avatar_url,
+    prepTime: item.prep_time,
+    cookTime: item.cook_time,
+    servings: item.servings,
+    style: item.style,
+    dietaryTags: item.dietary_tags || [],
+    difficulty: item.difficulty,
+    likeCount: item.like_count,
+    commentCount: item.comment_count,
+    cuisine: item.cuisine,
+    mealType: item.meal_type,
+    spiceLevel: item.spice_level,
+    courseType: item.course_type,
+    customTags: item.custom_tags || [],
   };
 
   return (
-    <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-      <TouchableOpacity
-        onPress={onPress}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        style={[
-          styles.card,
-          {
-            backgroundColor: colors.cardBackground,
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 1 },
-            shadowOpacity: 0.05,
-            shadowRadius: 3,
-            elevation: 1,
-          },
-        ]}
-        activeOpacity={1}
-        accessibilityRole="button"
-        accessibilityLabel={`Trending recipe card, ${item.title}`}
-        accessibilityHint="Opens recipe details"
-      >
-        {item.image_url && (
-          <Image source={{ uri: item.image_url }} style={styles.image} />
-        )}
-        <View style={styles.cardContent}>
-          <Text weight="semibold" numberOfLines={2} style={{ color: colors.text }}>
-            {item.title}
-          </Text>
-          <Text size="sm" style={{ color: colors.textSecondary, marginTop: 4 }}>
-            by {item.author_display_name || item.author_username}
-          </Text>
-        </View>
-      </TouchableOpacity>
-    </Animated.View>
+    <RecipeCard
+      recipe={mappedRecipe}
+      variant="trending"
+      onPress={onPress}
+    />
   );
 };
 
@@ -72,9 +50,8 @@ export const TrendingRecipes: React.FC<TrendingRecipesProps> = ({ recipes }) => 
   const router = useRouter();
 
   const renderRecipe = ({ item }: { item: any }) => (
-    <RecipeCard
+    <TrendingRecipeCard
       item={item}
-      colors={colors}
       onPress={() => router.push(`/recipe/${item.id}`)}
     />
   );
@@ -96,7 +73,7 @@ export const TrendingRecipes: React.FC<TrendingRecipesProps> = ({ recipes }) => 
         keyExtractor={(item) => item.id}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.listContent}
-        snapToInterval={176} // card width (160) + gap (16)
+        snapToInterval={296} // card width (280) + gap (16)
         decelerationRate="fast"
         snapToAlignment="start"
       />
@@ -106,7 +83,7 @@ export const TrendingRecipes: React.FC<TrendingRecipesProps> = ({ recipes }) => 
 
 const styles = StyleSheet.create({
   container: {
-    marginTop: 32,
+    marginTop: 8,
   },
   divider: {
     height: 1,
@@ -115,18 +92,6 @@ const styles = StyleSheet.create({
   },
   listContent: {
     gap: 16,
-  },
-  card: {
-    width: 160,
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  image: {
-    width: '100%',
-    height: 120,
-    backgroundColor: '#E0E0E0',
-  },
-  cardContent: {
-    padding: 12,
+    paddingBottom: 60,
   },
 });

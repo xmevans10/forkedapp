@@ -6,7 +6,7 @@ module.exports = {
   ],
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   transformIgnorePatterns: [
-    'node_modules/(?!(?:@react-native|react-native|@react-native-async-storage|@react-navigation|react-clone-referenced-element|react-native-gesture-handler|expo-.*|@expo|expo-modules-core|@unimodules)/)',
+    'node_modules/(?!(?:@react-native|react-native|@react-native-async-storage|@react-navigation|react-clone-referenced-element|react-native-gesture-handler|expo-.*|@expo|expo-modules-core|@unimodules|@shopify|lottie-react-native)/)',
   ],
   moduleNameMapper: {
     '^@components/(.*)$': '<rootDir>/components/$1',

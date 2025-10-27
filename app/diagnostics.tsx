@@ -11,9 +11,8 @@ import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Text, Button, Card } from '@components/base';
 import { useTheme } from '@contexts';
-import { useAuthStore, useRecipeStore, useBillingStore } from '@stores';
+import { useAuthStore, useRecipeStore } from '@stores';
 import { useRecipeCounts, useQuotaState } from '@hooks';
-import { QuotaProgressCard } from '@components/billing';
 import { normalizeLocalRecipes } from '@utils/migration';
 import { validateRecipe } from '@utils/validation';
 import { cleanupUserRecipes } from '@services/cleanup';
@@ -30,14 +29,6 @@ export default function DiagnosticsScreen() {
   const { counts, loading, refetch } = useRecipeCounts(user?.id);
   const { savedRecipes, syncQueue, migrateLocalToDb, clearFailedSyncQueue } = useRecipeStore();
   const { state: quotaState, isAllowed, nextRetryTime, loading: quotaLoading, refresh: refreshQuota } = useQuotaState(true);
-  const {
-    entitlement,
-    usage: billingUsage,
-    quotaCheck: billingQuota,
-    loading: billingLoading,
-    error: billingError,
-    refreshAll: refreshBilling,
-  } = useBillingStore();
   const supabaseUrl = Constants.expoConfig?.extra?.SUPABASE_URL || 'Not configured';
   const supabaseAnon = Constants.expoConfig?.extra?.SUPABASE_ANON_KEY || 'Not configured';
   const expectedProjectRef = 'xfredxwoohlabzvopfkw';
@@ -142,11 +133,6 @@ export default function DiagnosticsScreen() {
     runSchemaCheck();
   }, []);
 
-  useEffect(() => {
-    if (user?.id) {
-      refreshBilling(user.id);
-    }
-  }, [user?.id, refreshBilling]);
 
   useEffect(() => {
     const runFunctionsCheck = async () => {
@@ -345,20 +331,6 @@ export default function DiagnosticsScreen() {
     );
   };
 
-  const handleRefreshBilling = async () => {
-    if (!user?.id) {
-      Alert.alert('Error', 'No user authenticated');
-      return;
-    }
-
-    try {
-      await refreshBilling(user.id);
-      Alert.alert('Success', 'Billing data refreshed.');
-    } catch (error) {
-      console.error('[Diagnostics] Billing refresh error:', error);
-      Alert.alert('Error', 'Failed to refresh billing data');
-    }
-  };
 
   const handleSyncQuotaFromBilling = async () => {
     try {
@@ -660,84 +632,6 @@ export default function DiagnosticsScreen() {
           </Button>
         </Card>
 
-        {/* Gemini Billing Health */}
-        <Card style={{ marginBottom: 20 }}>
-          <Text size="lg" weight="bold" style={{ color: colors.text, marginBottom: 12 }}>
-            Gemini Billing Health
-          </Text>
-
-          {billingLoading && (
-            <Text size="sm" style={{ color: colors.textSecondary }}>Checking billing status…</Text>
-          )}
-
-          {!billingLoading && (
-            <>
-              <View style={styles.statRow}>
-                <Text size="sm" style={{ color: colors.textSecondary }}>Tier</Text>
-                <Text size="sm" style={{ color: colors.text }}>
-                  {entitlement?.tier ?? 'Unknown'}
-                </Text>
-              </View>
-
-              <View style={styles.statRow}>
-                <Text size="sm" style={{ color: colors.textSecondary }}>Recipes Used</Text>
-                <Text size="sm" style={{ color: colors.text }}>
-                  {billingUsage ? `${billingUsage.recipes_used}/${entitlement?.recipes_quota ?? billingQuota?.recipes_quota ?? '—'}` : 'N/A'}
-                </Text>
-              </View>
-
-              <View style={styles.statRow}>
-                <Text size="sm" style={{ color: colors.textSecondary }}>Images Used</Text>
-                <Text size="sm" style={{ color: colors.text }}>
-                  {billingUsage ? `${billingUsage.images_used}/${entitlement?.images_quota ?? billingQuota?.images_quota ?? (entitlement?.unlimited_images ? '∞' : '—')}` : 'N/A'}
-                </Text>
-              </View>
-
-              <View style={styles.statRow}>
-                <Text size="sm" style={{ color: colors.textSecondary }}>Last Quota Decision</Text>
-                <Text size="sm" style={{ color: billingQuota?.allowed ? colors.success : colors.error }}>
-                  {billingQuota ? (billingQuota.allowed ? 'Allowed' : billingQuota.reason || 'Blocked') : 'Unknown'}
-                </Text>
-              </View>
-
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onPress={handleRefreshBilling}
-                  disabled={!user?.id}
-                  style={{ flex: 1 }}
-                >
-                  Recheck Billing
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onPress={handleSyncQuotaFromBilling}
-                  style={{ flex: 1 }}
-                >
-                  Sync Local Quota
-                </Button>
-              </View>
-
-              {billingError && (
-                <View style={[styles.warningBox, { borderColor: colors.error, marginTop: 12 }] }>
-                  <Text size="xs" style={{ color: colors.error }}>
-                    {billingError}
-                  </Text>
-                </View>
-              )}
-
-              {billingQuota?.reason === 'function_missing' && (
-                <View style={[styles.warningBox, { borderColor: colors.error, marginTop: 12 }] }>
-                  <Text size="xs" style={{ color: colors.error }}>
-                    Billing functions not found. Apply migration <Text weight="semibold">021_create_billing_functions.sql</Text> and reload schema cache.
-                  </Text>
-                </View>
-              )}
-            </>
-          )}
-        </Card>
 
         {/* User Info */}
         <Card style={{ marginBottom: 20 }}>
@@ -930,14 +824,6 @@ export default function DiagnosticsScreen() {
         </Card>
 
         {/* Usage & Billing */}
-        {user && (
-          <Card style={{ marginBottom: 20 }}>
-            <Text size="lg" weight="bold" style={{ color: colors.text, marginBottom: 12 }}>
-              Usage & Billing
-            </Text>
-            <QuotaProgressCard userId={user.id} compact={true} />
-          </Card>
-        )}
 
         {/* Phase 3: Recipe Validation Issues */}
         <Card style={{ marginBottom: 20 }}>

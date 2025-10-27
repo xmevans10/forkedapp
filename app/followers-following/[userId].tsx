@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { View, FlatList, TouchableOpacity, RefreshControl, ActivityIndicator, Alert } from 'react-native';
+import { View, TouchableOpacity, RefreshControl, ActivityIndicator, Alert, ScrollView } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Text, Avatar, Button, EmptyState } from '@components/base';
@@ -193,7 +194,7 @@ export default function FollowersFollowingScreen() {
   const totalCount = activeTab === 'followers' ? followers.length : following.length;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
       {/* Header */}
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 }}>
         <TouchableOpacity onPress={() => router.back()} style={{ marginRight: 16 }}>
@@ -251,29 +252,35 @@ export default function FollowersFollowingScreen() {
       </View>
 
       {/* User List */}
-      {currentList.length === 0 && !isLoading ? (
-        <EmptyState
-          icon={activeTab === 'followers' ? 'people-outline' : 'person-add-outline'}
-          title={activeTab === 'followers' ? 'No followers yet' : 'Not following anyone yet'}
-          description={
-            activeTab === 'followers'
-              ? 'When people follow this user, they will appear here.'
-              : 'When this user follows people, they will appear here.'
-          }
-        />
-      ) : (
-        <FlatList
-          data={currentList}
-          keyExtractor={(item, index) => `${activeTab}-${item.id || index}`}
-          renderItem={renderUserItem}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.accentPrimary} />
-          }
-          onEndReached={handleLoadMore}
-          onEndReachedThreshold={0.5}
-          ListFooterComponent={renderFooter}
-        />
-      )}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ flexGrow: 1 }}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.accentPrimary} />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        {currentList.length === 0 && !isLoading ? (
+          <EmptyState
+            icon={Ionicons}
+            title={activeTab === 'followers' ? 'No followers yet' : 'Not following anyone yet'}
+            description={
+              activeTab === 'followers'
+                ? 'When people follow this user, they will appear here.'
+                : 'When this user follows people, they will appear here.'
+            }
+          />
+        ) : (
+          <View style={{ paddingHorizontal: 20, paddingBottom: 32 }}>
+            {currentList.map((item, index) => (
+              <View key={`${activeTab}-${item.id || index}`} style={{ marginBottom: 16 }}>
+                {renderUserItem({ item })}
+              </View>
+            ))}
+            {renderFooter()}
+          </View>
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
 }

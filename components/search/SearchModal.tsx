@@ -77,12 +77,11 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     <Modal
       visible={isVisible}
       animationType="slide"
-      presentationStyle="fullScreen"
+      presentationStyle="pageSheet"
       onRequestClose={handleClose}
     >
       <SafeAreaView 
         style={{ flex: 1, backgroundColor: colors.background }}
-        edges={['top']}
       >
         {/* Header */}
         <View style={{

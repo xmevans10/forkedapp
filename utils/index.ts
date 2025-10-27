@@ -2,7 +2,7 @@
 // Utils will be exported here as they are created
 
 // Export validation utilities
-export { validateRecipe, safeArray, formatIngredientDisplay, toRecipeInsert } from './validation';
+export { validateRecipe, sanitizeRecipe, safeArray, formatIngredientDisplay, toRecipeInsert } from './validation';
 
 // Export telemetry utilities
 export { 
@@ -11,6 +11,23 @@ export {
   logImageRetrySuccess, 
   logImageRetryFailed 
 } from './telemetry';
+
+// Export formatting utilities
+export { formatServingsMultiplier, formatLikeCount } from './formatting';
+
+// Export analytics utilities
+export { RecipeAnalytics, useRecipeAnalytics } from './analytics';
+export type { 
+  RecipeInteractionEvent, 
+  RecipeImpressionEvent, 
+  RecipeActionEvent, 
+  RecipeSearchEvent, 
+  RecipeGenerationEvent 
+} from './analytics';
+
+// Export offline storage utilities
+export { OfflineStorage, useOfflineStorage } from './offlineStorage';
+export type { OfflineRecipe, OfflineAction } from './offlineStorage';
 
 /**
  * Validate if a string is a valid UUID (v4)

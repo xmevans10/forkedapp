@@ -36,8 +36,8 @@ export function BannerNotification({
         friction: 11,
       }).start();
 
-      // Auto-dismiss after duration
-      if (duration > 0) {
+      // Auto-dismiss after duration (but not for info banners during generation)
+      if (duration > 0 && type !== 'info') {
         const timer = setTimeout(() => {
           handleDismiss();
         }, duration);

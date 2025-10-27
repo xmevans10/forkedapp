@@ -11,7 +11,7 @@ module.exports = {
     extend: {
       colors: {
         // Background colors
-        'background-light': '#F9F8F6',
+        'background-light': '#F9F5EC',
         'background-dark': '#1A1A1A',
         
         // Text colors
@@ -19,8 +19,8 @@ module.exports = {
         'text-dark': '#F9F8F6',
         
         // Accent colors
-        'accent-primary': '#A8C5A8',
-        'accent-secondary': '#B8D8D8',
+        'accent-primary': '#00640D',
+        'accent-secondary': '#008F13',
         
         // Border colors
         'border-light': '#E5E4E2',
@@ -28,7 +28,7 @@ module.exports = {
         
         // Status colors
         'error': '#D97979',
-        'success': '#A8C5A8',
+        'success': '#00640D',
       },
       fontFamily: {
         'dm-sans': ['DM Sans', 'sans-serif'],

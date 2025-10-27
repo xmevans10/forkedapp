@@ -1,11 +1,14 @@
 // app/components/RecipeCard.tsx
-import React, { useMemo, useRef } from 'react';
-import { Platform, Pressable, View, Text as RNText, AccessibilityInfo, Animated, Easing } from 'react-native';
+import React, { useMemo } from 'react';
+import { Pressable, View, Text as RNText, Animated } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { recipeTokens } from '@constants/recipeTokens';
+import { formatLikeCount } from '@utils/formatting';
+import { useFadeInUp, usePressFeedback } from '@hooks/useRecipeAnimations';
 
-export type Difficulty = 'easy' | 'medium' | 'hard';
+export type Difficulty = 1 | 2 | 3 | 4;
 export type MealType = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' | undefined;
 
 export interface Recipe {
@@ -13,6 +16,7 @@ export interface Recipe {
   title: string;
   description?: string;
   caption?: string;
+  tagline?: string; // Single-line description
   imageUrl?: string;
   cuisine?: string; // e.g., "Italian"
   authorName: string;
@@ -25,6 +29,7 @@ export interface Recipe {
   servings?: number;
   difficulty?: Difficulty;
   dietaryTags?: string[]; // e.g., ['Vegan', 'Gluten-Free']
+  remixedFromId?: string;
   remixedFromTitle?: string;
   remixesCount?: number; // Number of times this recipe has been remixed
   mealType?: string;
@@ -41,22 +46,17 @@ export interface RecipeCardProps {
   onPress?: () => void;
   onLike?: () => void;
   onSave?: () => void;
-  onShare?: () => void;
+  onRemix?: () => void;
+  onShare?: (id: string) => void; // Add share handler
   isLiked?: boolean;
   isSaved?: boolean;
-  variant?: 'default' | 'grid' | 'compact';
+  variant?: 'default' | 'grid' | 'compact' | 'trending';
   commentCount?: number; // Number of comments on this recipe
+  likeCount?: number; // Number of likes for formatting
+  index?: number; // For stagger animation
 }
 
-const useReducedMotion = () => {
-  const pref = useRef<boolean>(false);
-  // RN doesn't expose a hook; query once.
-  AccessibilityInfo.isReduceMotionEnabled().then(v => (pref.current = v));
-  return pref.current;
-};
 
-const difficultyToIndex = (d?: Difficulty) => (d === 'hard' ? 3 : d === 'medium' ? 2 : d === 'easy' ? 1 : 0);
-const difficultyToColor = (d?: Difficulty) => (d === 'hard' ? '#F44336' : d === 'medium' ? '#FF9800' : d === 'easy' ? '#4CAF50' : '#999999');
 
 export const RecipeCard: React.FC<RecipeCardProps> = ({
   recipe,
@@ -68,27 +68,14 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
   isSaved,
   variant = 'default',
   commentCount,
+  likeCount,
+  index = 0,
 }) => {
   const router = useRouter();
-  const reduceMotion = useReducedMotion();
-  const pressScale = useRef(new Animated.Value(1)).current;
-
-  const handlePressIn = () => {
-    Animated.timing(pressScale, {
-      toValue: 0.98,
-      duration: reduceMotion ? 0 : 100,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: true,
-    }).start();
-  };
-  const handlePressOut = () => {
-    Animated.timing(pressScale, {
-      toValue: 1,
-      duration: reduceMotion ? 0 : 120,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: true,
-    }).start();
-  };
+  
+  // Animation hooks
+  const fadeInUpStyle = useFadeInUp(index);
+  const { animatedStyle: pressStyle, onPressIn, onPressOut } = usePressFeedback();
 
   const heroAspect = useMemo(() => {
     switch (variant) {
@@ -96,47 +83,196 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
         return 1 / 1; // 1:1
       case 'compact':
         return 3 / 2; // 3:2
+      case 'trending':
+        return 4 / 3; // 4:3 - slightly wider than square for trending
       default:
-        return 4 / 3; // 4:3
+        return 1 / 1; // 1:1 - Instagram-style square
     }
   }, [variant]);
 
   // Calculate total time if not provided
   const totalTime = recipe.timeMinutes ?? ((recipe.prepTime ?? 0) + (recipe.cookTime ?? 0));
   
-  // Use authorHandle if provided, otherwise construct from author
-  const displayHandle = recipe.authorHandle ?? `@${recipe.author}`;
 
   const metaA11y = `${recipe.title}. ${recipe.description ?? ''} By ${recipe.authorName}. ${totalTime} minutes. ${recipe.servings ?? ''} servings. ${recipe.difficulty ?? ''} difficulty.`;
 
   const Title = ({ children }: { children: React.ReactNode }) => (
-    <RNText numberOfLines={1} ellipsizeMode="tail" style={{ fontSize: 22, lineHeight: 28, fontWeight: '700', color: '#1A1A1A' }}>{children}</RNText>
+    <RNText 
+      numberOfLines={variant === 'trending' ? 3 : 2} 
+      ellipsizeMode="tail" 
+      style={{ 
+        fontSize: variant === 'trending' ? 16 : 20, 
+        lineHeight: variant === 'trending' ? 20 : 26, 
+        fontWeight: '700', 
+        color: recipeTokens.color.text,
+        letterSpacing: 0.1,
+        // Add flex to use available space for trending
+        ...(variant === 'trending' && { flex: 1 })
+      }}
+    >
+      {children}
+    </RNText>
   );
-  const Body = ({ children, numberOfLines = 3, ellipsizeMode = 'tail' }: { children: React.ReactNode; numberOfLines?: number; ellipsizeMode?: 'tail' | 'head' | 'middle' | 'clip' }) => (
-    <RNText numberOfLines={numberOfLines} ellipsizeMode={ellipsizeMode} style={{ fontSize: 14, lineHeight: 20, color: '#666666' }}>{children}</RNText>
+  
+  const Tagline = ({ children }: { children: React.ReactNode }) => (
+    <RNText 
+      numberOfLines={1} 
+      ellipsizeMode="tail" 
+      style={{ 
+        fontSize: 14, 
+        lineHeight: 20, 
+        color: recipeTokens.color.subtext,
+        fontStyle: 'italic',
+      }}
+    >
+      {children}
+    </RNText>
   );
+  
   const Small = ({ children, bold }: { children: React.ReactNode; bold?: boolean }) => (
-    <RNText numberOfLines={1} style={{ fontSize: 12, lineHeight: 16, color: '#666666', fontWeight: bold ? '500' : '400' }}>{children}</RNText>
+    <RNText 
+      numberOfLines={1} 
+      style={{ 
+        fontSize: variant === 'trending' ? 12 : 14, 
+        lineHeight: variant === 'trending' ? 16 : 20, 
+        color: recipeTokens.color.subtext, 
+        fontWeight: bold ? '500' : '400' 
+      }}
+    >
+      {children}
+    </RNText>
   );
 
-  const DifficultyBar = ({ d }: { d?: Difficulty }) => {
-    const idx = difficultyToIndex(d);
-    const color = difficultyToColor(d);
-    return (
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }} accessibilityLabel={`Difficulty: ${d ?? 'Unknown'}`}>
-        <View style={{ flexDirection: 'row', gap: 2 }}>
-          {[1, 2, 3].map(i => (
-            <View key={i} style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: i <= idx ? color : '#D1D5DB' }} />
-          ))}
-        </View>
+  // Combined Action Bar and Recipe Details
+  const RecipeActionsAndDetails = () => (
+    <View style={{
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-start',
+      flexWrap: 'wrap',
+      width: '100%',
+      gap: 24,
+    }}>
+      {/* Left side: Recipe details */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'nowrap', gap: 16, flexShrink: 0 }}>
+        {/* Time */}
+        {totalTime > 0 && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name="time-outline" size={variant === 'trending' ? 16 : 20} color={recipeTokens.color.subtext} />
+            <Small>{`${totalTime}m`}</Small>
+          </View>
+        )}
+        
+        {/* Servings */}
+        {typeof recipe.servings === 'number' && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name="restaurant-outline" size={variant === 'trending' ? 16 : 20} color={recipeTokens.color.subtext} />
+            <Small>{recipe.servings}</Small>
+          </View>
+        )}
+        
+        {/* Social proof */}
+        {typeof likeCount === 'number' && likeCount > 0 && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <Ionicons name="heart" size={variant === 'trending' ? 16 : 20} color={recipeTokens.color.primary} />
+            <Small>{formatLikeCount(likeCount)}</Small>
+          </View>
+        )}
+        {typeof commentCount === 'number' && commentCount > 0 && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <Ionicons name="chatbubble-outline" size={variant === 'trending' ? 16 : 20} color={recipeTokens.color.subtext} />
+            <Small>{commentCount}</Small>
+          </View>
+        )}
       </View>
-    );
-  };
-
-  const SavedPin = () => (
-    <View style={{ position: 'absolute', top: 8, left: 8, backgroundColor: 'rgba(0,0,0,0.25)', padding: 6, borderRadius: 12 }}
-      accessibilityLabel={isSaved ? 'Saved' : undefined}>
-      <Ionicons name={isSaved ? 'bookmark' : 'bookmark-outline'} size={16} color={isSaved ? '#A8C5A8' : '#FFFFFF'} />
+      
+      {/* Right side: Action buttons */}
+      <View style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        flexShrink: 0,
+      }}>
+        {onLike && (
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              onLike();
+            }}
+            style={({ pressed }) => ({
+              padding: 6,
+              borderRadius: 6,
+              backgroundColor: pressed ? 'rgba(0,0,0,0.05)' : 'transparent',
+              minHeight: 36,
+              minWidth: 36,
+              alignItems: 'center',
+              justifyContent: 'center',
+            })}
+            accessibilityRole="button"
+            accessibilityLabel="Like recipe"
+            accessibilityHint="Double tap to like"
+            accessibilityState={{ selected: isLiked }}
+          >
+            <Ionicons 
+              name={isLiked ? 'heart' : 'heart-outline'} 
+              size={variant === 'trending' ? 18 : 22} 
+              color={isLiked ? '#FF6B6B' : recipeTokens.color.text} 
+            />
+          </Pressable>
+        )}
+        
+        {onSave && (
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              onSave();
+            }}
+            style={({ pressed }) => ({
+              padding: 6,
+              borderRadius: 6,
+              backgroundColor: pressed ? 'rgba(0,0,0,0.05)' : 'transparent',
+              minHeight: 36,
+              minWidth: 36,
+              alignItems: 'center',
+              justifyContent: 'center',
+            })}
+            accessibilityRole="button"
+            accessibilityLabel="Save recipe"
+          >
+            <Ionicons 
+              name={isSaved ? 'bookmark' : 'bookmark-outline'} 
+              size={variant === 'trending' ? 18 : 22} 
+              color={isSaved ? '#4ECDC4' : recipeTokens.color.text} 
+            />
+          </Pressable>
+        )}
+        
+        {onShare && (
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              onShare(recipe.id);
+            }}
+            style={({ pressed }) => ({
+              padding: 6,
+              borderRadius: 6,
+              backgroundColor: pressed ? 'rgba(0,0,0,0.05)' : 'transparent',
+              minHeight: 36,
+              minWidth: 36,
+              alignItems: 'center',
+              justifyContent: 'center',
+            })}
+            accessibilityRole="button"
+            accessibilityLabel="Share recipe"
+          >
+            <Ionicons 
+              name="share-outline" 
+              size={variant === 'trending' ? 18 : 22} 
+              color={recipeTokens.color.text} 
+            />
+          </Pressable>
+        )}
+      </View>
     </View>
   );
 
@@ -148,26 +284,15 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
     ) : null
   );
 
-  const DietaryRow = () => {
-    const tags = recipe.dietaryTags ?? [];
-    if (!tags.length) return null;
-    const visible = tags.slice(0, 2);
-    const more = tags.length - visible.length;
-    return (
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        {visible.map(tag => (
-          <View key={tag} style={{ marginRight: 8, borderWidth: 1, borderColor: 'rgba(168,197,168,0.3)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
-            <RNText style={{ fontSize: 11, lineHeight: 16, fontWeight: '500', color: '#1A1A1A', textTransform: 'uppercase' }}>{tag}</RNText>
-          </View>
-        ))}
-        {more > 0 && (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Show ${more} more dietary tags`} onPress={() => {/* open tag sheet */}} style={{ borderWidth: 1, borderColor: 'rgba(168,197,168,0.3)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
-            <RNText style={{ fontSize: 11, lineHeight: 16, fontWeight: '500', color: '#1A1A1A' }}>{`+${more}`}</RNText>
-          </Pressable>
-        )}
+  const RemixBadge = () => (
+    recipe.remixedFromId ? (
+      <View style={{ position: 'absolute', top: recipe.cuisine ? 40 : 8, right: 8, backgroundColor: 'rgba(168, 197, 168, 0.9)', paddingHorizontal: 8, paddingVertical: 6, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <Ionicons name="git-branch" size={12} color="#FFFFFF" />
+        <RNText style={{ fontSize: 11, fontWeight: '500', color: '#FFFFFF' }} numberOfLines={1}>Remix</RNText>
       </View>
-    );
-  };
+    ) : null
+  );
+
 
   const CustomTagsRow = () => {
     const tags = recipe.customTags ?? [];
@@ -190,136 +315,39 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
     );
   };
 
-  const MetadataBadges = () => (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-      {recipe.mealType && (
-        <View style={{ backgroundColor: 'rgba(255,193,7,0.15)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
-          <RNText style={{ fontSize: 10, lineHeight: 14, fontWeight: '500', color: '#1A1A1A' }}>
-            {recipe.mealType}
-          </RNText>
-        </View>
-      )}
-      {recipe.spiceLevel && (
-        <View style={{ backgroundColor: 'rgba(255,87,34,0.15)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
-          <RNText style={{ fontSize: 10, lineHeight: 14, fontWeight: '500', color: '#1A1A1A' }}>
-            🌶️ {recipe.spiceLevel}
-          </RNText>
-        </View>
-      )}
-      {recipe.courseType && (
-        <View style={{ backgroundColor: 'rgba(156,39,176,0.15)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
-          <RNText style={{ fontSize: 10, lineHeight: 14, fontWeight: '500', color: '#1A1A1A' }}>
-            {recipe.courseType}
-          </RNText>
-        </View>
-      )}
-    </View>
-  );
 
-  const ActionIcon = ({ name, a11y, color, onPress }: { name: any; a11y: string; color?: string; onPress: () => void }) => (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={a11y}
-      style={({ pressed }) => ({
-        padding: 10,
-        borderRadius: 12,
-        backgroundColor: pressed ? 'rgba(168,197,168,0.1)' : 'transparent',
-      })}
-    >
-      <Ionicons name={name} size={24} color={color || '#666666'} />
-    </Pressable>
-  );
 
   const handleChefPress = () => {
     router.push(`/user/${recipe.author}`);
   };
 
-  const ConsolidatedMetaBar = () => (
-    <View style={{ gap: 12 }}>
-      {/* Line 1: Recipe details only */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 32 }}>
-        {/* Time */}
-        {totalTime > 0 && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Ionicons name="time-outline" size={16} color="#666666" />
-            <Small>{`${totalTime}m`}</Small>
-          </View>
-        )}
-        
-        {/* Servings */}
-        {typeof recipe.servings === 'number' && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Ionicons name="restaurant-outline" size={16} color="#666666" />
-            <Small>{recipe.servings}</Small>
-          </View>
-        )}
-        
-        {/* Difficulty bar */}
-        <DifficultyBar d={recipe.difficulty} />
-      </View>
-      
-      {/* Line 2: Chef info (left) + Action icons (right) */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        {/* Clickable Chef Info */}
-        <Pressable
-          onPress={handleChefPress}
-          accessibilityRole="button"
-          accessibilityLabel={`View ${recipe.authorName}'s profile`}
-          accessibilityHint="Double tap to view chef profile"
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 12,
-            opacity: pressed ? 0.6 : 1,
-          })}
-        >
-          {/* Chef avatar */}
-          <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: '#E8E6E3', overflow: 'hidden' }}>
-            {recipe.authorAvatarUrl ? (
-              <Image source={{ uri: recipe.authorAvatarUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-            ) : (
-              <RNText style={{ fontSize: 10, lineHeight: 24, textAlign: 'center', color: '#666666' }}>
-                {recipe.authorName?.[0]?.toUpperCase() ?? '?'}
-              </RNText>
-            )}
-          </View>
-          
-          {/* Chef name */}
-          <RNText numberOfLines={1} style={{ fontSize: 12, fontWeight: '500', color: '#666666' }}>
-            {recipe.authorName}
-          </RNText>
-        </Pressable>
-        
-        {/* Action icons */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20 }}>
-          {onLike && <ActionIcon name={isLiked ? 'heart' : 'heart-outline'} onPress={onLike} a11y="Like recipe" color={isLiked ? '#A8C5A8' : undefined} />}
-          {typeof commentCount === 'number' && commentCount > 0 && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10 }}>
-              <Ionicons name="chatbubble-outline" size={20} color="#666666" />
-              <RNText style={{ fontSize: 14, fontWeight: '500', color: '#666666' }}>{commentCount}</RNText>
-            </View>
-          )}
-          {onSave && <ActionIcon name={isSaved ? 'bookmark' : 'bookmark-outline'} onPress={onSave} a11y="Save recipe" color={isSaved ? '#A8C5A8' : undefined} />}
-          {onShare && <ActionIcon name="share-outline" onPress={onShare} a11y="Share recipe" />}
-        </View>
-      </View>
-    </View>
-  );
+
+
+  const getCardStyles = () => {
+    const baseStyles = {
+      backgroundColor: recipeTokens.color.surface,
+      borderRadius: recipeTokens.radius.lg,
+      ...recipeTokens.shadow.card,
+      overflow: 'hidden' as const,
+    };
+
+    if (variant === 'trending') {
+      return {
+        ...baseStyles,
+        width: 280,
+      };
+    }
+
+    return baseStyles;
+  };
 
   const CardOuter: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <Animated.View
-      style={{
-        transform: [{ scale: pressScale }],
-        backgroundColor: '#FFFFFF00',
-        borderRadius: 16,
-        shadowColor: '#000',
-        shadowOpacity: 0.08,
-        shadowRadius: 12,
-        shadowOffset: { width: 0, height: 4 },
-        elevation: 3,
-        overflow: 'hidden',
-      }}
+      style={[
+        getCardStyles(),
+        fadeInUpStyle,
+        pressStyle,
+      ]}
       accessibilityElementsHidden={false}
     >
       {children}
@@ -327,89 +355,179 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
   );
 
   const ContentPadding: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-    <View style={{ padding: 16, gap: 12, backgroundColor: '#F5F3F0' }}>{children}</View>
+    <View style={{ 
+      padding: variant === 'trending' ? 8 : recipeTokens.spacing.md, 
+      gap: variant === 'trending' ? 4 : recipeTokens.spacing.sm, 
+      backgroundColor: recipeTokens.color.surface,
+      // Add fixed height for trending variant
+      ...(variant === 'trending' && { height: 100 })
+    }}>
+      {children}
+    </View>
   );
 
-  // Hero height is computed from width via aspectRatio
   return (
     <Pressable
       onPress={onPress}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
       accessibilityRole="button"
       accessibilityHint="Double tap to view recipe details"
       accessibilityLabel={metaA11y}
-      style={{ marginHorizontal: 10, marginVertical: 10 }}
+      style={variant === 'trending' ? {} : { marginHorizontal: recipeTokens.spacing.md, marginVertical: recipeTokens.spacing.md }}
     >
       <CardOuter>
-        {/* HERO */}
-        <View style={{ width: '100%', aspectRatio: heroAspect, position: 'relative' }}>
+        {/* HERO IMAGE */}
+        <View style={{ width: '100%', position: 'relative' }}>
           {recipe.imageUrl ? (
             <Image
               source={{ uri: recipe.imageUrl }}
-              style={{ width: '100%', height: '100%' }}
+              style={{ 
+                width: '100%', 
+                aspectRatio: heroAspect,
+              }}
               contentFit="cover"
               transition={200}
+              cachePolicy="memory-disk"
+              priority="high"
             />
           ) : (
-            <View style={{ flex: 1, backgroundColor: '#E8E6E3', alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="restaurant" size={48} color="#999999" />
+            <View style={{ 
+              aspectRatio: heroAspect,
+              backgroundColor: recipeTokens.color.surfaceMuted, 
+              alignItems: 'center', 
+              justifyContent: 'center' 
+            }}>
+              <Ionicons name="restaurant" size={48} color={recipeTokens.color.subtext} />
             </View>
           )}
-          {isSaved && <SavedPin />}
+          
+          {/* Top badges */}
           <CuisineBadge />
+          <RemixBadge />
+          
+          {/* Glassmorphic Profile Overlay - only show for non-trending variants */}
+          {variant !== 'trending' && (
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation();
+                handleChefPress();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`View ${recipe.authorName}'s profile`}
+              accessibilityHint="Double tap to view chef profile"
+              style={{
+                position: 'absolute',
+                top: 12,
+                left: 12,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                paddingHorizontal: 10,
+                paddingVertical: 6,
+                backgroundColor: 'rgba(255, 255, 255, 0.65)',
+                borderRadius: 20,
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.1,
+                shadowRadius: 4,
+                elevation: 3,
+              }}
+            >
+              {/* Chef avatar */}
+              <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: recipeTokens.color.surfaceMuted, overflow: 'hidden' }}>
+                {recipe.authorAvatarUrl ? (
+                  <Image source={{ uri: recipe.authorAvatarUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                ) : (
+                  <RNText style={{ fontSize: 9, lineHeight: 20, textAlign: 'center', color: recipeTokens.color.subtext }}>
+                    {recipe.authorName?.[0]?.toUpperCase() ?? '?'}
+                  </RNText>
+                )}
+              </View>
+              
+              {/* Chef name */}
+              <RNText numberOfLines={1} style={{ fontSize: 13, fontWeight: '500', color: recipeTokens.color.text }}>
+                {recipe.authorName}
+              </RNText>
+            </Pressable>
+          )}
         </View>
 
         {/* CONTENT */}
         <ContentPadding>
-          <View style={{ gap: 6 }}>
-            <Title>{(recipe.title || '').toLowerCase()}</Title>
-            {!!recipe.caption && (
-              <RNText 
-                numberOfLines={2} 
-                ellipsizeMode="tail" 
-                style={{ fontSize: 13, lineHeight: 18, color: '#666666', fontStyle: 'italic', marginBottom: 4 }}
-              >
-                "{recipe.caption}"
-              </RNText>
-            )}
-            {!!recipe.description && (
-              <Body numberOfLines={3} ellipsizeMode="tail">
-                {recipe.description}
-              </Body>
-            )}
-          </View>
-
-          {/* Single consolidated metadata + actions row */}
-          <ConsolidatedMetaBar />
-
-          {/* Metadata badges (meal type, spice level, course type) */}
-          <MetadataBadges />
-
-          {/* Dietary tags (keep as is) */}
-          <DietaryRow />
-
-          {/* Custom tags */}
-          <CustomTagsRow />
-
-          {/* Remixed from (keep as is) */}
-          {!!recipe.remixedFromTitle && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="git-branch-outline" size={16} color="#666666" />
-              <Small>
-                Remixed from <RNText style={{ fontWeight: '500', color: '#1A1A1A' }} numberOfLines={1}>{`"${recipe.remixedFromTitle}"`}</RNText>
-              </Small>
+          {variant === 'trending' ? (
+            // Simplified content for trending variant
+            <View style={{ flex: 1, justifyContent: 'space-between' }}>
+              <Title>{(recipe.title || '').toLowerCase()}</Title>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 }}>
+                {/* Time */}
+                {totalTime > 0 && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Ionicons name="time-outline" size={16} color={recipeTokens.color.subtext} />
+                    <Small>{`${totalTime}m`}</Small>
+                  </View>
+                )}
+                
+                {/* Servings */}
+                {typeof recipe.servings === 'number' && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Ionicons name="restaurant-outline" size={16} color={recipeTokens.color.subtext} />
+                    <Small>{recipe.servings}</Small>
+                  </View>
+                )}
+              </View>
             </View>
-          )}
-          
-          {/* Remix count badge */}
-          {typeof recipe.remixesCount === 'number' && recipe.remixesCount > 0 && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="git-branch" size={16} color="#A8C5A8" />
-              <Small bold>
-                Remixed {recipe.remixesCount} {recipe.remixesCount === 1 ? 'time' : 'times'}
-              </Small>
-            </View>
+          ) : (
+            // Full content for other variants
+            <>
+              <View style={{ gap: 4 }}>
+                <Title>{(recipe.title || '').toLowerCase()}</Title>
+                {!!recipe.tagline && (
+                  <Tagline>"{recipe.tagline}"</Tagline>
+                )}
+              </View>
+
+              {/* Recipe Details and Actions */}
+              <RecipeActionsAndDetails />
+
+              {/* Custom tags */}
+              <CustomTagsRow />
+
+              {/* Remixed from (clickable) */}
+              {!!recipe.remixedFromTitle && (
+                <Pressable
+                  onPress={() => {
+                    if (recipe.remixedFromId) {
+                      router.push(`/recipe/${recipe.remixedFromId}`);
+                    }
+                  }}
+                  style={({ pressed }) => ({
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    opacity: pressed ? 0.6 : 1,
+                  })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`View original recipe: ${recipe.remixedFromTitle}`}
+                  accessibilityHint="Double tap to view the original recipe"
+                >
+                  <Ionicons name="git-branch-outline" size={16} color={recipeTokens.color.subtext} />
+                  <RNText numberOfLines={1} ellipsizeMode="tail" style={{ fontSize: 14, lineHeight: 20, color: recipeTokens.color.subtext, textDecorationLine: 'underline' }}>
+                    Remixed from "{recipe.remixedFromTitle}"
+                  </RNText>
+                </Pressable>
+              )}
+              
+              {/* Remix count badge */}
+              {typeof recipe.remixesCount === 'number' && recipe.remixesCount > 0 && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="git-branch" size={16} color={recipeTokens.color.primary} />
+                  <Small bold>
+                    Remixed {recipe.remixesCount} {recipe.remixesCount === 1 ? 'time' : 'times'}
+                  </Small>
+                </View>
+              )}
+            </>
           )}
         </ContentPadding>
       </CardOuter>

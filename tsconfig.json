@@ -70,6 +70,12 @@
       ],
       "@contexts": [
         "contexts"
+      ],
+      "@assets/*": [
+        "assets/*"
+      ],
+      "@assets": [
+        "assets"
       ]
     }
   },

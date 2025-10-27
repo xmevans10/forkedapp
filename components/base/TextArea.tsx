@@ -26,6 +26,8 @@ export interface TextAreaProps extends Omit<TextInputProps, 'style' | 'multiline
   accessibilityLabel?: string;
   /** Accessibility hint */
   accessibilityHint?: string;
+  /** Children to render inside the text area */
+  children?: React.ReactNode;
 }
 
 export const TextArea = ({
@@ -39,11 +41,13 @@ export const TextArea = ({
   placeholder,
   accessibilityLabel,
   accessibilityHint,
+  children,
   ...props
 }: TextAreaProps) => {
   const { colors } = useTheme();
   const [isFocused, setIsFocused] = useState(false);
   const shakeAnim = useRef(new Animated.Value(0)).current;
+  const borderColorAnim = useRef(new Animated.Value(0)).current;
 
   const hasError = !!error;
   const characterCount = value?.length || 0;
@@ -93,12 +97,14 @@ export const TextArea = ({
     return colors.card;
   };
 
+  const hasChildren = !!children;
   const inputStyle = [
     styles.textArea,
     {
       backgroundColor: getBackgroundColor(),
-      borderColor: getBorderColor(),
+      borderColor: hasError ? colors.error : isFocused ? colors.focusBorder : colors.border,
       color: disabled ? colors.textTertiary : colors.text,
+      paddingBottom: hasChildren ? 50 : 10, // Extra padding when children are present
     },
   ];
 
@@ -116,29 +122,52 @@ export const TextArea = ({
         </Text>
       )}
 
-      {/* TextArea */}
-      <TextInput
-        {...props}
-        value={value}
-        placeholder={placeholder}
-        placeholderTextColor={colors.textTertiary}
-        editable={!disabled}
-        multiline
-        textAlignVertical="top"
-        maxLength={maxLength}
-        onFocus={(e) => {
-          setIsFocused(true);
-          props.onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setIsFocused(false);
-          props.onBlur?.(e);
-        }}
-        style={inputStyle}
-        accessibilityLabel={accessibilityLabel || label}
-        accessibilityHint={accessibilityHint}
-        accessibilityRole="none"
-      />
+      {/* TextArea Container with nested content */}
+      <View style={styles.textAreaContainer}>
+        <TextInput
+          {...props}
+          value={value}
+          placeholder={placeholder}
+          placeholderTextColor={colors.textTertiary}
+          style={[
+            inputStyle,
+            { fontStyle: 'italic' },
+            props.style
+          ]}
+          editable={!disabled}
+          multiline
+          textAlignVertical="top"
+          maxLength={maxLength}
+          onFocus={(e) => {
+            setIsFocused(true);
+            Animated.timing(borderColorAnim, {
+              toValue: 1,
+              duration: 80,
+              useNativeDriver: false,
+            }).start();
+            props.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setIsFocused(false);
+            Animated.timing(borderColorAnim, {
+              toValue: 0,
+              duration: 80,
+              useNativeDriver: false,
+            }).start();
+            props.onBlur?.(e);
+          }}
+          accessibilityLabel={accessibilityLabel || label}
+          accessibilityHint={accessibilityHint}
+          accessibilityRole="none"
+        />
+        
+        {/* Nested content container */}
+        {children && (
+          <View style={styles.nestedContentContainer}>
+            {children}
+          </View>
+        )}
+      </View>
 
       {/* Footer: Error or Character Counter */}
       <View style={styles.footer}>
@@ -169,14 +198,27 @@ export const TextArea = ({
 };
 
 const styles = StyleSheet.create({
+  textAreaContainer: {
+    position: 'relative',
+  },
   textArea: {
     borderWidth: 1.25,
     borderRadius: 8,
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 10,
     fontSize: 16,
-    minHeight: 100,
+    minHeight: 150,
     fontFamily: 'DMSans_400Regular',
+  },
+  nestedContentContainer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomLeftRadius: 8,
+    borderBottomRightRadius: 8,
   },
   footer: {
     flexDirection: 'row',

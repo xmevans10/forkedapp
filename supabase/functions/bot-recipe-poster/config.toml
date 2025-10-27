@@ -1,0 +1,4 @@
+[functions.bot-recipe-poster]
+# Allow public access to this function (no authentication required)
+# This is needed for GitHub Actions to trigger the function
+verify_jwt = false

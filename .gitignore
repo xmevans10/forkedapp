@@ -44,3 +44,20 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Temporary files
+temp/
+*.tmp
+*.temp
+
+# Debug and test files
+*-debug-*.md
+test-*.js
+test-*.ts
+
+# Screenshots and evidence (unless in designated folders)
+/*.png
+/*.jpg
+
+# Supabase CLI temp
+supabase/.temp/

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   View,
-  FlatList,
+  ScrollView,
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
@@ -182,25 +182,31 @@ export const CommentList = ({
     return renderEmpty();
   }
 
+  // If no comments, show empty state
+  if (comments.length === 0) {
+    return <View style={styles.emptyListContent}>{renderEmpty()}</View>;
+  }
+
   return (
-    <FlatList
-      data={comments}
-      renderItem={renderComment}
-      keyExtractor={(item) => item.id}
-      ListEmptyComponent={renderEmpty}
-      ListFooterComponent={renderFooter}
-      onEndReached={hasMore && !isLoadingMore ? onLoadMore : undefined}
-      onEndReachedThreshold={0.5}
-      contentContainerStyle={[
-        styles.listContent,
-        comments.length === 0 && styles.emptyListContent,
-      ]}
+    <ScrollView 
+      style={styles.scrollView}
+      contentContainerStyle={styles.listContent}
       showsVerticalScrollIndicator={false}
-    />
+    >
+      {comments.map((comment) => (
+        <React.Fragment key={comment.id}>
+          {renderComment({ item: comment })}
+        </React.Fragment>
+      ))}
+      {renderFooter()}
+    </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
+  scrollView: {
+    flex: 1,
+  },
   listContent: {
     paddingBottom: 16,
   },

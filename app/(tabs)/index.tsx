@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
-import { View, FlatList, Share, Alert, TouchableOpacity } from 'react-native';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { View, Share, Alert, TouchableOpacity } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, EmptyState } from '@components/base';
-import { RecipeModal, RemixModal, RecipeCard } from '@components/recipe';
+import { RemixModal, RecipeCard } from '@components/recipe';
 import { SearchModal } from '@components/search';
 import { useTheme } from '@contexts';
 import { useRecipeStore } from '@stores';
@@ -22,8 +23,6 @@ export default function FeedScreen() {
   const { user } = useAuthStore();
   const { loadFollowing } = useSocialStore();
   const [activeTab, setActiveTab] = useState<'following' | 'foryou'>('foryou');
-  const [selectedRecipe, setSelectedRecipe] = useState<any>(null);
-  const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
   const [isRemixModalOpen, setIsRemixModalOpen] = useState(false);
   const [recipeToRemix, setRecipeToRemix] = useState<any>(null);
   
@@ -39,6 +38,10 @@ export default function FeedScreen() {
   const RECIPES_PER_PAGE = 20;
   
   const { saveRecipeToCookbook, removeRecipeFromCookbook, isRecipeInCookbook, toggleLikeRecipe, isRecipeLiked } = useRecipeStore();
+  
+  // Impression tracking
+  const impressionTimeoutRef = useRef<number | null>(null);
+  const viewedItemsRef = useRef<Set<string>>(new Set());
 
   // Load following data when user changes
   useEffect(() => {
@@ -51,6 +54,36 @@ export default function FeedScreen() {
   useEffect(() => {
     loadFeedData();
   }, [activeTab, user]);
+
+  // Impression tracking with debounce
+  const handleViewableItemsChanged = useCallback(({ viewableItems }: any) => {
+    if (impressionTimeoutRef.current) {
+      clearTimeout(impressionTimeoutRef.current);
+    }
+    
+    impressionTimeoutRef.current = setTimeout(() => {
+      const newViewedItems = new Set<string>();
+      
+      viewableItems.forEach((item: any) => {
+        if (item.isViewable && item.item?.id) {
+          newViewedItems.add(item.item.id);
+          
+          // Track impression if not already viewed
+          if (!viewedItemsRef.current.has(item.item.id)) {
+            logTelemetry('recipe_impression', {
+              recipe_id: item.item.id,
+              recipe_title: item.item.title,
+              tab: activeTab,
+              user_id: user?.id,
+            });
+          }
+        }
+      });
+      
+      // Update viewed items set
+      viewedItemsRef.current = newViewedItems;
+    }, 500); // 500ms debounce
+  }, [activeTab, user?.id]);
 
     const loadFeedData = async (refresh = true) => {
       setIsLoadingFeed(true);
@@ -128,19 +161,13 @@ export default function FeedScreen() {
     };
 
   const handleRecipePress = (recipe: any) => {
-    // Seed recipes are already in the correct format
-    setSelectedRecipe(recipe);
-    setIsBottomSheetOpen(true);
+    router.push(`/recipe/${recipe.id}`);
   };
 
-  const handleCloseBottomSheet = () => {
-    setIsBottomSheetOpen(false);
-    setTimeout(() => setSelectedRecipe(null), 300); // Clear after animation
-  };
 
   const handleSaveRecipe = async (recipe: any) => {
     if (!user?.id) {
-      Alert.alert('Login Required', 'Please log in to save recipes');
+      Alert.alert('hey there!', 'please log in to save recipes');
       return;
     }
 
@@ -157,10 +184,10 @@ export default function FeedScreen() {
     try {
       if (isSaved) {
         await unsaveRecipe(recipe.id, user.id);
-        Alert.alert('Removed', 'Recipe removed from your cookbook');
+        Alert.alert('removed', 'recipe removed from your cookbook ✨');
       } else {
         await saveRecipe(recipe.id, user.id);
-        Alert.alert('Saved!', 'Recipe saved to your cookbook');
+        Alert.alert('saved!', 'recipe saved to your cookbook 🎉');
       }
     } catch (error) {
       // Revert on error
@@ -170,7 +197,7 @@ export default function FeedScreen() {
         removeRecipeFromCookbook(recipe.title);
       }
       console.error('Error saving recipe:', error);
-      Alert.alert('Error', 'Failed to save recipe. Please try again.');
+      Alert.alert('oops!', 'couldn\'t save that recipe. try again?');
     }
   };
 
@@ -188,7 +215,7 @@ export default function FeedScreen() {
 
   const handleLikeRecipe = async (recipe: any) => {
     if (!user?.id) {
-      Alert.alert('Login Required', 'Please log in to like recipes');
+      Alert.alert('hey there!', 'please log in to like recipes');
       return;
     }
 
@@ -208,16 +235,11 @@ export default function FeedScreen() {
       // Revert on error
       toggleLikeRecipe(recipe.id);
       console.error('Error liking recipe:', error);
-      Alert.alert('Error', 'Failed to update like status. Please try again.');
+      Alert.alert('oops!', 'couldn\'t update that like. try again?');
     }
   };
 
 
-  const handleOpenRemix = () => {
-    setRecipeToRemix(selectedRecipe);
-    setIsBottomSheetOpen(false);
-    setTimeout(() => setIsRemixModalOpen(true), 300);
-  };
 
   const handleRemix = async (changes: string) => {
     if (!recipeToRemix) return;
@@ -239,15 +261,15 @@ export default function FeedScreen() {
     const stepsText = stepList.length > 0 ? stepList.join('. ') : 'Not specified';
 
     // Build remix prompt with original recipe context
-    const remixPrompt = `Take this recipe: "${recipeToRemix.title}" and modify it based on these changes: ${changes}. 
-    
+    const remixPrompt = `Create a new recipe based on "${recipeToRemix.title}" with these modifications: ${changes}. 
+
 Original recipe details:
 - Description: ${recipeToRemix.description || 'No description'}
 - Style: ${recipeToRemix.style || recipeToRemix.cuisine || 'comfort'}
 - Ingredients: ${ingredientsText}
 - Steps: ${stepsText}
 
-Keep the same general structure but apply the requested changes.`;
+Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remixed Gelato Sundae" for gelato version of sundae). Keep the same general structure but apply the requested changes.`;
 
     // Log telemetry
     logTelemetry('remix_started', { original_recipe_id: recipeToRemix.id });
@@ -271,7 +293,7 @@ Keep the same general structure but apply the requested changes.`;
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
       {/* Header */}
       <View style={{ 
         flexDirection: 'row', 
@@ -314,7 +336,7 @@ Keep the same general structure but apply the requested changes.`;
             weight={activeTab === 'following' ? 'bold' : 'regular'}
             style={{ color: activeTab === 'following' ? colors.text : colors.textSecondary }}
           >
-            Following
+            following
           </Text>
         </TouchableOpacity>
 
@@ -334,7 +356,7 @@ Keep the same general structure but apply the requested changes.`;
             weight={activeTab === 'foryou' ? 'bold' : 'regular'}
             style={{ color: activeTab === 'foryou' ? colors.text : colors.textSecondary }}
           >
-            For You
+            for you
           </Text>
         </TouchableOpacity>
       </View>
@@ -343,8 +365,8 @@ Keep the same general structure but apply the requested changes.`;
       {activeTab === 'following' ? (
         <View style={{ flex: 1, paddingHorizontal: 24 }}>
           <EmptyState
-            title="No recipes from people you follow"
-            description="Follow other creators to see their recipes here"
+            title="no recipes from folks you follow yet"
+            description="follow some creators and their recipes will show up here ✨"
           />
         </View>
       ) : feedRecipes.length === 0 && !isLoadingFeed ? (
@@ -358,41 +380,61 @@ Keep the same general structure but apply the requested changes.`;
           />
         </View>
       ) : (
-    <FlatList
+    <FlashList
       data={feedRecipes}
-      renderItem={({ item }) => {
+      estimatedItemSize={400}
+      onViewableItemsChanged={handleViewableItemsChanged}
+      viewabilityConfig={{
+        itemVisiblePercentThreshold: 50,
+        minimumViewTime: 500,
+      }}
+      renderItem={({ item, index }) => {
         // Map database fields to RecipeCard expected format
         const mappedRecipe = {
           id: item.id,
-          title: item.title,
-          description: item.description,
-          imageUrl: item.image_url,
-          authorName: item.author_display_name || item.author_username,
-          author: item.author_username,
+          title: item.title || 'Untitled Recipe',
+          description: item.description || '',
+          caption: item.caption || undefined, // New metadata field
+          imageUrl: item.image_url || undefined, // Convert null to undefined for optional field
+          authorName: item.author_display_name || item.author_username || 'Unknown',
+          author: item.author_username || 'unknown',
           authorAvatarUrl: item.author_avatar_url,
           prepTime: item.prep_time,
           cookTime: item.cook_time,
           servings: item.servings,
           style: item.style,
-          dietaryTags: item.dietary_tags,
+          dietaryTags: item.dietary_tags || [],
           difficulty: item.difficulty,
+          remixedFromId: item.remixed_from_id,
+          remixedFromTitle: item.remixed_from_title,
+          remixesCount: item.remixes_count,
+          // New metadata fields - ensure they're strings or undefined
+          mealType: typeof item.meal_type === 'string' ? item.meal_type : undefined,
+          spiceLevel: typeof item.spice_level === 'string' ? item.spice_level : undefined,
+          courseType: typeof item.course_type === 'string' ? item.course_type : undefined,
+          customTags: Array.isArray(item.custom_tags) ? item.custom_tags : [],
           ...item // Include all other fields
         };
 
         return (
           <RecipeCard 
             recipe={mappedRecipe} 
+            index={index}
             onPress={() => handleRecipePress(mappedRecipe)}
             onSave={() => handleSaveRecipe(mappedRecipe)}
             onShare={() => handleShareRecipe(mappedRecipe)}
             onLike={() => handleLikeRecipe(mappedRecipe)}
+            onRemix={() => {
+              setRecipeToRemix(mappedRecipe);
+              setIsRemixModalOpen(true);
+            }}
             isLiked={isRecipeLiked(mappedRecipe.id)}
             isSaved={isRecipeInCookbook(mappedRecipe.title)}
           />
         );
       }}
       keyExtractor={(item) => item.id}
-      contentContainerStyle={{ paddingTop: 8, paddingBottom: 32 }}
+      contentContainerStyle={{ paddingTop: 8, paddingBottom: 8 }}
       showsVerticalScrollIndicator={false}
       refreshing={isLoadingFeed}
       onRefresh={loadFeedData}
@@ -402,14 +444,14 @@ Keep the same general structure but apply the requested changes.`;
         if (isLoadingMore) {
           return (
             <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-              <Text size="sm" style={{ color: colors.textSecondary }}>Loading more recipes...</Text>
+              <Text size="sm" style={{ color: colors.textSecondary }}>loading more deliciousness...</Text>
             </View>
           );
         }
         if (!hasMoreRecipes && feedRecipes.length > 0) {
           return (
             <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-              <Text size="sm" style={{ color: colors.textSecondary }}>You've reached the end!</Text>
+              <Text size="sm" style={{ color: colors.textSecondary }}>you've seen it all! 🎉</Text>
             </View>
           );
         }
@@ -418,21 +460,13 @@ Keep the same general structure but apply the requested changes.`;
     />
       )}
 
-      {/* Recipe Modal */}
-      <RecipeModal
-        recipe={selectedRecipe}
-        isOpen={isBottomSheetOpen}
-        onClose={handleCloseBottomSheet}
-        isInCookbook={selectedRecipe ? isRecipeInCookbook(selectedRecipe.title) : false}
-        onRemix={handleOpenRemix}
-      />
 
       {/* Remix Modal */}
       <RemixModal
-        recipe={recipeToRemix}
-        isOpen={isRemixModalOpen}
+        visible={isRemixModalOpen}
         onClose={() => setIsRemixModalOpen(false)}
-        onRemix={handleRemix}
+        onSubmit={handleRemix}
+        recipe={recipeToRemix}
       />
 
       {/* Search Modal */}

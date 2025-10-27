@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { View, TouchableOpacity, StyleSheet, TextInput as RNTextInput, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
-import { Chip } from './Chip';
 import { useTheme } from '@contexts';
 
 interface TagInputProps {
@@ -59,11 +58,9 @@ export function TagInput({
         <View style={styles.tagsContainer}>
           {tags.map(tag => (
             <View key={tag} style={styles.tagWrapper}>
-              <Chip
-                label={tag}
-                selected={true}
-                onPress={() => {}}
-              />
+              <View style={[styles.tag, { backgroundColor: colors.backgroundSecondary, borderColor: colors.border }]}>
+                <Text size="sm" style={{ color: colors.text }}>{tag}</Text>
+              </View>
               <TouchableOpacity
                 onPress={() => handleRemoveTag(tag)}
                 style={[styles.removeButton, { backgroundColor: colors.error }]}
@@ -157,6 +154,12 @@ const styles = StyleSheet.create({
   },
   tagWrapper: {
     position: 'relative',
+  },
+  tag: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
   },
   removeButton: {
     position: 'absolute',

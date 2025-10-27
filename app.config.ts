@@ -24,6 +24,20 @@ export default () => ({
     supportsTablet: true,
     bundleIdentifier: 'com.forked.app',
     usesAppleSignIn: true,
+    infoPlist: {
+      CFBundleURLTypes: [
+        {
+          CFBundleURLName: 'App URL',
+          CFBundleURLSchemes: ['forked', 'com.forked.app'],
+        },
+        {
+          CFBundleURLName: 'Google OAuth',
+          CFBundleURLSchemes: [
+            'com.googleusercontent.apps.27382360457-dqm25taegut2h60omri18tb07us1uh1n'
+          ],
+        },
+      ],
+    },
   },
   android: {
     adaptiveIcon: {
@@ -33,6 +47,20 @@ export default () => ({
     package: 'com.forked.app',
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
+    intentFilters: [
+      {
+        action: 'VIEW',
+        data: [
+          {
+            scheme: 'forked',
+          },
+          {
+            scheme: 'com.forked.app',
+          },
+        ],
+        category: ['BROWSABLE', 'DEFAULT'],
+      },
+    ],
   },
   web: {
     favicon: './assets/favicon.png',
@@ -48,5 +76,10 @@ export default () => ({
     GEMINI_TEXT_FALLBACK_2: readEnv('EXPO_PUBLIC_GEMINI_TEXT_FALLBACK_2', 'gemini-2.0-flash'),
     GEMINI_IMAGE_MODEL: readEnv('EXPO_PUBLIC_GEMINI_IMAGE_MODEL', 'gemini-2.5-flash-image-preview'),
     GEMINI_IMAGE_FALLBACK: readEnv('EXPO_PUBLIC_GEMINI_IMAGE_FALLBACK', 'gemini-2.0-flash-exp-image-generation'),
+    // OAuth Configuration
+    GOOGLE_IOS_CLIENT_ID: readEnv('EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID'),
+    GOOGLE_ANDROID_CLIENT_ID: readEnv('EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID'),
+    GOOGLE_WEB_CLIENT_ID: readEnv('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID'),
+    APPLE_SERVICES_ID: readEnv('EXPO_PUBLIC_APPLE_SERVICES_ID', 'com.forked.app.auth'),
   },
 });

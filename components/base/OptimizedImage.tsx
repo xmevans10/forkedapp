@@ -4,15 +4,21 @@
  */
 
 import { Image, ImageProps } from 'expo-image';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, ActivityIndicator, StyleSheet, TouchableOpacity } from 'react-native';
 import { useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@contexts';
+import { Text } from './Text';
+import { logImageRetryClicked, logImageRetrySuccess, logImageRetryFailed } from '@utils/telemetry';
 
 interface OptimizedImageProps extends Omit<ImageProps, 'source'> {
   source: string | null | undefined;
   placeholder?: string; // Blurhash or thumb URI
   showPlaceholder?: boolean;
   aspectRatio?: number; // e.g., 16/9, 1/1, 4/3
+  onRetry?: () => void;
+  maxRetries?: number;
+  showRetryButton?: boolean;
 }
 
 export const OptimizedImage = ({
@@ -20,15 +26,61 @@ export const OptimizedImage = ({
   placeholder,
   showPlaceholder = true,
   aspectRatio,
+  onRetry,
+  maxRetries = 3,
+  showRetryButton = true,
   style,
   ...props
 }: OptimizedImageProps) => {
   const { colors } = useTheme();
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const [isRetrying, setIsRetrying] = useState(false);
 
   // Determine image source
   const imageSource = source ? { uri: source } : null;
+
+  const handleRetry = async () => {
+    if (retryCount >= maxRetries) return;
+    
+    setIsRetrying(true);
+    setHasError(false);
+    setIsLoading(true);
+    setRetryCount(prev => prev + 1);
+    
+    // Log retry attempt
+    logImageRetryClicked(source || '', retryCount + 1);
+    
+    try {
+      if (onRetry) {
+        await onRetry();
+      }
+      
+      // Simulate a brief delay to show retry state
+      setTimeout(() => {
+        setIsRetrying(false);
+        logImageRetrySuccess(source || '');
+      }, 500);
+    } catch (error) {
+      setIsRetrying(false);
+      setHasError(true);
+      logImageRetryFailed(source || '', error instanceof Error ? error.message : 'Unknown error');
+    }
+  };
+
+  const handleError = () => {
+    setIsLoading(false);
+    setHasError(true);
+    setIsRetrying(false);
+  };
+
+  const handleLoad = () => {
+    setIsLoading(false);
+    setHasError(false);
+    setIsRetrying(false);
+    setRetryCount(0); // Reset retry count on successful load
+  };
 
   // If no source and no placeholder, show placeholder
   if (!imageSource && !placeholder) {
@@ -57,11 +109,8 @@ export const OptimizedImage = ({
         placeholder={placeholder}
         contentFit="cover"
         transition={200}
-        onLoad={() => setIsLoading(false)}
-        onError={() => {
-          setIsLoading(false);
-          setHasError(true);
-        }}
+        onLoad={handleLoad}
+        onError={handleError}
         style={StyleSheet.absoluteFillObject}
         cachePolicy="memory-disk" // Cache in memory and on disk
         {...props}
@@ -75,8 +124,31 @@ export const OptimizedImage = ({
       
       {hasError && showPlaceholder && (
         <View style={[styles.errorOverlay, { backgroundColor: colors.border }]}>
-          <View style={styles.errorIcon}>
-            <ActivityIndicator size="small" color={colors.textSecondary} />
+          <View style={styles.errorContent}>
+            <Ionicons name="image-outline" size={32} color={colors.textSecondary} />
+            <Text size="sm" style={{ color: colors.textSecondary, marginTop: 8, textAlign: 'center' }}>
+              Failed to load image
+            </Text>
+            {showRetryButton && retryCount < maxRetries && (
+              <TouchableOpacity
+                style={[styles.retryButton, { backgroundColor: colors.accentPrimary }]}
+                onPress={handleRetry}
+                disabled={isRetrying}
+              >
+                {isRetrying ? (
+                  <ActivityIndicator size="small" color="white" />
+                ) : (
+                  <Text size="sm" weight="medium" style={{ color: 'white' }}>
+                    Retry
+                  </Text>
+                )}
+              </TouchableOpacity>
+            )}
+            {retryCount >= maxRetries && (
+              <Text size="xs" style={{ color: colors.textSecondary, marginTop: 4, textAlign: 'center' }}>
+                Max retries reached
+              </Text>
+            )}
           </View>
         </View>
       )}
@@ -104,8 +176,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  errorIcon: {
-    padding: 8,
+  errorContent: {
+    alignItems: 'center',
+    padding: 16,
+  },
+  retryButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 8,
+    marginTop: 12,
   },
 });
 

@@ -12,7 +12,6 @@ import {
 import { insertDraftRecipe } from '@services/recipes';
 import { useAuthStore } from '@stores/authStore';
 import type { RecipeInsert } from '../types/database';
-import { QuotaExceededError } from '../types/billing';
 
 // Sync queue types
 interface PendingSyncItem {
@@ -238,28 +237,14 @@ export const useRecipeStore = create<RecipeState>()(
           // Database save deferred to recipe-preview screen
 
         } catch (error) {
-          // Check if it's a quota exceeded error (expected, not a crash)
-          if (error instanceof QuotaExceededError) {
-            console.log('[RecipeStore] Quota exceeded (expected):', error.quotaCheck);
-            set({
-              error: error.message,
-              isGenerating: false,
-              generationProgress: 0,
-              generationStep: '',
-            });
-            
-            // Store quota info for paywall display (will be handled by UI layer)
-            console.log('[RecipeStore] User should see paywall modal');
-          } else {
-            // Actual unexpected error - log as error
-            console.error('Recipe generation failed:', error);
-            set({
-              error: error instanceof Error ? error.message : 'Unknown error occurred',
-              isGenerating: false,
-              generationProgress: 0,
-              generationStep: '',
-            });
-          }
+          // Handle error
+          console.error('Recipe generation failed:', error);
+          set({
+            error: error instanceof Error ? error.message : 'Unknown error occurred',
+            isGenerating: false,
+            generationProgress: 0,
+            generationStep: '',
+          });
         }
       },
 
@@ -320,9 +305,9 @@ export const useRecipeStore = create<RecipeState>()(
 
           const completeRecipe = {
             ...recipe,
-            title: options.prompt, // Use user's original prompt as title
+            title: recipe.title, // ✅ Use AI-generated title
             imageUrl,
-            prompt: options.prompt, // Include original prompt for reference
+            prompt: options.prompt, // Keep original prompt for reference/context
           };
 
           // Generate temp_id for sync tracking
@@ -356,6 +341,33 @@ export const useRecipeStore = create<RecipeState>()(
             if (dbId) {
               get().markDraftSynced(tempId, dbId);
               
+              // Check if image is a temporary BFL URL and download/store it permanently
+              if (imageUrl && (imageUrl.includes('bfl.ai') || imageUrl.includes('delivery-'))) {
+                try {
+                  console.log('[ImageStorage] Detected temporary BFL URL, downloading and storing...');
+                  const { downloadAndStoreImage } = await import('@services/flux');
+                  const permanentUrl = await downloadAndStoreImage(imageUrl, user.id, dbId);
+                  
+                  if (permanentUrl) {
+                    console.log('[ImageStorage] Successfully stored image:', permanentUrl);
+                    // Update recipe in DB with permanent URL
+                    const { updateRecipe } = await import('@services/recipes');
+                    await updateRecipe(dbId, { image_url: permanentUrl });
+                    
+                    // Update local state with permanent URL
+                    const currentRecipe = get().currentRecipe;
+                    if (currentRecipe) {
+                      set({ currentRecipe: { ...currentRecipe, imageUrl: permanentUrl } });
+                    }
+                  } else {
+                    console.warn('[ImageStorage] Failed to download and store image');
+                  }
+                } catch (imageError) {
+                  console.error('[ImageStorage] Error storing image:', imageError);
+                  // Non-fatal - recipe already saved
+                }
+              }
+              
               // If this is a remix, create the remix linkage
               if (options.originalRecipeId && dbId) {
                 const { createRemix } = await import('@services/recipes');
@@ -379,28 +391,14 @@ export const useRecipeStore = create<RecipeState>()(
           })();
 
         } catch (error) {
-          // Check if it's a quota exceeded error (expected, not a crash)
-          if (error instanceof QuotaExceededError) {
-            console.log('[RecipeStore] Quota exceeded (expected):', error.quotaCheck);
-            set({
-              error: error.message,
-              isGenerating: false,
-              generationProgress: 0,
-              generationStep: '',
-            });
-            
-            // Store quota info for paywall display (will be handled by UI layer)
-            console.log('[RecipeStore] User should see paywall modal');
-          } else {
-            // Actual unexpected error - log as error
-            console.error('Recipe generation failed:', error);
-            set({
-              error: error instanceof Error ? error.message : 'Unknown error occurred',
-              isGenerating: false,
-              generationProgress: 0,
-              generationStep: '',
-            });
-          }
+          // Handle error
+          console.error('Recipe generation failed:', error);
+          set({
+            error: error instanceof Error ? error.message : 'Unknown error occurred',
+            isGenerating: false,
+            generationProgress: 0,
+            generationStep: '',
+          });
         }
       },
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useCallback } from 'react';
-import { View, FlatList, TouchableOpacity, RefreshControl, Alert } from 'react-native';
+import { View, TouchableOpacity, RefreshControl, Alert } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, EmptyState, ErrorState } from '@components/base';
@@ -53,9 +54,9 @@ export default function NotificationsScreen() {
     
     try {
       await markAllAsRead();
-      Alert.alert('Success', 'All notifications marked as read');
+      Alert.alert('all caught up!', 'all notifications marked as read ✨');
     } catch (error) {
-      Alert.alert('Error', 'Failed to mark all notifications as read');
+      Alert.alert('oops!', 'couldn\'t mark all as read');
     }
   };
 
@@ -66,16 +67,16 @@ export default function NotificationsScreen() {
   const renderEmptyState = () => (
     <EmptyState
       icon={NotificationsIcon}
-      title="All caught up!"
-      description="You'll see notifications here when someone likes your recipes, follows you, or remixes your creations."
+      title="all caught up!"
+      description="you'll see notifications here when someone likes your recipes, follows you, or remixes your creations ✨"
     />
   );
 
   const renderErrorState = () => (
     <ErrorState
-      title="Failed to load notifications"
-      description={error || 'Something went wrong'}
-      actionLabel="Try Again"
+      title="couldn't load notifications"
+      description={error || 'something went wrong'}
+      actionLabel="try again"
       onAction={() => {
         clearError();
         handleRefresh();
@@ -94,7 +95,7 @@ export default function NotificationsScreen() {
       borderBottomColor: colors.border,
     }}>
       <Text size="xl" weight="bold" style={{ color: colors.text }}>
-        Notifications
+        notifications
       </Text>
       
       {unreadCount > 0 && (
@@ -109,7 +110,7 @@ export default function NotificationsScreen() {
           activeOpacity={0.7}
         >
           <Text size="sm" weight="medium" style={{ color: '#FFFFFF' }}>
-            Mark all read
+            mark all read
           </Text>
         </TouchableOpacity>
       )}
@@ -118,7 +119,7 @@ export default function NotificationsScreen() {
 
   if (error && notifications.length === 0) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
         {renderHeader()}
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 20 }}>
           {renderErrorState()}
@@ -128,11 +129,12 @@ export default function NotificationsScreen() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
       {renderHeader()}
       
-      <FlatList
+      <FlashList
         data={notifications}
+        estimatedItemSize={120}
         renderItem={renderNotificationItem}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ flexGrow: 1 }}
@@ -152,7 +154,7 @@ export default function NotificationsScreen() {
           isLoading && notifications.length > 0 ? (
             <View style={{ padding: 20, alignItems: 'center' }}>
               <Text size="sm" style={{ color: colors.textSecondary }}>
-                Loading more...
+                loading more...
               </Text>
             </View>
           ) : null

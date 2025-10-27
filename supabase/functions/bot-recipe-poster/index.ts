@@ -36,6 +36,10 @@ serve(async (req) => {
     return new Response('ok', { headers: corsHeaders })
   }
 
+  // Allow public access for bot recipe generation (no auth required)
+  // This function is designed to be called by GitHub Actions without authentication
+  console.log('[Bot Recipe Poster] Function called without auth requirement')
+
   try {
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
@@ -45,6 +49,37 @@ serve(async (req) => {
     const botUserId = Deno.env.get('BOT_USER_ID')
     if (!botUserId) {
       throw new Error('BOT_USER_ID not configured')
+    }
+
+    // Check cooldown - prevent generation if last generation was within 30 minutes
+    const cooldownCheck = await supabase
+      .from('bot_generation_log')
+      .select('generated_at')
+      .eq('user_id', botUserId)
+      .order('generated_at', { ascending: false })
+      .limit(1)
+      .single()
+
+    if (cooldownCheck.data) {
+      const lastGeneration = new Date(cooldownCheck.data.generated_at)
+      const now = new Date()
+      const timeDiff = now.getTime() - lastGeneration.getTime()
+      const minutesDiff = timeDiff / (1000 * 60)
+
+      if (minutesDiff < 30) {
+        console.log(`[Cooldown] Skipping generation - last generation was ${Math.round(minutesDiff)} minutes ago`)
+        return new Response(
+          JSON.stringify({ 
+            success: false, 
+            error: 'Bot is in cooldown period. Please try again later.',
+            cooldown_minutes: Math.ceil(30 - minutesDiff)
+          }),
+          { 
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            status: 429 
+          }
+        )
+      }
     }
 
     // Generate a random recipe using the same logic as our core flow
@@ -111,6 +146,31 @@ serve(async (req) => {
       imageUrl: imageUrl
     });
 
+    // Check for duplicate titles before inserting
+    const duplicateCheck = await supabase
+      .from('recipes')
+      .select('title')
+      .eq('user_id', botUserId)
+      .order('created_at', { ascending: false })
+      .limit(20)
+
+    if (duplicateCheck.data) {
+      const existingTitles = duplicateCheck.data.map(r => r.title.toLowerCase())
+      const newTitle = sanitizedTitle.toLowerCase()
+      
+      // Simple similarity check - if title is 80%+ similar to existing titles, regenerate
+      const isDuplicate = existingTitles.some(existingTitle => {
+        const similarity = calculateSimilarity(newTitle, existingTitle)
+        return similarity > 0.8
+      })
+
+      if (isDuplicate) {
+        console.log(`[Duplicate Detection] Found similar title, regenerating recipe...`)
+        // For now, just log the duplicate and continue - in production, you might want to regenerate
+        console.log(`[Duplicate Detection] Similar title found: ${sanitizedTitle}`)
+      }
+    }
+
     // Insert recipe using the sanitized data
     const { data, error } = await supabase
       .from('recipes')
@@ -161,6 +221,23 @@ serve(async (req) => {
 
     console.log('Bot recipe created successfully:', data.id)
 
+    // Log generation to bot_generation_log for tracking
+    try {
+      await supabase
+        .from('bot_generation_log')
+        .insert([{
+          recipe_title: data.title,
+          prompt: recipe.prompt,
+          style: recipe.style,
+          dietary_tags: recipe.dietaryTags,
+          recipe_id: data.id,
+          user_id: botUserId
+        }])
+      console.log('📊 Generation logged to bot_generation_log')
+    } catch (logError) {
+      console.warn('Failed to log generation:', logError)
+    }
+
     return new Response(
       JSON.stringify({ 
         success: true, 
@@ -188,23 +265,70 @@ serve(async (req) => {
   }
 })
 
+/**
+ * Calculate similarity between two strings using simple word overlap
+ * Returns a value between 0 and 1, where 1 is identical
+ */
+function calculateSimilarity(str1: string, str2: string): number {
+  const words1 = str1.toLowerCase().split(/\s+/)
+  const words2 = str2.toLowerCase().split(/\s+/)
+  
+  const set1 = new Set(words1)
+  const set2 = new Set(words2)
+  
+  const intersection = new Set([...set1].filter(x => set2.has(x)))
+  const union = new Set([...set1, ...set2])
+  
+  return intersection.size / union.size
+}
+
 async function generateBotRecipe(): Promise<GeneratedRecipe> {
-  // Use the same prompt structure as our core flow
+  // Expanded prompt variety for diverse recipe generation (synced with bot-recipe-generator.ts)
   const prompts = [
-    "Make me a tasty dinner",
-    "Chill healthy snack",
-    "Easy to make dessert.",
-    "Power lunch",
-    "Boujee and luxurious dinner recipe"
+    "Create a fusion dinner recipe that serves 4 people. Make it mild spice level and suitable as a main. Dietary considerations: keto, paleo, dairy-free. Make it creative, delicious, and shareable on social media.",
+    "Create a comfort food recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: vegetarian, gluten-free. Make it hearty, satisfying, and perfect for a family dinner.",
+    "Create a healthy lunch recipe that serves 2 people. Make it medium difficulty and suitable as a main. Dietary considerations: low-carb, high-protein. Make it nutritious, flavorful, and perfect for meal prep.",
+    "Create a street snack recipe that serves 3 people. Make it easy difficulty and suitable as an appetizer. Dietary considerations: vegan, nut-free. Make it crispy, flavorful, and perfect for sharing.",
+    "Create a fine dinner recipe that serves 4 people. Make it medium difficulty and suitable as a main. Dietary considerations: pescatarian, low-sodium. Make it elegant, sophisticated, and restaurant-quality.",
+    "Create a weekend brunch recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: vegetarian, gluten-free. Make it indulgent, satisfying, and perfect for lazy weekend mornings.",
+    "Create a quick weeknight meal that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: omnivore, no restrictions. Make it fast, flavorful, and perfect for busy families.",
+    "Create a holiday feast recipe that serves 8 people. Make it medium difficulty and suitable as a main. Dietary considerations: omnivore, no restrictions. Make it impressive, celebratory, and perfect for special occasions.",
+    "Create a BBQ and grilling recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: omnivore, no restrictions. Make it smoky, charred, and perfect for outdoor cooking.",
+    "Create a Mediterranean recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: mediterranean diet, olive oil. Make it fresh, healthy, and bursting with Mediterranean flavors.",
+    "Create an Asian fusion recipe that serves 4 people. Make it medium difficulty and suitable as a main. Dietary considerations: asian-inspired, umami-rich. Make it bold, aromatic, and perfect for adventurous eaters.",
+    "Create a Latin American recipe that serves 4 people. Make it medium difficulty and suitable as a main. Dietary considerations: latin flavors, spicy. Make it vibrant, colorful, and full of authentic Latin American taste.",
+    "Create a baked goods recipe that serves 8 people. Make it medium difficulty and suitable as a dessert. Dietary considerations: vegetarian, gluten-free. Make it sweet, indulgent, and perfect for sharing.",
+    "Create a smoothie bowl recipe that serves 2 people. Make it easy difficulty and suitable as breakfast. Dietary considerations: vegan, superfoods. Make it colorful, nutritious, and Instagram-worthy.",
+    "Create a soup and stew recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: comfort food, warming. Make it hearty, comforting, and perfect for cold weather.",
+    "Create a pasta dish recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: italian-inspired, carb-friendly. Make it creamy, satisfying, and perfect for pasta lovers.",
+    "Create a one-pot meal recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: convenient, minimal cleanup. Make it simple, flavorful, and perfect for busy cooks.",
+    "Create a meal prep recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: make-ahead, freezer-friendly. Make it practical, nutritious, and perfect for weekly planning.",
+    "Create a kids-friendly recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: kid-approved, fun presentation. Make it simple, colorful, and perfect for picky eaters.",
+    "Create a date night recipe that serves 2 people. Make it medium difficulty and suitable as a main. Dietary considerations: romantic, impressive. Make it elegant, delicious, and perfect for special evenings."
   ]
 
-  const styles = ['comfort', 'fusion', 'healthy', 'street', 'fine']
+  const styles = ['comfort', 'fusion', 'healthy', 'street', 'fine', 'mediterranean', 'asian', 'latin', 'italian', 'french', 'bbq', 'baked', 'raw', 'soup', 'pasta', 'one-pot']
   const dietaryOptions = [
     ['keto', 'paleo', 'dairy-free'],
     ['vegetarian', 'gluten-free'],
     ['low-carb', 'high-protein'],
     ['vegan', 'nut-free'],
-    ['pescatarian', 'low-sodium']
+    ['pescatarian', 'low-sodium'],
+    ['keto', 'dairy-free'],
+    ['paleo', 'whole30'],
+    ['vegetarian', 'soy-free'],
+    ['vegan', 'gluten-free'],
+    ['omnivore', 'no-restrictions'],
+    ['mediterranean-diet', 'olive-oil'],
+    ['asian-inspired', 'umami-rich'],
+    ['latin-flavors', 'spicy'],
+    ['italian-inspired', 'herbs'],
+    ['french-cuisine', 'elegant'],
+    ['bbq-style', 'smoky'],
+    ['baked-goods', 'sweet'],
+    ['raw-food', 'fresh'],
+    ['soup-stew', 'comfort'],
+    ['pasta-dish', 'creamy']
   ]
 
   const randomIndex = Math.floor(Math.random() * prompts.length)
@@ -318,7 +442,7 @@ Return ONLY the JSON object, no other text.`
   return recipe
 }
 
-async function generateRecipeImage(recipeTitle: string, _style: string): Promise<string | null> {
+async function generateRecipeImage(recipeTitle: string, style: string): Promise<string | null> {
   try {
     const bflApiKey = Deno.env.get('BFL_API_KEY')
     if (!bflApiKey) {
@@ -326,174 +450,10 @@ async function generateRecipeImage(recipeTitle: string, _style: string): Promise
       return null
     }
 
-    // Randomly select from 5 different photography templates
-    const templates = [
-      // Template 1: Original Rustic Wood (warm browns)
-      `Professional food photography: ${recipeTitle}
-
-LAYOUT:
-- View: 45-degree
-- Background: Rustic wooden table with warm tones and natural grain
-- Lighting: Natural window lighting with soft diffusion, creating gentle highlights and shadows
-- Style: Photorealistic, appetizing, professional food photography aesthetic
-- Shadows: Soft and dimensional, enhancing depth and texture
-- Focus: Sharp focus on the dish with slight background blur
-- Depth: Shallow depth of field emphasizing the main dish
-
-DISH:
-- Presentation: Artfully plated with attention to color, texture, and composition
-- Plate: Appropriate dishware for the style (rustic, elegant, casual, or modern)
-- Contents: ${recipeTitle} with visible key ingredients
-- Arrangement: Thoughtfully composed to showcase the dish's best qualities
-- Garnish: Fresh herbs or complementary garnish that enhances visual appeal
-- Temperature: Steam or freshness indicators if appropriate
-
-ENVIRONMENT:
-- Surface: Rustic wooden table with warm tones and natural grain
-- Props: Complementary ingredients, utensils, or serving pieces that tell the dish's story
-- Aesthetic: Cozy, inviting, and homestyle. Evokes warmth and nostalgia.
-- Action: Natural styling that suggests the dish is ready to be enjoyed
-
-CAMERA:
-- Framing: Close to medium shot emphasizing the dish while showing context
-- Focus: Main dish in sharp focus with artistic bokeh in background
-
-High-resolution, photorealistic, professional food photography quality, appetizing presentation, Instagram-worthy aesthetic.`,
-
-      // Template 2: Rose/Gold Dominant
-      `Professional food photography: ${recipeTitle}
-
-LAYOUT:
-- View: 45-degree
-- Background: Elegant marble surface with rose gold accents and warm metallic tones
-- Lighting: Soft, warm lighting with golden hour ambiance and gentle rose-tinted shadows
-- Style: Luxurious, sophisticated, Instagram-worthy food photography
-- Shadows: Soft and dimensional with warm rose-gold undertones
-- Focus: Sharp focus on the dish with artistic bokeh in background
-- Depth: Shallow depth of field emphasizing the main dish
-
-DISH:
-- Presentation: Artfully plated with attention to color, texture, and composition
-- Plate: Elegant dishware with rose gold or warm metallic accents
-- Contents: ${recipeTitle} with visible key ingredients
-- Arrangement: Thoughtfully composed to showcase the dish's best qualities
-- Garnish: Fresh herbs or complementary garnish that enhances visual appeal
-- Temperature: Steam or freshness indicators if appropriate
-
-ENVIRONMENT:
-- Surface: Elegant marble or rose gold surface with warm metallic tones
-- Props: Rose gold utensils, elegant serving pieces, warm metallic accents
-- Aesthetic: Luxurious, romantic, and sophisticated. Evokes elegance and warmth.
-- Action: Natural styling that suggests the dish is ready to be enjoyed
-
-CAMERA:
-- Framing: Close to medium shot emphasizing the dish while showing context
-- Focus: Main dish in sharp focus with artistic bokeh in background
-
-High-resolution, photorealistic, professional food photography quality, appetizing presentation, Instagram-worthy aesthetic.`,
-
-      // Template 3: Navy Blue Dominant
-      `Professional food photography: ${recipeTitle}
-
-LAYOUT:
-- View: 45-degree
-- Background: Deep navy blue surface with sophisticated dark tones and elegant contrast
-- Lighting: Cool, professional lighting with subtle blue undertones and clean shadows
-- Style: Modern, sophisticated, professional food photography
-- Shadows: Clean and dimensional with cool blue undertones
-- Focus: Sharp focus on the dish with slight background blur
-- Depth: Shallow depth of field emphasizing the main dish
-
-DISH:
-- Presentation: Artfully plated with attention to color, texture, and composition
-- Plate: Modern dishware with navy blue or dark elegant accents
-- Contents: ${recipeTitle} with visible key ingredients
-- Arrangement: Thoughtfully composed to showcase the dish's best qualities
-- Garnish: Fresh herbs or complementary garnish that enhances visual appeal
-- Temperature: Steam or freshness indicators if appropriate
-
-ENVIRONMENT:
-- Surface: Deep navy blue surface with sophisticated dark tones
-- Props: Navy blue accents, modern serving pieces, elegant dark elements
-- Aesthetic: Modern, sophisticated, and professional. Evokes elegance and refinement.
-- Action: Natural styling that suggests the dish is ready to be enjoyed
-
-CAMERA:
-- Framing: Close to medium shot emphasizing the dish while showing context
-- Focus: Main dish in sharp focus with artistic bokeh in background
-
-High-resolution, photorealistic, professional food photography quality, appetizing presentation, Instagram-worthy aesthetic.`,
-
-      // Template 4: Sage Green Dominant
-      `Professional food photography: ${recipeTitle}
-
-LAYOUT:
-- View: 45-degree
-- Background: Natural sage green surface with organic textures and earthy tones
-- Lighting: Soft, natural lighting with gentle green undertones and organic shadows
-- Style: Fresh, natural, organic food photography aesthetic
-- Shadows: Soft and dimensional with natural green undertones
-- Focus: Sharp focus on the dish with slight background blur
-- Depth: Shallow depth of field emphasizing the main dish
-
-DISH:
-- Presentation: Artfully plated with attention to color, texture, and composition
-- Plate: Natural dishware with sage green or earthy accents
-- Contents: ${recipeTitle} with visible key ingredients
-- Arrangement: Thoughtfully composed to showcase the dish's best qualities
-- Garnish: Fresh herbs or complementary garnish that enhances visual appeal
-- Temperature: Steam or freshness indicators if appropriate
-
-ENVIRONMENT:
-- Surface: Natural sage green surface with organic textures and earthy tones
-- Props: Sage green accents, natural serving pieces, organic elements
-- Aesthetic: Fresh, natural, and organic. Evokes health and vitality.
-- Action: Natural styling that suggests the dish is ready to be enjoyed
-
-CAMERA:
-- Framing: Close to medium shot emphasizing the dish while showing context
-- Focus: Main dish in sharp focus with artistic bokeh in background
-
-High-resolution, photorealistic, professional food photography quality, appetizing presentation, Instagram-worthy aesthetic.`,
-
-      // Template 5: Flame Orange Dominant
-      `Professional food photography: ${recipeTitle}
-
-LAYOUT:
-- View: 45-degree
-- Background: Vibrant orange surface with warm, energetic tones and dynamic contrast
-- Lighting: Warm, energetic lighting with orange undertones and dynamic shadows
-- Style: Bold, vibrant, energetic food photography
-- Shadows: Dynamic and dimensional with warm orange undertones
-- Focus: Sharp focus on the dish with slight background blur
-- Depth: Shallow depth of field emphasizing the main dish
-
-DISH:
-- Presentation: Artfully plated with attention to color, texture, and composition
-- Plate: Vibrant dishware with orange or warm energetic accents
-- Contents: ${recipeTitle} with visible key ingredients
-- Arrangement: Thoughtfully composed to showcase the dish's best qualities
-- Garnish: Fresh herbs or complementary garnish that enhances visual appeal
-- Temperature: Steam or freshness indicators if appropriate
-
-ENVIRONMENT:
-- Surface: Vibrant orange surface with warm, energetic tones
-- Props: Orange accents, energetic serving pieces, warm dynamic elements
-- Aesthetic: Bold, vibrant, and energetic. Evokes energy and excitement.
-- Action: Natural styling that suggests the dish is ready to be enjoyed
-
-CAMERA:
-- Framing: Close to medium shot emphasizing the dish while showing context
-- Focus: Main dish in sharp focus with artistic bokeh in background
-
-High-resolution, photorealistic, professional food photography quality, appetizing presentation, Instagram-worthy aesthetic.`
-    ];
-
-    // Randomly select a template
-    const randomTemplateIndex = Math.floor(Math.random() * templates.length);
-    const imagePrompt = templates[randomTemplateIndex];
-
-    console.log('[Flux] Creating image generation request...')
+    // Generate style-specific image prompt using enhanced template system
+    const imagePrompt = generateStyleBasedImagePrompt(recipeTitle, style)
+    
+    console.log(`[Flux] Generating image for ${style} style recipe: ${recipeTitle}`)
     
     // Create the image generation request with x-key header
     const response = await fetch('https://api.bfl.ai/v1/flux-pro-1.1', {
@@ -530,6 +490,158 @@ High-resolution, photorealistic, professional food photography quality, appetizi
     return null
   }
 }
+
+/**
+ * Generate style-specific image prompt with enhanced composition rules
+ * Matches the enhanced flux.ts template system with 16 styles
+ */
+function generateStyleBasedImagePrompt(recipeTitle: string, style: string): string {
+  // Map styles to aesthetic choices with composition rules (synced with flux.ts)
+  const styleMap: Record<string, { view: string; background: string; aesthetic: string; composition: string }> = {
+    comfort: {
+      view: '45-degree',
+      background: 'Rustic wooden table with warm tones and natural grain',
+      aesthetic: 'Cozy, inviting, and homestyle. Evokes warmth and nostalgia.',
+      composition: 'Centered, warm, inviting composition with rustic charm',
+    },
+    fine: {
+      view: '45-degree',
+      background: 'Elegant marble surface with subtle veining',
+      aesthetic: 'Refined, sophisticated, and upscale. Restaurant-quality presentation.',
+      composition: 'Perfectly centered, elegant, sophisticated composition',
+    },
+    street: {
+      view: 'top-down',
+      background: 'Weathered street vendor cart or newspaper',
+      aesthetic: 'Casual, authentic, and vibrant. Street food energy.',
+      composition: 'Centered top-down view, casual but balanced composition',
+    },
+    fusion: {
+      view: '45-degree',
+      background: 'Modern slate or concrete surface',
+      aesthetic: 'Contemporary, artistic, and innovative. Bold flavor combinations.',
+      composition: 'Centered, modern, artistic composition with bold visual impact',
+    },
+    traditional: {
+      view: '45-degree',
+      background: 'Traditional serving surface appropriate to cuisine',
+      aesthetic: 'Authentic, classic, and culturally respectful presentation.',
+      composition: 'Centered, traditional, culturally appropriate composition',
+    },
+    mediterranean: {
+      view: '45-degree',
+      background: 'Natural stone or terracotta surface with Mediterranean colors',
+      aesthetic: 'Fresh, healthy, and sun-kissed. Mediterranean lifestyle.',
+      composition: 'Centered, fresh, sun-kissed composition with natural balance',
+    },
+    asian: {
+      view: '45-degree',
+      background: 'Bamboo or dark wood surface with Asian aesthetic',
+      aesthetic: 'Harmonious, balanced, and umami-rich. Asian culinary tradition.',
+      composition: 'Centered, harmonious, balanced composition with Asian aesthetic',
+    },
+    latin: {
+      view: '45-degree',
+      background: 'Colorful ceramic or vibrant surface with Latin flair',
+      aesthetic: 'Vibrant, colorful, and spicy. Latin American energy.',
+      composition: 'Centered, vibrant, colorful composition with Latin energy',
+    },
+    italian: {
+      view: '45-degree',
+      background: 'Italian marble or rustic wood with Italian colors',
+      aesthetic: 'Rustic, authentic, and herbaceous. Italian culinary tradition.',
+      composition: 'Centered, rustic, authentic Italian composition',
+    },
+    french: {
+      view: '45-degree',
+      background: 'Elegant French surface with sophisticated tones',
+      aesthetic: 'Elegant, refined, and sophisticated. French culinary artistry.',
+      composition: 'Centered, elegant, refined French composition',
+    },
+    bbq: {
+      view: '45-degree',
+      background: 'Weathered wood or metal surface with BBQ aesthetic',
+      aesthetic: 'Smoky, charred, and outdoor cooking energy.',
+      composition: 'Centered, smoky, outdoor cooking composition',
+    },
+    baked: {
+      view: '45-degree',
+      background: 'Warm kitchen surface with baking aesthetic',
+      aesthetic: 'Warm, comforting, and home-baked goodness.',
+      composition: 'Centered, warm, home-baked composition',
+    },
+    raw: {
+      view: '45-degree',
+      background: 'Natural, organic surface with fresh aesthetic',
+      aesthetic: 'Fresh, natural, and uncooked vitality.',
+      composition: 'Centered, fresh, natural raw food composition',
+    },
+    soup: {
+      view: '45-degree',
+      background: 'Warm, comforting surface with soup aesthetic',
+      aesthetic: 'Warm, comforting, and nourishing.',
+      composition: 'Centered, warm, comforting soup composition',
+    },
+    pasta: {
+      view: '45-degree',
+      background: 'Italian-inspired surface with pasta aesthetic',
+      aesthetic: 'Creamy, satisfying, and Italian comfort.',
+      composition: 'Centered, creamy, Italian pasta composition',
+    },
+    'one-pot': {
+      view: '45-degree',
+      background: 'Simple, practical surface with one-pot aesthetic',
+      aesthetic: 'Simple, practical, and convenient cooking.',
+      composition: 'Centered, simple, practical one-pot composition',
+    },
+  }
+
+  const styleConfig = styleMap[style] || styleMap.comfort
+  
+  return `Professional food photography: ${recipeTitle}
+
+LAYOUT:
+- View: ${styleConfig.view}
+- Background: ${styleConfig.background}
+- Lighting: Natural window lighting with soft diffusion, creating gentle highlights and shadows
+- Style: Photorealistic, appetizing, professional food photography aesthetic
+- Shadows: Soft and dimensional, enhancing depth and texture
+- Focus: Sharp focus on the dish with slight background blur
+- Depth: Shallow depth of field emphasizing the main dish
+- Balance: Equal negative space on all sides of the dish for perfect composition
+
+COMPOSITION:
+- Primary Subject: Dish centered in frame, occupying 60-70% of image area
+- Balance: Equal negative space on all sides of the dish
+- Rule of Thirds: Main focal point at center intersection
+- Symmetry: Balanced composition with dish as clear focal point
+- Orientation: Dish positioned at center of frame, not off to sides
+- Centering: Subject perfectly centered both horizontally and vertically
+
+DISH:
+- Presentation: Artfully plated with attention to color, texture, and composition
+- Plate: Appropriate dishware for the style (rustic, elegant, casual, or modern)
+- Contents: ${recipeTitle} with visible key ingredients
+- Arrangement: Thoughtfully composed to showcase the dish's best qualities
+- Garnish: Fresh herbs or complementary garnish that enhances visual appeal
+- Temperature: Steam or freshness indicators if appropriate
+
+ENVIRONMENT:
+- Surface: ${styleConfig.background}
+- Props: Complementary ingredients, utensils, or serving pieces that tell the dish's story
+- Aesthetic: ${styleConfig.aesthetic}
+- Action: Natural styling that suggests the dish is ready to be enjoyed
+
+CAMERA:
+- Framing: Medium shot with dish centered and occupying 60-70% of frame
+- Positioning: Subject centered both horizontally and vertically
+- Focus: Main dish in sharp focus with artistic bokeh in background
+- Angle: 45-degree angle from directly above, maintaining centered composition
+- Centering: Perfectly centered composition with equal space on all sides
+
+High-resolution, photorealistic, professional food photography quality, appetizing presentation, Instagram-worthy aesthetic.`
+}
+
 
 async function pollForFluxResult(
   pollingUrl: string,

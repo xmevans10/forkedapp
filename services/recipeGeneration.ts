@@ -22,13 +22,10 @@ import {
   logQuotaLimitHit,
 } from '@utils/telemetry';
 import { 
-  checkQuota, 
   logUsage, 
   calculateRecipeCost, 
   calculateImageCost,
-  checkImageQuota,
 } from './billing';
-import { QuotaExceededError } from '../types/billing';
 
 // Types for recipe generation
 export interface RecipeStyle {
@@ -277,33 +274,7 @@ export async function generateRecipeWithQuotaCheck(
   userId: string,
   options: RecipeGenerationOptions
 ): Promise<GeneratedRecipe> {
-  // 1. Check quota before generation
-  const { quotaCheck, error: quotaError } = await checkQuota(userId);
-  
-  if (quotaError) {
-    console.error('[RecipeGeneration] Quota check failed:', quotaError);
-    throw new Error('Unable to check usage quota. Please try again.');
-  }
-  
-  if (!quotaCheck) {
-    throw new Error('Unable to verify usage quota. Please try again.');
-  }
-  
-  if (!quotaCheck.allowed) {
-    // Log quota limit hit for analytics
-    logQuotaLimitHit(
-      userId,
-      'recipe',
-      'unknown', // Will be enriched from entitlement
-      quotaCheck.recipes_used,
-      quotaCheck.recipes_quota
-    );
-    
-    // Throw quota exceeded error to trigger paywall
-    throw new QuotaExceededError(quotaCheck.reason || 'recipe_quota_exceeded', quotaCheck);
-  }
-  
-  // 2. Generate recipe
+  // Generate recipe (quota checks removed)
   const recipe = await generateRecipe(options);
   
   // Audit log: Verify Gemini emits 'name' field in ingredients
@@ -507,20 +478,7 @@ export async function regenerateRecipeImage(
       };
     }
 
-    // 2. Check billing quota
-    const { allowed: billingAllowed, reason: billingReason, error: quotaError } = await checkImageQuota(userId);
-    if (quotaError) {
-      console.error('[ImageRetry] Billing quota check failed:', quotaError);
-    } else if (!billingAllowed) {
-      return {
-        success: false,
-        skipped: true,
-        reason: billingReason || 'billing_quota_exceeded',
-        error: 'You have reached your monthly image generation limit. Upgrade for more!',
-      };
-    }
-
-    // 3. Generate image
+    // 2. Generate image (billing quota checks removed)
     const result = await generateRecipeImageWithFlux(recipe, userId, recipeId);
     
     if (result.success && result.imageUrl) {
@@ -567,37 +525,7 @@ export async function generateRecipeImageWithQuotaCheck(
   nextRetryTime?: number;
 }> {
   try {
-    // 1. Check billing image quota
-    const { allowed, reason, images_used, images_quota, error: quotaError } = await checkImageQuota(userId);
-    
-    if (quotaError) {
-      console.error('[ImageGeneration] Billing quota check failed:', quotaError);
-      // Don't block on quota check failure, allow image generation
-    } else if (!allowed) {
-      // Log quota limit hit for analytics
-      logQuotaLimitHit(
-        userId,
-        'image',
-        'unknown', // Will be enriched from entitlement
-        images_used,
-        images_quota
-      );
-      
-      console.log(`[ImageGeneration] Billing quota exceeded: ${images_used}/${images_quota}`);
-      
-      return {
-        success: false,
-        skipped: true,
-        reason: reason || 'image_quota_exceeded',
-        error: `You've reached your monthly limit of ${images_quota} images. Upgrade for more!`,
-      };
-    }
-    
-    if (!quotaError && allowed) {
-      await syncQuotaFromEntitlements();
-    }
-    
-    // 2. Generate image
+    // Generate image (quota checks removed)
     // Note: No recipeId available in this context, only userId
     const result = await generateRecipeImageWithFlux(recipe, userId);
     

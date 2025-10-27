@@ -289,10 +289,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 <Modal
   visible={isVisible}
   animationType="slide"
-  presentationStyle="fullScreen"
+  presentationStyle="pageSheet"
   onRequestClose={onClose}
 >
-  <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
+  <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
     <StatusBar translucent={false} />
     
     {/* Header with close button */}

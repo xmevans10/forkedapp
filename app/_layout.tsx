@@ -135,7 +135,6 @@ export default function RootLayout() {
                 headerShown: false,
               }}
             >
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="auth" options={{ headerShown: false }} />
               <Stack.Screen name="generating" options={{ headerShown: false }} />
               <Stack.Screen name="recipe-preview" options={{ headerShown: false }} />

@@ -4,6 +4,8 @@ import * as WebBrowser from 'expo-web-browser';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { makeRedirectUri } from 'expo-auth-session';
 import { Platform } from 'react-native';
+import Constants from 'expo-constants';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 
 export interface SignUpCredentials {
   email: string;
@@ -120,6 +122,15 @@ export const signIn = async ({
  */
 export const signOut = async (): Promise<{ error: Error | null }> => {
   try {
+    // Sign out from Google if signed in
+    try {
+      await GoogleSignin.signOut();
+    } catch (error) {
+      // Ignore Google sign out errors (user might not be signed in with Google)
+      console.log('Google sign out error (ignored):', error);
+    }
+
+    // Sign out from Supabase
     const { error } = await supabase.auth.signOut();
     if (error) {
       return { error };
@@ -296,50 +307,127 @@ export const deleteAccount = async (userId: string): Promise<{ error: Error | nu
 WebBrowser.maybeCompleteAuthSession();
 
 /**
- * Sign in with Google OAuth
+ * Configure Google Sign-In SDK
+ */
+const configureGoogleSignIn = () => {
+  const iosClientId = Constants.expoConfig?.extra?.GOOGLE_IOS_CLIENT_ID;
+  const androidClientId = Constants.expoConfig?.extra?.GOOGLE_ANDROID_CLIENT_ID;
+  const webClientId = Constants.expoConfig?.extra?.GOOGLE_WEB_CLIENT_ID;
+  
+  // Log configuration values for debugging
+  console.log('🔧 Google Sign-In Configuration:');
+  console.log('  - GOOGLE_IOS_CLIENT_ID:', iosClientId ? '✓ Set' : '✗ Missing');
+  console.log('  - GOOGLE_ANDROID_CLIENT_ID:', androidClientId ? '✓ Set' : '✗ Missing');
+  console.log('  - GOOGLE_WEB_CLIENT_ID:', webClientId ? '✓ Set' : '✗ Missing');
+  
+  // Only configure if we have the required client IDs
+  if (!webClientId) {
+    console.warn('⚠️ Google Sign-in not configured: Missing GOOGLE_WEB_CLIENT_ID');
+    return;
+  }
+  
+  // For Supabase, we need to use the webClientId for iOS client ID
+  // This is the OAuth 2.0 Web Client ID from Google Cloud Console
+  GoogleSignin.configure({
+    iosClientId: webClientId, // Use web client ID for iOS (Supabase requirement)
+    webClientId: webClientId,
+    offlineAccess: true,
+    scopes: ['email', 'profile'], // Request email and profile scopes for ID token
+    forceCodeForRefreshToken: true,
+  });
+  
+  console.log('✅ Google Sign-In SDK configured successfully');
+};
+
+// Initialize Google Sign-In
+configureGoogleSignIn();
+
+/**
+ * Sign in with Google using Google Sign-In SDK
  */
 export const signInWithGoogle = async (): Promise<AuthResponse> => {
   try {
-    const redirectUrl = makeRedirectUri({
-      scheme: 'forked',
-      path: 'auth/callback',
-    });
+    console.log('🔐 Starting Google Sign-In...');
+    
+    // Check if Google Play Services are available (Android)
+    await GoogleSignin.hasPlayServices();
 
-    console.log('Google OAuth redirect URL:', redirectUrl);
+    // Sign in with Google
+    const result = await GoogleSignin.signIn();
+    const { idToken, user } = result;
+    
+    console.log('🔐 Google Sign-In response received');
+    console.log('  - User:', user ? `${user.name} (${user.email})` : 'No user data');
+    console.log('  - ID Token:', idToken ? '✓ Received' : '✗ Missing');
 
-    const { data, error } = await supabase.auth.signInWithOAuth({
+    if (!idToken) {
+      console.error('❌ No ID token received from Google');
+      console.error('   Full response:', JSON.stringify(result, null, 2));
+      return { user: null, error: new Error('No ID token received from Google') };
+    }
+
+    // Sign in to Supabase with Google credential
+    console.log('🔗 Authenticating with Supabase...');
+    const { data, error } = await supabase.auth.signInWithIdToken({
       provider: 'google',
-      options: {
-        redirectTo: redirectUrl,
-        skipBrowserRedirect: true,
-      },
+      token: idToken,
     });
 
     if (error) {
-      console.error('Google OAuth error:', error);
+      console.error('❌ Supabase authentication error:', error);
       return { user: null, error };
     }
+    
+    console.log('✅ Supabase authentication successful');
 
-    if (!data?.url) {
-      return { user: null, error: new Error('No OAuth URL returned') };
+    if (!data.user) {
+      return { user: null, error: new Error('Google sign in failed') };
     }
 
-    // Open OAuth URL in browser
-    const result = await WebBrowser.openAuthSessionAsync(
-      data.url,
-      redirectUrl
-    );
+    // Fetch user profile
+    const { data: userData, error: userError } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', data.user.id)
+      .single();
 
-    if (result.type === 'success' && result.url) {
-      // Handle the callback URL
-      return await handleOAuthCallback(result.url);
-    } else if (result.type === 'cancel') {
-      return { user: null, error: new Error('OAuth cancelled by user') };
+    if (userError && userError.code !== 'PGRST116') {
+      console.error('Error fetching user profile:', userError);
+      return { user: null, error: userError };
     }
 
-    return { user: null, error: new Error('OAuth flow failed') };
-  } catch (error) {
-    console.error('Sign in with Google error:', error);
+    // If no user profile exists, create one
+    if (!userData) {
+      console.log('📝 Creating new user profile...');
+      const newUser = await createOAuthUserProfile(
+        data.user.id,
+        data.user.email || user.email || '',
+        user.name || null,
+        user.photo || null
+      );
+      console.log('✅ User profile created successfully');
+      return newUser;
+    }
+
+    console.log('✅ Sign in with Google completed successfully');
+    return { user: userData, error: null };
+  } catch (error: any) {
+    console.error('❌ Sign in with Google error:', error);
+    console.error('Error details:', {
+      code: error.code,
+      message: error.message,
+      stack: error.stack,
+    });
+    
+    // Handle specific Google Sign-In errors
+    if (error.code === 'SIGN_IN_CANCELLED') {
+      return { user: null, error: new Error('Google sign in cancelled by user') };
+    } else if (error.code === 'IN_PROGRESS') {
+      return { user: null, error: new Error('Google sign in already in progress') };
+    } else if (error.code === 'PLAY_SERVICES_NOT_AVAILABLE') {
+      return { user: null, error: new Error('Google Play Services not available') };
+    }
+    
     return { user: null, error: error as Error };
   }
 };

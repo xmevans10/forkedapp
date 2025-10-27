@@ -84,6 +84,8 @@ export interface RecipeFeedItem {
   remixes_count: number;
   is_liked: boolean;
   is_saved: boolean;
+  remixed_from_id: UUID | null;
+  remixed_from_title: string | null;
 }
 
 // Like
@@ -360,7 +362,7 @@ export const RecipeSchema = z.object({
   steps: z.array(z.string()).default([]),
   dietaryTags: z.array(z.string()).default([]),
   
-  imageUrl: z.string().optional(),
+  imageUrl: z.string().nullable().optional(),
   style: z.string().optional(),
   difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
   prepTime: z.number().optional(),

@@ -1,20 +1,29 @@
-import { useState, useEffect } from 'react';
-import { View, ScrollView, TouchableOpacity, RefreshControl, FlatList, Alert, Share } from 'react-native';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { View, ScrollView, TouchableOpacity, RefreshControl, Alert, Share, Animated } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Text, Avatar, Button, Skeleton, EmptyState, ErrorState } from '@components/base';
-import { RecipeModal, RemixModal } from '@components/recipe';
+import { RecipeGridItem } from '@components/recipe';
 import { useTheme } from '@contexts';
 import { useAuthStore, useSocialStore, useRecipeStore } from '@stores';
 import { getUserByUsername, getUserStats, getUserRecipes, type UserStats } from '@services/user';
 import { likeRecipe, unlikeRecipe, saveRecipe, unsaveRecipe } from '@services/recipes';
 import { Ionicons } from '@expo/vector-icons';
 import type { User } from '@types';
+import * as Sharing from 'expo-sharing';
 
 export default function UserProfileScreen() {
   const { username } = useLocalSearchParams<{ username: string }>();
-  const { colors } = useTheme();
   const { user: currentUser } = useAuthStore();
+
+  // Early return for own profile to prevent hook issues - must be before all other hooks
+  if (currentUser?.username === username) {
+    router.replace('/(tabs)/profile');
+    return null;
+  }
+
+  const { colors } = useTheme();
   const { isFollowingUser, follow, unfollow, isLoadingFollow } = useSocialStore();
   const { saveRecipeToCookbook, removeRecipeFromCookbook, isRecipeInCookbook, toggleLikeRecipe, isRecipeLiked } = useRecipeStore();
 
@@ -24,25 +33,22 @@ export default function UserProfileScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  
-  // Recipe modal state
-  const [selectedRecipe, setSelectedRecipe] = useState<any>(null);
-  const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
-  const [isRemixModalOpen, setIsRemixModalOpen] = useState(false);
-  const [recipeToRemix, setRecipeToRemix] = useState<any>(null);
+  const [isBioExpanded, setIsBioExpanded] = useState(false);
+  const [sortBy, setSortBy] = useState<'recent' | 'liked' | 'alphabetical'>('recent');
 
-  const isOwnProfile = currentUser?.username === username;
+  // Animation refs for press states
+  const recipesScale = useRef(new Animated.Value(1)).current;
+  const followersScale = useRef(new Animated.Value(1)).current;
+  const followingScale = useRef(new Animated.Value(1)).current;
+  
+
   const isFollowing = profileUser?.id ? isFollowingUser(profileUser.id) : false;
   const isFollowLoading = profileUser?.id ? isLoadingFollow[profileUser.id] || false : false;
 
   useEffect(() => {
-    // Redirect to own profile tab if viewing own username
-    if (isOwnProfile) {
-      router.replace('/(tabs)/profile');
-      return;
+    if (username) {
+      fetchUserData();
     }
-
-    fetchUserData();
   }, [username]);
 
   const fetchUserData = async () => {
@@ -112,89 +118,50 @@ export default function UserProfileScreen() {
     }
   };
 
-  const handleRecipePress = (recipe: any) => {
-    // Map database recipe to expected format
-    const mappedRecipe = {
-      id: recipe.id,
-      title: recipe.title,
-      description: recipe.description,
-      imageUrl: recipe.image_url,
-      authorName: profileUser?.display_name || profileUser?.username || 'User',
-      author: profileUser?.username || 'user',
-      authorAvatarUrl: profileUser?.avatar_url,
-      prepTime: recipe.prep_time || 0,
-      cookTime: recipe.cook_time || 0,
-      servings: recipe.servings || 4,
-      style: recipe.style || '',
-      dietaryTags: recipe.dietary_tags || [],
-      difficulty: recipe.difficulty || 'medium',
-      ingredients: recipe.ingredients || [],
-      steps: recipe.steps || [],
-      prompt: recipe.prompt,
-    };
-    setSelectedRecipe(mappedRecipe);
-    setIsBottomSheetOpen(true);
+  const handleRecipePress = useCallback((recipe: any) => {
+    router.push(`/recipe/${recipe.id}`);
+  }, []);
+
+  // Animation handlers for stats
+  const handleStatPressIn = (scaleAnim: Animated.Value) => {
+    Animated.spring(scaleAnim, {
+      toValue: 0.95,
+      useNativeDriver: true,
+      tension: 300,
+      friction: 10,
+    }).start();
   };
 
-  const handleCloseBottomSheet = () => {
-    setIsBottomSheetOpen(false);
-    setTimeout(() => setSelectedRecipe(null), 300);
+  const handleStatPressOut = (scaleAnim: Animated.Value) => {
+    Animated.spring(scaleAnim, {
+      toValue: 1,
+      useNativeDriver: true,
+      tension: 300,
+      friction: 10,
+    }).start();
   };
 
-  const handleOpenRemix = () => {
-    setRecipeToRemix(selectedRecipe);
-    setIsBottomSheetOpen(false);
-    setTimeout(() => setIsRemixModalOpen(true), 300);
-  };
-
-  const handleRemix = async (changes: string) => {
-    if (!recipeToRemix) return;
-
-    // Safely format ingredients and steps (they may not be loaded in feed)
-    const ingredientsText = recipeToRemix.ingredients?.map((i: any) => 
-      `${i.amount || ''} ${i.name || i.item || ''}`
-    ).join(', ') || 'Not specified';
-    
-    const stepsText = recipeToRemix.steps?.map((s: any) => 
-      s.instruction || s
-    ).join('. ') || 'Not specified';
-
-    // Build remix prompt with original recipe context
-    const remixPrompt = `Take this recipe: "${recipeToRemix.title}" and modify it based on these changes: ${changes}. 
-    
-Original recipe details:
-- Description: ${recipeToRemix.description || 'No description'}
-- Style: ${recipeToRemix.style || recipeToRemix.cuisine || 'comfort'}
-- Ingredients: ${ingredientsText}
-- Steps: ${stepsText}
-
-Keep the same general structure but apply the requested changes.`;
-
-    // Log telemetry
-    const { logTelemetry } = await import('@utils/telemetry');
-    logTelemetry('remix_started', { original_recipe_id: recipeToRemix.id });
-
-    // Close modal
-    setIsRemixModalOpen(false);
-
-    // Generate recipe with remix linkage
-    const { generateRecipeWithImage } = useRecipeStore.getState();
+  const handleShareProfile = async () => {
     try {
-      await generateRecipeWithImage({
-        prompt: remixPrompt,
-        style: recipeToRemix.style || 'comfort',
-        dietaryTags: recipeToRemix.dietary_tags || recipeToRemix.dietaryTags || [],
-        servings: recipeToRemix.servings || 4,
-        originalRecipeId: recipeToRemix.id,
-      });
+      const shareText = `Check out ${profileUser?.display_name || profileUser?.username}'s recipes on Forked! They have ${stats?.recipeCount || 0} amazing recipes.`;
+      const shareUrl = `https://forked.app/user/${profileUser?.username}`;
+      
+      if (Platform.OS === 'ios') {
+        await Sharing.shareAsync(shareUrl, {
+          mimeType: 'text/plain',
+          dialogTitle: 'Share Profile',
+        });
+      } else {
+        Alert.alert('Share Profile', `${shareText}\n\n${shareUrl}`);
+      }
     } catch (error) {
-      console.error('Remix generation failed:', error);
+      console.error('Error sharing profile:', error);
     }
   };
 
   if (isLoading) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
         <View style={{ flex: 1 }}>
           {/* Header with back button */}
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 }}>
@@ -222,7 +189,7 @@ Keep the same general structure but apply the requested changes.`;
 
   if (error || !profileUser) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
         <View style={{ flex: 1 }}>
           {/* Header with back button */}
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 }}>
@@ -245,73 +212,134 @@ Keep the same general structure but apply the requested changes.`;
     );
   }
 
-  return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView
-        style={{ flex: 1 }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.accentPrimary} />
-        }
-      >
-        {/* Header with back button */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 }}>
-          <TouchableOpacity onPress={() => router.back()} style={{ marginRight: 16 }}>
-            <Ionicons name="arrow-back" size={24} color={colors.text} />
-          </TouchableOpacity>
-          <Text size="lg" weight="bold" style={{ color: colors.text }}>
-            @{profileUser.username}
-          </Text>
-        </View>
+  const renderRecipeItem = useCallback(({ item: recipe, index }: { item: any; index: number }) => (
+    <RecipeGridItem
+      recipe={recipe}
+      onPress={() => handleRecipePress(recipe)}
+      showOverlay={true}
+      size={120}
+    />
+  ), [handleRecipePress]);
 
-        {/* User Info - Centered Layout */}
-        <View style={{ alignItems: 'center', paddingHorizontal: 20, paddingBottom: 20 }}>
+  // Memoized sorted recipes
+  const sortedRecipes = useMemo(() => {
+    return [...recipes].sort((a, b) => {
+      switch (sortBy) {
+        case 'recent':
+          return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+        case 'liked':
+          return (b.likes_count || 0) - (a.likes_count || 0);
+        case 'alphabetical':
+          return a.title.localeCompare(b.title);
+        default:
+          return 0;
+      }
+    });
+  }, [recipes, sortBy]);
+
+  const renderHeader = () => (
+    <View>
+      {/* Header with back button and share */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 }}>
+        <TouchableOpacity 
+          onPress={() => router.back()} 
+          style={{ marginRight: 16, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}
+        >
+          <Ionicons name="arrow-back" size={24} color={colors.text} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={handleShareProfile}
+          style={{ minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}
+        >
+          <Ionicons name="share-outline" size={24} color={colors.textSecondary} />
+        </TouchableOpacity>
+      </View>
+
+      {/* User Info - Instagram-style Horizontal Layout */}
+      <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 16 }}>
+          {/* Profile Picture */}
           <Avatar
             size="xl"
             uri={profileUser.avatar_url}
             fallbackText={profileUser.display_name || profileUser.username}
+            showShadow
+            showBorder
           />
-          <Text size="lg" weight="bold" style={{ color: colors.text, marginTop: 12, textAlign: 'center' }}>
+          
+          {/* Stats Section */}
+          <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-around', marginLeft: 20 }}>
+            <Animated.View style={{ transform: [{ scale: recipesScale }] }}>
+              <TouchableOpacity
+                style={{ alignItems: 'center', minHeight: 44, minWidth: 44, justifyContent: 'center' }}
+                onPress={() => {}}
+                onPressIn={() => handleStatPressIn(recipesScale)}
+                onPressOut={() => handleStatPressOut(recipesScale)}
+              >
+                <Text size="xl" weight="bold" style={{ color: colors.text }}>
+                  {stats?.recipeCount ?? 0}
+                </Text>
+                <Text size="xs" weight="medium" style={{ color: colors.textSecondary, marginTop: 2 }}>Recipes</Text>
+              </TouchableOpacity>
+            </Animated.View>
+            <Animated.View style={{ transform: [{ scale: followersScale }] }}>
+              <TouchableOpacity
+                style={{ alignItems: 'center', minHeight: 44, minWidth: 44, justifyContent: 'center' }}
+                onPress={() => router.push(`/followers-following/${profileUser.id}?tab=followers`)}
+                onPressIn={() => handleStatPressIn(followersScale)}
+                onPressOut={() => handleStatPressOut(followersScale)}
+              >
+                <Text size="lg" weight="semibold" style={{ color: colors.text }}>
+                  {stats?.followersCount ?? 0}
+                </Text>
+                <Text size="xs" weight="medium" style={{ color: colors.textSecondary, marginTop: 2 }}>Followers</Text>
+              </TouchableOpacity>
+            </Animated.View>
+            <Animated.View style={{ transform: [{ scale: followingScale }] }}>
+              <TouchableOpacity
+                style={{ alignItems: 'center', minHeight: 44, minWidth: 44, justifyContent: 'center' }}
+                onPress={() => router.push(`/followers-following/${profileUser.id}?tab=following`)}
+                onPressIn={() => handleStatPressIn(followingScale)}
+                onPressOut={() => handleStatPressOut(followingScale)}
+              >
+                <Text size="lg" weight="semibold" style={{ color: colors.text }}>
+                  {stats?.followingCount ?? 0}
+                </Text>
+                <Text size="xs" weight="medium" style={{ color: colors.textSecondary, marginTop: 2 }}>Following</Text>
+              </TouchableOpacity>
+            </Animated.View>
+          </View>
+        </View>
+
+        {/* Username and Bio Section */}
+        <View style={{ marginBottom: 8 }}>
+          <Text size="lg" weight="bold" style={{ color: colors.text, marginBottom: 4 }}>
             {profileUser.display_name || profileUser.username}
           </Text>
-          <Text size="sm" style={{ color: colors.textSecondary, marginBottom: 16 }}>
+          <Text size="sm" style={{ color: colors.textSecondary, marginBottom: 4 }}>
             @{profileUser.username}
           </Text>
 
           {/* Bio */}
           {profileUser.bio && (
-            <Text size="sm" style={{ color: colors.text, textAlign: 'center', marginBottom: 16 }}>
-              {profileUser.bio}
-            </Text>
+            <TouchableOpacity
+              onPress={() => setIsBioExpanded(!isBioExpanded)}
+              style={{ marginBottom: 4 }}
+            >
+              <Text 
+                size="sm" 
+                style={{ color: colors.text }}
+                numberOfLines={isBioExpanded ? undefined : 3}
+              >
+                {profileUser.bio}
+              </Text>
+              {profileUser.bio.length > 100 && (
+                <Text size="xs" style={{ color: colors.accentPrimary, marginTop: 4 }}>
+                  {isBioExpanded ? 'Show less' : 'Read more'}
+                </Text>
+              )}
+            </TouchableOpacity>
           )}
-
-          {/* Stats */}
-          <View style={{ flexDirection: 'row', gap: 24, marginBottom: 16 }}>
-            <View style={{ alignItems: 'center' }}>
-              <Text size="sm" weight="bold" style={{ color: colors.text }}>
-                {stats?.recipeCount ?? 0}
-              </Text>
-              <Text size="xs" style={{ color: colors.textSecondary }}>Recipes</Text>
-            </View>
-            <TouchableOpacity
-              style={{ alignItems: 'center' }}
-              onPress={() => router.push(`/followers-following/${profileUser.id}?tab=followers`)}
-            >
-              <Text size="sm" weight="bold" style={{ color: colors.text }}>
-                {stats?.followersCount ?? 0}
-              </Text>
-              <Text size="xs" style={{ color: colors.textSecondary }}>Followers</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={{ alignItems: 'center' }}
-              onPress={() => router.push(`/followers-following/${profileUser.id}?tab=following`)}
-            >
-              <Text size="sm" weight="bold" style={{ color: colors.text }}>
-                {stats?.followingCount ?? 0}
-              </Text>
-              <Text size="xs" style={{ color: colors.textSecondary }}>Following</Text>
-            </TouchableOpacity>
-          </View>
 
           {/* Follow/Unfollow Button */}
           <Button
@@ -320,83 +348,123 @@ Keep the same general structure but apply the requested changes.`;
             size="md"
             loading={isFollowLoading}
             disabled={isFollowLoading}
-            style={{ width: '100%', maxWidth: 200 }}
+            style={{ width: '100%', maxWidth: 200, marginTop: 4 }}
           >
             {isFollowing ? 'Following' : 'Follow'}
           </Button>
         </View>
+      </View>
 
-        {/* Recipes Tab */}
-        <View style={{ paddingHorizontal: 20 }}>
-          <Text size="sm" weight="bold" style={{ color: colors.text, marginBottom: 12 }}>
-            Recipes ({stats?.recipeCount ?? 0})
-          </Text>
+      {/* Recipes Section with Sort Options */}
+      <View style={{ paddingHorizontal: 20, marginBottom: 8 }}>
+        <Text size="sm" weight="bold" style={{ color: colors.text, marginBottom: 8 }}>
+          Recipes ({stats?.recipeCount ?? 0})
+        </Text>
+        
+        {/* Sort Options */}
+        {sortedRecipes.length > 0 && (
+          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+            <TouchableOpacity
+              style={{
+                paddingVertical: 6,
+                paddingHorizontal: 12,
+                backgroundColor: sortBy === 'recent' ? colors.brandPrimaryDark : colors.backgroundSecondary,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: colors.border,
+              }}
+              onPress={() => setSortBy('recent')}
+            >
+              <Text
+                size="xs"
+                weight="medium"
+                style={{
+                  color: sortBy === 'recent' ? colors.background : colors.text,
+                }}
+              >
+                Recent
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{
+                paddingVertical: 6,
+                paddingHorizontal: 12,
+                backgroundColor: sortBy === 'liked' ? colors.brandPrimaryDark : colors.backgroundSecondary,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: colors.border,
+              }}
+              onPress={() => setSortBy('liked')}
+            >
+              <Text
+                size="xs"
+                weight="medium"
+                style={{
+                  color: sortBy === 'liked' ? colors.background : colors.text,
+                }}
+              >
+                Most Liked
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={{
+                paddingVertical: 6,
+                paddingHorizontal: 12,
+                backgroundColor: sortBy === 'alphabetical' ? colors.brandPrimaryDark : colors.backgroundSecondary,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: colors.border,
+              }}
+              onPress={() => setSortBy('alphabetical')}
+            >
+              <Text
+                size="xs"
+                weight="medium"
+                style={{
+                  color: sortBy === 'alphabetical' ? colors.background : colors.text,
+                }}
+              >
+                A-Z
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+    </View>
+  );
 
-          {recipes.length === 0 ? (
-            <EmptyState
-              icon="restaurant-outline"
-              title="No recipes yet"
-              description={`${profileUser.display_name || profileUser.username} hasn't created any recipes yet.`}
-            />
-          ) : (
-            <View>
-              {recipes.map((recipe, index) => (
-                <TouchableOpacity
-                  key={`recipe-${recipe.id || index}`}
-                  style={{ marginBottom: 12 }}
-                  onPress={() => handleRecipePress(recipe)}
-                  activeOpacity={0.7}
-                >
-                  <View style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    padding: 12,
-                    backgroundColor: colors.backgroundSecondary,
-                    borderRadius: 8,
-                  }}>
-                    <View style={{
-                      width: 40,
-                      height: 40,
-                      backgroundColor: colors.background,
-                      borderRadius: 6,
-                      justifyContent: 'center',
-                      alignItems: 'center',
-                      marginRight: 12,
-                    }}>
-                      <Ionicons name="restaurant" size={18} color={colors.textSecondary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text size="xs" weight="bold" style={{ color: colors.text }}>
-                        {recipe.title || 'Untitled Recipe'}
-                      </Text>
-                      <Text size="xs" style={{ color: colors.textSecondary, marginTop: 1 }}>
-                        {recipe.style || 'No style'} • {(recipe.prep_time || 0) + (recipe.cook_time || 0)}m
-                      </Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
-        </View>
-      </ScrollView>
-
-      {/* Recipe Modal */}
-      <RecipeModal
-        recipe={selectedRecipe}
-        isOpen={isBottomSheetOpen}
-        onClose={handleCloseBottomSheet}
-        isInCookbook={false}
-        onRemix={handleOpenRemix}
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <FlashList
+        data={sortedRecipes}
+        numColumns={3}
+        renderItem={renderRecipeItem}
+        keyExtractor={(item, index) => `recipe-${item.id || index}`}
+        ListHeaderComponent={renderHeader}
+        ListEmptyComponent={
+          <View style={{ paddingHorizontal: 20, paddingVertical: 40 }}>
+            <Ionicons name="restaurant-outline" size={64} color={colors.textSecondary} />
+            <Text size="lg" weight="semibold" style={{ color: colors.text, textAlign: 'center', marginTop: 16 }}>
+              No recipes yet
+            </Text>
+            <Text size="sm" style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 8 }}>
+              {profileUser.display_name || profileUser.username} hasn't created any recipes yet.
+            </Text>
+          </View>
+        }
+        refreshControl={
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={handleRefresh} 
+            tintColor={colors.brandPrimaryDark}
+            colors={[colors.brandPrimaryDark]}
+          />
+        }
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 32, paddingHorizontal: 8 }}
+        ItemSeparatorComponent={() => <View style={{ height: 4 }} />}
       />
 
-      {/* Remix Modal */}
-      <RemixModal
-        recipe={recipeToRemix}
-        isOpen={isRemixModalOpen}
-        onClose={() => setIsRemixModalOpen(false)}
-        onRemix={handleRemix}
-      />
     </SafeAreaView>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Text, Input, TextArea, Button, Chip, ComboBox, TagInput, type ComboBoxOption } from '@components/base';
+import { Text, Input, TextArea, Button, ComboBox, TagInput, type ComboBoxOption } from '@components/base';
 import { useTheme } from '@contexts';
 import { RECIPE_STYLES, DIETARY_TAGS } from '@services/recipeGeneration';
 import { MEAL_TYPES, SPICE_LEVELS, COURSE_TYPES } from '@types/database';
@@ -164,7 +164,7 @@ export function ManualRecipeForm({ onSaveDraft, onPreview, isSaving }: ManualRec
 
   const handleSaveDraft = async () => {
     if (!validateForm()) {
-      Alert.alert('Validation Error', 'Please fix the errors before saving.');
+      Alert.alert('validation error', 'please fix the errors before saving.');
       return;
     }
 
@@ -174,7 +174,7 @@ export function ManualRecipeForm({ onSaveDraft, onPreview, isSaving }: ManualRec
 
   const handlePreview = () => {
     if (!validateForm()) {
-      Alert.alert('Validation Error', 'Please fix the errors before previewing.');
+      Alert.alert('validation error', 'please fix the errors before previewing.');
       return;
     }
 
@@ -184,7 +184,7 @@ export function ManualRecipeForm({ onSaveDraft, onPreview, isSaving }: ManualRec
 
   const handleDiscard = () => {
     Alert.alert(
-      'Discard Recipe?',
+      'discard recipe?',
       'Are you sure you want to discard this recipe? All progress will be lost.',
       [
         { text: 'Cancel', style: 'cancel' },
@@ -520,10 +520,15 @@ export function ManualRecipeForm({ onSaveDraft, onPreview, isSaving }: ManualRec
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {DIETARY_TAGS.map(tag => (
-              <Chip
+              <TouchableOpacity
                 key={tag.id}
-                label={tag.name}
-                selected={dietaryTags.includes(tag.id)}
+                style={[
+                  styles.dietaryTag,
+                  {
+                    backgroundColor: dietaryTags.includes(tag.id) ? colors.accentPrimary : colors.backgroundSecondary,
+                    borderColor: dietaryTags.includes(tag.id) ? colors.accentPrimary : colors.border,
+                  }
+                ]}
                 onPress={() => {
                   if (dietaryTags.includes(tag.id)) {
                     setDietaryTags(dietaryTags.filter(t => t !== tag.id));
@@ -531,7 +536,16 @@ export function ManualRecipeForm({ onSaveDraft, onPreview, isSaving }: ManualRec
                     setDietaryTags([...dietaryTags, tag.id]);
                   }
                 }}
-              />
+              >
+                <Text 
+                  size="sm" 
+                  style={{ 
+                    color: dietaryTags.includes(tag.id) ? colors.background : colors.text 
+                  }}
+                >
+                  {tag.name}
+                </Text>
+              </TouchableOpacity>
             ))}
           </View>
         </View>
@@ -639,6 +653,12 @@ const styles = StyleSheet.create({
   },
   pickerItem: {
     padding: 14,
+  },
+  dietaryTag: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
   },
   actions: {
     gap: 12,

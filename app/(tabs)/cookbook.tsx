@@ -1,16 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
-import { View, FlatList, TouchableOpacity, RefreshControl, Alert } from 'react-native';
+import { View, TouchableOpacity, RefreshControl, Alert, ScrollView } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, EmptyState, Button, BannerNotification } from '@components/base';
-import { RecipeCard } from '@components/recipe';
+import { RecipeCard, RemixModal } from '@components/recipe';
 import { SearchModal } from '@components/search';
 import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores';
 import { getUserRecipes, publishRecipe, deleteRecipe } from '@services/recipes';
 import { useDrafts, useRecipeCounts } from '@hooks';
 import { useRouter } from 'expo-router';
-import type { Recipe } from '@types/database';
+import type { Recipe } from '@types';
 
 type Tab = 'published' | 'drafts';
 
@@ -21,12 +22,15 @@ export default function CookbookScreen() {
   
   const [activeTab, setActiveTab] = useState<Tab>('drafts');
   const [publishedRecipes, setPublishedRecipes] = useState<Recipe[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   
+  // Remix modal state
+  const [isRemixModalOpen, setIsRemixModalOpen] = useState(false);
+  const [recipeToRemix, setRecipeToRemix] = useState<any>(null);
+  
   // Use new hook to merge DB + local pending drafts
-  const { drafts: draftRecipes, loading: draftsLoading, refetch: refetchDrafts } = useDrafts(user?.id);
+  const { drafts: draftRecipes, refetch: refetchDrafts } = useDrafts(user?.id);
   
   // Use unified counting logic
   const { counts } = useRecipeCounts(user?.id);
@@ -45,15 +49,12 @@ export default function CookbookScreen() {
   const fetchPublished = useCallback(async () => {
     if (!user) return;
     
-    setIsLoading(true);
     try {
       const published = await getUserRecipes(user.id);
       setPublishedRecipes(published);
     } catch (error) {
       console.error('Error fetching recipes:', error);
-      showBanner('Failed to load recipes', 'error');
-    } finally {
-      setIsLoading(false);
+      showBanner('couldn\'t load recipes', 'error');
     }
   }, [user]);
 
@@ -72,19 +73,19 @@ export default function CookbookScreen() {
 
   const handlePublish = async (recipe: Recipe) => {
     Alert.alert(
-      'Publish Recipe',
-      `Publish "${recipe.title}" to your feed?`,
+      'ready to share?',
+      `publish "${recipe.title}" to your feed?`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: 'cancel', style: 'cancel' },
         {
-          text: 'Publish',
+          text: 'publish',
           onPress: async () => {
             const success = await publishRecipe(recipe.id);
             if (success) {
-              showBanner('Recipe published! 🎉', 'success');
+              showBanner('recipe published! 🎉', 'success');
               await Promise.all([fetchPublished(), refetchDrafts()]);
             } else {
-              showBanner('Failed to publish recipe', 'error');
+              showBanner('couldn\'t publish that recipe', 'error');
             }
           },
         },
@@ -92,22 +93,68 @@ export default function CookbookScreen() {
     );
   };
 
+  const handleRemix = async (changes: string) => {
+    if (!recipeToRemix) return;
+
+    // Safely format ingredients and steps
+    const ingredientsText = recipeToRemix.ingredients?.map((i: any) => 
+      `${i.amount || ''} ${i.name || i.item || ''}`
+    ).join(', ') || 'Not specified';
+    
+    const stepsText = recipeToRemix.steps?.map((s: any) => 
+      s.instruction || s
+    ).join('. ') || 'Not specified';
+
+    // Build remix prompt with original recipe context
+    const remixPrompt = `Create a new recipe based on "${recipeToRemix.title}" with these modifications: ${changes}. 
+
+Original recipe details:
+- Description: ${recipeToRemix.description || 'No description'}
+- Style: ${recipeToRemix.style || recipeToRemix.cuisine || 'comfort'}
+- Ingredients: ${ingredientsText}
+- Steps: ${stepsText}
+
+Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remixed Gelato Sundae" for gelato version of sundae). Keep the same general structure but apply the requested changes.`;
+
+    // Log telemetry
+    const { logTelemetry } = await import('@utils/telemetry');
+    logTelemetry('remix_started', { original_recipe_id: recipeToRemix.id });
+
+    // Close modal
+    setIsRemixModalOpen(false);
+
+    // Generate recipe with remix linkage
+    const { useRecipeStore } = await import('@stores');
+    const { generateRecipeWithImage } = useRecipeStore.getState();
+    try {
+      await generateRecipeWithImage({
+        prompt: remixPrompt,
+        style: recipeToRemix.style || 'comfort',
+        dietaryTags: recipeToRemix.dietary_tags || recipeToRemix.dietaryTags || [],
+        servings: recipeToRemix.servings || 4,
+        originalRecipeId: recipeToRemix.id,
+      });
+    } catch (error) {
+      console.error('Remix generation failed:', error);
+    }
+  };
+
   const handleDelete = async (recipe: Recipe) => {
     Alert.alert(
-      'Delete Recipe',
-      `Delete "${recipe.title}"? This cannot be undone.`,
+      'delete this recipe?',
+      `delete "${recipe.title}"? this cannot be undone.`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: 'cancel', style: 'cancel' },
         {
-          text: 'Delete',
+          text: 'delete',
           style: 'destructive',
           onPress: async () => {
             const success = await deleteRecipe(recipe.id);
             if (success) {
-              showBanner('Recipe deleted', 'info');
+              showBanner('recipe deleted ✨', 'info');
               await Promise.all([fetchPublished(), refetchDrafts()]);
             } else {
-              showBanner('Failed to delete recipe', 'error');
+              showBanner('couldn\'t delete that recipe', 'error');
             }
           },
         },
@@ -140,52 +187,57 @@ export default function CookbookScreen() {
           dietaryTags: item.dietary_tags || [],
           style: item.style || '',
           ingredients: item.ingredients || [],
-          steps: item.steps || [],
+          steps: (item.steps || []).map((step: any) => 
+            typeof step === 'string' ? step : step.instruction || step
+          ),
         }}
         onPress={() => handleRecipePress(item)}
+        onRemix={() => {
+          setRecipeToRemix(item);
+          setIsRemixModalOpen(true);
+        }}
         variant="default"
-        showActions={true}
-        customActions={
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-            {activeTab === 'drafts' && (
-              <Button
-                variant="primary"
-                size="sm"
-                onPress={() => handlePublish(item)}
-                style={{ flex: 1 }}
-              >
-                Publish
-              </Button>
-            )}
+      />
+      {activeTab === 'drafts' && (
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+          <View style={{ flex: 1, marginRight: 4 }}>
+            <Button
+              variant="primary"
+              size="sm"
+              onPress={() => handlePublish(item)}
+            >
+              publish
+            </Button>
+          </View>
+          <View style={{ flex: 1, marginLeft: 4 }}>
             <Button
               variant="secondary"
               size="sm"
               onPress={() => handleDelete(item)}
-              style={{ flex: 1 }}
             >
-              Delete
+              delete
             </Button>
           </View>
-        }
-      />
+        </View>
+      )}
     </View>
   );
 
   const renderEmptyState = () => (
     <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 24 }}>
       <EmptyState
-        title={activeTab === 'published' ? 'No published recipes' : 'No drafts'}
+        title={activeTab === 'published' ? 'no published recipes yet' : 'no drafts yet'}
         description={
           activeTab === 'published'
-            ? 'Publish your draft recipes to share them'
-            : 'Generate a recipe to get started'
+            ? 'publish your draft recipes to share them'
+            : 'generate a recipe to get started'
         }
       />
     </View>
   );
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
       {/* Header */}
       <View style={{ 
         flexDirection: 'row', 
@@ -196,7 +248,7 @@ export default function CookbookScreen() {
         paddingBottom: 8 
       }}>
         <Text size="xxl" weight="bold" style={{ color: colors.text }}>
-          My Cookbook
+          my cookbook
         </Text>
         <TouchableOpacity
           onPress={() => setIsSearchModalOpen(true)}
@@ -233,7 +285,7 @@ export default function CookbookScreen() {
               textAlign: 'center',
             }}
           >
-            Drafts ({counts.drafts + counts.localPending})
+            drafts ({counts.drafts + counts.localPending})
           </Text>
         </TouchableOpacity>
 
@@ -254,20 +306,35 @@ export default function CookbookScreen() {
               textAlign: 'center',
             }}
           >
-            Published ({counts.published})
+            published ({counts.published})
           </Text>
         </TouchableOpacity>
       </View>
 
       {/* Recipe List */}
       {currentRecipes.length === 0 ? (
-        renderEmptyState()
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ flexGrow: 1 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.accentPrimary}
+              colors={[colors.accentPrimary]}
+            />
+          }
+          showsVerticalScrollIndicator={false}
+        >
+          {renderEmptyState()}
+        </ScrollView>
       ) : (
-        <FlatList
+        <FlashList
           data={currentRecipes}
+          estimatedItemSize={450}
           renderItem={renderRecipeItem}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 32 }}
+          contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 8 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -295,7 +362,14 @@ export default function CookbookScreen() {
         placeholder="Search your recipes..."
         searchType="cookbook"
       />
+
+      {/* Remix Modal */}
+      <RemixModal
+        visible={isRemixModalOpen}
+        onClose={() => setIsRemixModalOpen(false)}
+        onSubmit={handleRemix}
+        recipe={recipeToRemix}
+      />
     </SafeAreaView>
   );
 }
-

@@ -16,6 +16,10 @@ export interface AvatarProps {
   size?: AvatarSize;
   /** Custom className for NativeWind */
   className?: string;
+  /** Show border with brand color */
+  showBorder?: boolean;
+  /** Show shadow for depth */
+  showShadow?: boolean;
 }
 
 const sizeStyles = {
@@ -31,6 +35,8 @@ export const Avatar = ({
   fallbackText = '?',
   size = 'md',
   className = '',
+  showBorder = false,
+  showShadow = false,
 }: AvatarProps) => {
   const { colors } = useTheme();
   const [imageError, setImageError] = useState(false);
@@ -45,6 +51,17 @@ export const Avatar = ({
       width: sizeConfig.width,
       height: sizeConfig.height,
       backgroundColor: colors.accentPrimary,
+      ...(showBorder && {
+        borderWidth: 2,
+        borderColor: colors.brandPrimaryDark,
+      }),
+      ...(showShadow && {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 4,
+        elevation: 3,
+      }),
     },
   ];
 

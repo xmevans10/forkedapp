@@ -1,204 +1,199 @@
-import { useState } from 'react';
-import { View, Modal, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import React, { useState } from 'react';
+import { View, Modal, TouchableOpacity, TextInput, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, Button } from '@components/base';
 import { useTheme } from '@contexts';
-import { GeneratedRecipe } from '@services/recipeGeneration';
 
 interface RemixModalProps {
-  recipe: GeneratedRecipe | null;
-  isOpen: boolean;
+  visible: boolean;
   onClose: () => void;
-  onRemix: (changes: string) => void;
+  onSubmit: (changes: string) => void;
+  recipe: {
+    id: string;
+    title: string;
+    description?: string;
+    style?: string;
+  } | null;
 }
 
-export const RemixModal = ({ recipe, isOpen, onClose, onRemix }: RemixModalProps) => {
+export const RemixModal: React.FC<RemixModalProps> = ({
+  visible,
+  onClose,
+  onSubmit,
+  recipe,
+}) => {
   const { colors } = useTheme();
   const [changes, setChanges] = useState('');
-  const [isSending, setIsSending] = useState(false);
 
-  const handleSendRemix = async () => {
-    if (!changes.trim()) return;
-    
-    setIsSending(true);
-    await onRemix(changes);
-    setChanges('');
-    setIsSending(false);
-    onClose();
+  const handleSubmit = () => {
+    if (!changes.trim()) {
+      Alert.alert('Required', 'Please describe what changes you want to make to this recipe.');
+      return;
+    }
+
+    onSubmit(changes.trim());
+    setChanges(''); // Reset for next time
   };
 
   const handleClose = () => {
-    setChanges('');
+    setChanges(''); // Reset when closing
     onClose();
   };
 
-  if (!recipe) return null;
-
   return (
     <Modal
-      visible={isOpen}
+      visible={visible}
       animationType="slide"
-      transparent={true}
+      presentationStyle="pageSheet"
       onRequestClose={handleClose}
     >
-      <SafeAreaView style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }}>
-        <KeyboardAvoidingView 
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={{ flex: 1, justifyContent: 'flex-end' }}
-        >
-          {/* Modal Content */}
-          <View style={{
-            backgroundColor: colors.background,
-            borderTopLeftRadius: 24,
-            borderTopRightRadius: 24,
-            maxHeight: '80%',
-          }}>
-            {/* Header */}
-            <View style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: 20,
-              borderBottomWidth: 1,
-              borderBottomColor: colors.border,
-            }}>
-              <View style={{ flex: 1 }}>
-                <Text size="lg" weight="bold" style={{ color: colors.text }}>
-                  Remix Recipe
-                </Text>
-                <Text size="sm" style={{ color: colors.textSecondary, marginTop: 4 }}>
-                  Describe how you'd like to change this recipe
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+        {/* Header */}
+        <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
+            <Ionicons name="close" size={24} color={colors.text} />
+          </TouchableOpacity>
+          <Text size="lg" weight="semibold" style={{ color: colors.text }}>
+            Remix Recipe
+          </Text>
+          <View style={styles.placeholder} />
+        </View>
+
+        {/* Content */}
+        <View style={styles.content}>
+          {/* Original Recipe Context */}
+          {recipe && (
+            <View style={[styles.recipeContext, { backgroundColor: colors.backgroundSecondary, borderColor: colors.border }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                <Ionicons name="restaurant" size={16} color={colors.textSecondary} />
+                <Text size="sm" weight="medium" style={{ color: colors.textSecondary }}>
+                  Original Recipe
                 </Text>
               </View>
-              <TouchableOpacity onPress={handleClose}>
-                <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
-            </View>
-
-            {/* Original Recipe Context */}
-            <ScrollView style={{ maxHeight: 200 }}>
-              <View style={{ 
-                padding: 16, 
-                margin: 16,
-                backgroundColor: colors.backgroundSecondary,
-                borderRadius: 12,
-                borderLeftWidth: 3,
-                borderLeftColor: colors.accentPrimary,
-              }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-                  <Ionicons name="restaurant" size={16} color={colors.accentPrimary} />
-                  <Text size="sm" weight="medium" style={{ color: colors.accentPrimary, marginLeft: 6 }}>
-                    Original Recipe
-                  </Text>
-                </View>
-                <Text size="base" weight="bold" style={{ color: colors.text, marginBottom: 4 }}>
-                  {recipe.title}
-                </Text>
-                <Text size="sm" style={{ color: colors.textSecondary }} numberOfLines={2}>
+              <Text size="base" weight="semibold" style={{ color: colors.text, marginBottom: 4 }}>
+                {recipe.title}
+              </Text>
+              {recipe.description && (
+                <Text size="sm" style={{ color: colors.textSecondary }}>
                   {recipe.description}
                 </Text>
-              </View>
-            </ScrollView>
-
-            {/* Suggestions */}
-            <View style={{ paddingHorizontal: 16 }}>
-              <Text size="xs" weight="medium" style={{ color: colors.textSecondary, marginBottom: 8 }}>
-                💡 Try describing changes like:
-              </Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  {[
-                    "Make it vegan",
-                    "Add more spice",
-                    "Reduce cook time",
-                    "Make it gluten-free",
-                    "Double the servings"
-                  ].map((suggestion, index) => (
-                    <TouchableOpacity
-                      key={index}
-                      onPress={() => setChanges(suggestion)}
-                      style={{
-                        paddingHorizontal: 12,
-                        paddingVertical: 6,
-                        backgroundColor: colors.backgroundSecondary,
-                        borderRadius: 16,
-                        borderWidth: 1,
-                        borderColor: colors.border,
-                      }}
-                    >
-                      <Text size="sm" style={{ color: colors.text }}>
-                        {suggestion}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </ScrollView>
+              )}
+              {recipe.style && (
+                <Text size="sm" style={{ color: colors.textSecondary, fontStyle: 'italic' }}>
+                  {recipe.style} style
+                </Text>
+              )}
             </View>
+          )}
 
-            {/* Chat Input */}
-            <View style={{
-              flexDirection: 'row',
-              alignItems: 'flex-end',
-              padding: 16,
-              gap: 12,
-              borderTopWidth: 1,
-              borderTopColor: colors.border,
-              marginTop: 16,
-            }}>
-              <View style={{
-                flex: 1,
-                backgroundColor: colors.backgroundSecondary,
-                borderRadius: 24,
-                borderWidth: 1,
-                borderColor: changes ? colors.accentPrimary : colors.border,
-                paddingHorizontal: 16,
-                paddingVertical: 12,
-                minHeight: 48,
-                maxHeight: 120,
-              }}>
-                <TextInput
-                  value={changes}
-                  onChangeText={setChanges}
-                  placeholder="Describe your changes..."
-                  placeholderTextColor={colors.textSecondary}
-                  multiline
-                  style={{
-                    color: colors.text,
-                    fontSize: 16,
-                    maxHeight: 96,
-                  }}
-                />
-              </View>
-              
-              <TouchableOpacity
-                onPress={handleSendRemix}
-                disabled={!changes.trim() || isSending}
-                style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: 24,
-                  backgroundColor: changes.trim() ? colors.accentPrimary : colors.backgroundSecondary,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {isSending ? (
-                  <Ionicons name="hourglass-outline" size={24} color={colors.background} />
-                ) : (
-                  <Ionicons 
-                    name="arrow-up" 
-                    size={24} 
-                    color={changes.trim() ? colors.background : colors.textSecondary} 
-                  />
-                )}
-              </TouchableOpacity>
-            </View>
+          {/* Instructions */}
+          <View style={styles.instructions}>
+            <Text size="base" weight="medium" style={{ color: colors.text, marginBottom: 8 }}>
+              What changes would you like to make?
+            </Text>
+            <Text size="sm" style={{ color: colors.textSecondary, lineHeight: 20 }}>
+              Describe how you want to modify this recipe. For example: "Make it vegetarian", "Add more spice", "Reduce cooking time", etc.
+            </Text>
           </View>
-        </KeyboardAvoidingView>
+
+          {/* Text Input */}
+          <View style={styles.inputContainer}>
+            <TextInput
+              style={[
+                styles.textInput,
+                {
+                  backgroundColor: colors.backgroundSecondary,
+                  borderColor: colors.border,
+                  color: colors.text,
+                }
+              ]}
+              placeholder="Describe your changes..."
+              placeholderTextColor={colors.textSecondary}
+              value={changes}
+              onChangeText={setChanges}
+              multiline
+              numberOfLines={4}
+              textAlignVertical="top"
+              autoFocus
+            />
+          </View>
+        </View>
+
+        {/* Footer */}
+        <View style={[styles.footer, { borderTopColor: colors.border }]}>
+          <Button
+            variant="secondary"
+            onPress={handleClose}
+            style={styles.cancelButton}
+          >
+            Cancel
+          </Button>
+          <Button
+            onPress={handleSubmit}
+            style={styles.submitButton}
+            disabled={!changes.trim()}
+          >
+            Create Remix
+          </Button>
+        </View>
       </SafeAreaView>
     </Modal>
   );
 };
 
-
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+  },
+  closeButton: {
+    padding: 4,
+  },
+  placeholder: {
+    width: 32,
+  },
+  content: {
+    flex: 1,
+    padding: 20,
+  },
+  recipeContext: {
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 24,
+  },
+  instructions: {
+    marginBottom: 20,
+  },
+  inputContainer: {
+    flex: 1,
+  },
+  textInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 16,
+    fontSize: 16,
+    minHeight: 120,
+  },
+  footer: {
+    flexDirection: 'row',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderTopWidth: 1,
+    gap: 12,
+  },
+  cancelButton: {
+    flex: 1,
+  },
+  submitButton: {
+    flex: 1,
+  },
+});

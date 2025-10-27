@@ -67,7 +67,7 @@ npm run test:quota     # quota-specific Jest focus
 npm run check:imports  # forbidden import guard
 
 # Scripts
-npm run bot:post       # Post a bot recipe (requires service role + Gemini key)
+# Bot recipes now run automatically via Supabase Edge Function
 ts-node scripts/run-migration-qa.ts  # smoke test recipe migrations
 ```
 

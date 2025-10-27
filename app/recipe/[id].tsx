@@ -3,8 +3,8 @@ import { View, ScrollView, Image, TouchableOpacity, StyleSheet, Share, Alert, Mo
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Text, Button, Chip, Divider, Spinner, Input, TextArea, ComboBox, TagInput, type ComboBoxOption } from '@components/base';
-import { CommentList, CommentInput } from '@components/recipe';
+import { Text, Button, Divider, Spinner, Input, TextArea, ComboBox, TagInput, type ComboBoxOption } from '@components/base';
+import { CommentList, CommentInput, RemixModal } from '@components/recipe';
 import { useTheme } from '@contexts';
 import { useRecipeStore } from '@stores';
 import { useAuthStore } from '@stores/authStore';
@@ -47,6 +47,10 @@ export default function RecipeDetailScreen() {
   // Comments state
   const [comments, setComments] = useState<CommentWithAuthor[]>([]);
   const [isLoadingComments, setIsLoadingComments] = useState(false);
+  
+  // Remix modal state
+  const [isRemixModalOpen, setIsRemixModalOpen] = useState(false);
+  const [recipeToRemix, setRecipeToRemix] = useState<any>(null);
   const [commentCount, setCommentCount] = useState(0);
 
   // Edit mode state
@@ -61,6 +65,7 @@ export default function RecipeDetailScreen() {
   const [editCourseType, setEditCourseType] = useState('');
   const [editCustomTags, setEditCustomTags] = useState<string[]>([]);
   const [isSavingEdits, setIsSavingEdits] = useState(false);
+  const [showActionMenu, setShowActionMenu] = useState(false);
 
   // Load recipe from database or store
   useEffect(() => {
@@ -69,8 +74,8 @@ export default function RecipeDetailScreen() {
 
   const loadRecipe = async () => {
     if (!id) {
-      Alert.alert('Error', 'Recipe ID not provided.', [
-        { text: 'OK', onPress: () => router.back() }
+      Alert.alert('oops!', 'recipe id not provided.', [
+        { text: 'ok', onPress: () => router.back() }
       ]);
       return;
     }
@@ -122,17 +127,18 @@ export default function RecipeDetailScreen() {
           customTags: dbRecipe.custom_tags || [],
           is_public: dbRecipe.is_public,
         };
+        
         setRecipe(mappedRecipe);
         setLikeCount(dbRecipe.likes_count || 0);
       } else {
-        Alert.alert('Recipe not found', 'This recipe could not be loaded.', [
-          { text: 'OK', onPress: () => router.back() }
+        Alert.alert('recipe not found', 'this recipe could not be loaded.', [
+          { text: 'ok', onPress: () => router.back() }
         ]);
       }
     } catch (error) {
       console.error('Error loading recipe:', error);
-      Alert.alert('Error', 'Failed to load recipe.', [
-        { text: 'OK', onPress: () => router.back() }
+      Alert.alert('oops!', 'couldn\'t load this recipe.', [
+        { text: 'ok', onPress: () => router.back() }
       ]);
     } finally {
       setIsLoading(false);
@@ -248,7 +254,7 @@ export default function RecipeDetailScreen() {
 
   const handleLike = async () => {
     if (!user?.id) {
-      Alert.alert('Login Required', 'Please log in to like recipes');
+      Alert.alert('hey there!', 'please log in to like recipes');
       return;
     }
 
@@ -270,13 +276,13 @@ export default function RecipeDetailScreen() {
       toggleLikeRecipe(recipe.id);
       setLikeCount(wasLiked ? likeCount + 1 : likeCount - 1);
       console.error('Error liking recipe:', error);
-      Alert.alert('Error', 'Failed to update like status. Please try again.');
+      Alert.alert('oops!', 'couldn\'t update that like. try again?');
     }
   };
 
   const handleSave = async () => {
     if (!user?.id) {
-      Alert.alert('Login Required', 'Please log in to save recipes');
+      Alert.alert('hey there!', 'please log in to save recipes');
       return;
     }
 
@@ -293,10 +299,10 @@ export default function RecipeDetailScreen() {
     try {
       if (wasSaved) {
         await unsaveRecipe(recipe.id, user.id);
-        Alert.alert('Removed', 'Recipe removed from your cookbook');
+        Alert.alert('removed', 'recipe removed from your cookbook ✨');
       } else {
         await saveRecipe(recipe.id, user.id);
-        Alert.alert('Saved!', 'Recipe saved to your cookbook');
+        Alert.alert('saved!', 'recipe saved to your cookbook 🎉');
       }
     } catch (error) {
       // Revert on error
@@ -306,34 +312,58 @@ export default function RecipeDetailScreen() {
         removeRecipeFromCookbook(recipe.title);
       }
       console.error('Error saving recipe:', error);
-      Alert.alert('Error', 'Failed to save recipe. Please try again.');
+      Alert.alert('oops!', 'couldn\'t save that recipe. try again?');
     }
   };
 
   const handleRemix = () => {
+    setRecipeToRemix(recipe);
+    setIsRemixModalOpen(true);
+  };
+
+  const handleRemixSubmit = async (changes: string) => {
+    if (!recipeToRemix) return;
+
+    // Safely format ingredients and steps
+    const ingredientsText = recipeToRemix.ingredients?.map((i: any) => 
+      `${i.amount || ''} ${i.name || i.item || ''}`
+    ).join(', ') || 'Not specified';
+    
+    const stepsText = recipeToRemix.steps?.map((s: any) => 
+      s.instruction || s
+    ).join('. ') || 'Not specified';
+
     // Build remix prompt with original recipe context
-    const ingredients = safeArray(recipe.ingredients).map((i: any) => `${i.amount} ${i.item}`).join(', ');
-    const steps = safeArray(recipe.steps).join('. ');
-    
-    const remixPrompt = `Take this recipe: "${recipe.title}" and modify it based on your changes.
-    
+    const remixPrompt = `Create a new recipe based on "${recipeToRemix.title}" with these modifications: ${changes}. 
+
 Original recipe details:
-- Description: ${recipe.description || 'No description'}
-- Style: ${recipe.style || recipe.cuisine || 'No style specified'}
-- Ingredients: ${ingredients || 'No ingredients listed'}
-- Steps: ${steps || 'No steps listed'}
+- Description: ${recipeToRemix.description || 'No description'}
+- Style: ${recipeToRemix.style || recipeToRemix.cuisine || 'comfort'}
+- Ingredients: ${ingredientsText}
+- Steps: ${stepsText}
 
-Keep the same general structure but apply the requested changes.`;
+Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remixed Gelato Sundae" for gelato version of sundae). Keep the same general structure but apply the requested changes.`;
 
-    // Navigate to create screen with remix context
-    router.push({
-      pathname: '/(tabs)/create',
-      params: {
-        remixPrompt,
-        remixedFrom: recipe.id,
-        remixedFromTitle: recipe.title,
-      }
-    });
+    // Log telemetry
+    const { logTelemetry } = await import('@utils/telemetry');
+    logTelemetry('remix_started', { original_recipe_id: recipeToRemix.id });
+
+    // Close modal
+    setIsRemixModalOpen(false);
+
+    // Generate recipe with remix linkage
+    const { generateRecipeWithImage } = useRecipeStore.getState();
+    try {
+      await generateRecipeWithImage({
+        prompt: remixPrompt,
+        style: recipeToRemix.style || 'comfort',
+        dietaryTags: recipeToRemix.dietary_tags || recipeToRemix.dietaryTags || [],
+        servings: recipeToRemix.servings || 4,
+        originalRecipeId: recipeToRemix.id,
+      });
+    } catch (error) {
+      console.error('Remix generation failed:', error);
+    }
   };
 
   const handleAuthorPress = () => {
@@ -344,26 +374,26 @@ Keep the same general structure but apply the requested changes.`;
 
   const handleCreateComment = async (text: string) => {
     if (!recipe?.id) {
-      Alert.alert('Error', 'Cannot comment on this recipe.');
+      Alert.alert('oops!', 'can\'t comment on this recipe.');
       return;
     }
     
     if (!user?.id) {
-      Alert.alert('Login Required', 'Please log in to comment.');
+      Alert.alert('hey there!', 'please log in to comment.');
       return;
     }
 
     try {
       const { data, error } = await createComment(recipe.id, user.id, text);
       if (error) {
-        Alert.alert('Error', 'Failed to post comment. Please try again.');
+        Alert.alert('oops!', 'couldn\'t post that comment. try again?');
       } else {
         // Refresh comments after creating
         await loadComments();
       }
     } catch (error) {
       console.error('Failed to create comment:', error);
-      Alert.alert('Error', 'Failed to post comment. Please try again.');
+      Alert.alert('oops!', 'couldn\'t post that comment. try again?');
     }
   };
 
@@ -404,17 +434,17 @@ Keep the same general structure but apply the requested changes.`;
   };
 
   const handleStartCooking = () => {
-    Alert.alert('Coming Soon', 'Cooking mode will be available soon!');
+    Alert.alert('coming soon!', 'cooking mode will be available soon! 🍳');
   };
 
   const handlePost = async () => {
     if (!recipe?.id) {
-      Alert.alert('Error', 'Cannot post this recipe.');
+      Alert.alert('oops!', 'can\'t post this recipe.');
       return;
     }
 
     if (!user?.id || recipe.user_id !== user.id) {
-      Alert.alert('Error', 'Only the recipe owner can post it.');
+      Alert.alert('oops!', 'only the recipe owner can post it.');
       return;
     }
 
@@ -425,7 +455,7 @@ Keep the same general structure but apply the requested changes.`;
       const success = await publishRecipe(recipe.id);
       
       if (success) {
-        Alert.alert('Posted!', 'Your recipe is now visible on your feed.');
+        Alert.alert('posted!', 'your recipe is now visible on your feed! 🎉');
         logTelemetry('post_succeeded', { recipe_id: recipe.id });
         
         // Reload recipe to reflect is_public = true
@@ -434,12 +464,12 @@ Keep the same general structure but apply the requested changes.`;
         // Navigate back after successful post
         setTimeout(() => router.back(), 1000);
       } else {
-        Alert.alert('Error', 'Failed to post recipe. Please try again.');
+        Alert.alert('oops!', 'couldn\'t post that recipe. try again?');
         logTelemetry('post_failed', { recipe_id: recipe.id, error: 'publishRecipe returned false' });
       }
     } catch (error) {
       console.error('Error posting recipe:', error);
-      Alert.alert('Error', 'Failed to post recipe. Please try again.');
+      Alert.alert('oops!', 'couldn\'t post that recipe. try again?');
       const { logTelemetry } = await import('@utils/telemetry');
       logTelemetry('post_failed', { 
         recipe_id: recipe.id, 
@@ -471,7 +501,7 @@ Keep the same general structure but apply the requested changes.`;
 
     // Validation
     if (!editTitle.trim()) {
-      Alert.alert('Missing Title', 'Please enter a title for your recipe.');
+      Alert.alert('missing title', 'please enter a title for your recipe.');
       return;
     }
 
@@ -507,13 +537,13 @@ Keep the same general structure but apply the requested changes.`;
         });
         
         setIsEditMode(false);
-        Alert.alert('Success', 'Recipe updated successfully!');
+        Alert.alert('success!', 'recipe updated successfully! ✨');
       } else {
         throw new Error('Failed to update recipe');
       }
     } catch (error) {
       console.error('Error updating recipe:', error);
-      Alert.alert('Error', 'Failed to update recipe. Please try again.');
+      Alert.alert('oops!', 'couldn\'t update that recipe. try again?');
     } finally {
       setIsSavingEdits(false);
     }
@@ -521,30 +551,30 @@ Keep the same general structure but apply the requested changes.`;
 
   const handleDelete = () => {
     Alert.alert(
-      'Delete Recipe',
-      'Are you sure you want to delete this recipe? This action cannot be undone.',
+      'delete this recipe?',
+      'are you sure you want to delete this recipe? this action cannot be undone.',
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: 'cancel', style: 'cancel' },
         {
-          text: 'Delete',
+          text: 'delete',
           style: 'destructive',
           onPress: async () => {
             if (!recipe?.id) {
-              Alert.alert('Error', 'Cannot delete this recipe.');
+              Alert.alert('oops!', 'can\'t delete this recipe.');
               return;
             }
 
             try {
               const success = await deleteRecipe(recipe.id);
               if (success) {
-                Alert.alert('Deleted', 'Recipe deleted successfully');
+                Alert.alert('deleted', 'recipe deleted successfully ✨');
                 router.back();
               } else {
-                Alert.alert('Error', 'Failed to delete recipe. Please try again.');
+                Alert.alert('oops!', 'couldn\'t delete that recipe. try again?');
               }
             } catch (error) {
               console.error('Error deleting recipe:', error);
-              Alert.alert('Error', 'Failed to delete recipe. Please try again.');
+              Alert.alert('oops!', 'couldn\'t delete that recipe. try again?');
             }
           },
         },
@@ -555,7 +585,7 @@ Keep the same general structure but apply the requested changes.`;
   // Phase 2: Handle image retry
   const handleRetryImage = async () => {
     if (!recipe?.id || !user?.id) {
-      Alert.alert('Error', 'Unable to retry image generation.');
+      Alert.alert('oops!', 'can\'t retry image generation.');
       return;
     }
 
@@ -576,7 +606,7 @@ Keep the same general structure but apply the requested changes.`;
         // Success - update recipe with new image
         setRecipe({ ...recipe, imageUrl: result.imageUrl });
         setImageRetryState({ loading: false, error: null, nextRetryTime: null });
-        Alert.alert('Success', 'Recipe image generated successfully!');
+        Alert.alert('success!', 'recipe image generated successfully! 🎉');
         
         // Log success
         const latency = Date.now() - startTime;
@@ -599,7 +629,7 @@ Keep the same general structure but apply the requested changes.`;
           error: result.error || 'Failed to generate image',
           nextRetryTime: null,
         });
-        Alert.alert('Error', result.error || 'Failed to generate image. Please try again.');
+        Alert.alert('oops!', result.error || 'couldn\'t generate that image. try again?');
         
         // Log failure
         const latency = Date.now() - startTime;
@@ -612,7 +642,7 @@ Keep the same general structure but apply the requested changes.`;
         error: error instanceof Error ? error.message : 'Unknown error',
         nextRetryTime: null,
       });
-      Alert.alert('Error', 'Failed to retry image generation. Please try again later.');
+      Alert.alert('oops!', 'couldn\'t retry image generation. try again later?');
       
       // Log failure
       const latency = Date.now() - startTime;
@@ -623,20 +653,48 @@ Keep the same general structure but apply the requested changes.`;
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Header with Image */}
-      <View style={styles.imageContainer}>
-        {recipe.imageUrl ? (
-          <Image 
-            source={{ uri: recipe.imageUrl }} 
-            style={styles.image}
-            resizeMode="cover"
+      <ScrollView style={styles.scrollView}>
+        {/* Image - Edge-to-edge within ScrollView */}
+        <View style={styles.imageContainer}>
+          {recipe.imageUrl ? (
+            <Image 
+              source={{ uri: recipe.imageUrl }} 
+              style={styles.image}
+              resizeMode="cover"
+            onError={(error) => {
+              console.error('[RecipeDetail] Image loading error:', error.nativeEvent.error);
+              // Check if it's an expired signed URL (both US and EU domains)
+              if ((recipe.imageUrl.includes('delivery-eu4.bfl.ai') || recipe.imageUrl.includes('delivery-us1.bfl.ai')) && recipe.imageUrl.includes('se=')) {
+                console.log('[RecipeDetail] Detected expired Flux signed URL, showing placeholder');
+                setImageRetryState({
+                  loading: false,
+                  error: 'Image URL has expired',
+                  nextRetryTime: null
+                });
+              }
+            }}
+            onLoad={() => {
+              setImageRetryState({
+                loading: false,
+                error: null,
+                nextRetryTime: null
+              });
+            }}
           />
         ) : (
           <View style={[styles.imagePlaceholder, { backgroundColor: colors.backgroundSecondary }]}>
             <Ionicons name="image-outline" size={48} color={colors.textTertiary} />
             
-            {/* Contextual banner based on image failure reason */}
-            {recipe.user_id === user?.id ? (
+            {/* Show specific message for expired URLs */}
+            {imageRetryState.error === 'Image URL has expired' ? (
+              <View style={{ marginTop: 16, alignItems: 'center', paddingHorizontal: 32 }}>
+                <Text size="sm" style={{ color: colors.textSecondary, textAlign: 'center' }}>
+                  Image has expired and is no longer available
+                </Text>
+              </View>
+            ) : (
+              /* Contextual banner based on image failure reason */
+              recipe.user_id === user?.id ? (
               // For recipe owner: show retry option
               <>
                 {imageRetryState.nextRetryTime && imageRetryState.nextRetryTime > Date.now() ? (
@@ -692,54 +750,36 @@ Keep the same general structure but apply the requested changes.`;
               }}>
                 No image available
               </Text>
+            )
             )}
           </View>
         )}
         
-        {/* Back Button */}
+        {/* Back Button - Overlay on Image */}
         <TouchableOpacity 
           style={[styles.backButton, { backgroundColor: colors.background }]}
           onPress={handleBack}
           activeOpacity={0.8}
         >
-          <Ionicons name="arrow-back" size={24} color={colors.text} />
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
         </TouchableOpacity>
 
-        {/* Share Button */}
-        <TouchableOpacity 
-          style={[styles.shareButton, { backgroundColor: colors.background }]}
-          onPress={handleShare}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="share-outline" size={24} color={colors.text} />
-        </TouchableOpacity>
-
-        {/* Edit Button (only for recipe owner) */}
+        {/* Action Menu Button (only for recipe owner) */}
         {user && recipe?.user_id && user.id === recipe.user_id && (
           <TouchableOpacity 
-            style={[styles.editButton, { backgroundColor: colors.background }]}
-            onPress={handleEdit}
+            style={[styles.actionMenuButton, { backgroundColor: colors.background }]}
+            onPress={() => setShowActionMenu(true)}
             activeOpacity={0.8}
           >
-            <Ionicons name="create-outline" size={24} color={colors.accentPrimary} />
+            <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
           </TouchableOpacity>
         )}
+        </View>
 
-        {/* Delete Button (only for recipe owner) */}
-        {user && recipe?.user_id && user.id === recipe.user_id && (
-          <TouchableOpacity 
-            style={[styles.deleteButton, { backgroundColor: colors.background }]}
-            onPress={handleDelete}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="trash-outline" size={24} color={colors.error} />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      <ScrollView style={styles.content}>
-        {/* Title & Description */}
-        <View style={styles.header}>
+        {/* Content with padding */}
+        <View style={styles.content}>
+          {/* Title & Description */}
+          <View style={styles.header}>
           <Text size="xxl" weight="bold" style={{ color: colors.text, marginBottom: 8 }}>
             {recipe.title.toLowerCase()}
           </Text>
@@ -819,16 +859,6 @@ Keep the same general structure but apply the requested changes.`;
           </View>
         </View>
 
-        {/* Dietary Tags */}
-        {safeArray(recipe.dietaryTags).length > 0 && (
-          <View style={styles.tagsContainer}>
-            {safeArray(recipe.dietaryTags).map((tag, index) => (
-              <Chip key={index} variant="outlined" size="sm" style={{ marginRight: 8, marginBottom: 8 }}>
-                {tag}
-              </Chip>
-            ))}
-          </View>
-        )}
 
         <Divider style={{ marginVertical: 16 }} />
 
@@ -859,32 +889,8 @@ Keep the same general structure but apply the requested changes.`;
               size={24} 
               color={isSaved ? colors.accentPrimary : colors.text} 
             />
-            <Text size="sm" style={{ color: colors.text, marginTop: 4 }}>
-              Save
-            </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity 
-            style={styles.actionButton}
-            onPress={handleRemix}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="git-branch-outline" size={24} color={colors.text} />
-            <Text size="sm" style={{ color: colors.text, marginTop: 4 }}>
-              Remix
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity 
-            style={styles.actionButton}
-            onPress={handleShare}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="share-social-outline" size={24} color={colors.text} />
-            <Text size="sm" style={{ color: colors.text, marginTop: 4 }}>
-              Share
-            </Text>
-          </TouchableOpacity>
         </View>
 
         <Divider style={{ marginVertical: 16 }} />
@@ -1085,8 +1091,9 @@ Keep the same general structure but apply the requested changes.`;
           )}
         </View>
 
-        {/* Bottom padding for scroll */}
-        <View style={{ height: 32 }} />
+          {/* Bottom padding for scroll */}
+          <View style={{ height: 32 }} />
+        </View>
       </ScrollView>
 
       {/* Edit Modal */}
@@ -1096,7 +1103,7 @@ Keep the same general structure but apply the requested changes.`;
         presentationStyle="pageSheet"
         onRequestClose={handleCancelEdit}
       >
-        <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={handleCancelEdit}>
               <Text size="base" weight="medium" style={{ color: colors.textSecondary }}>
@@ -1204,10 +1211,15 @@ Keep the same general structure but apply the requested changes.`;
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {DIETARY_TAGS.map(tag => (
-                  <Chip
+                  <TouchableOpacity
                     key={tag.id}
-                    label={tag.name}
-                    selected={editDietaryTags.includes(tag.id)}
+                    style={[
+                      styles.dietaryTag,
+                      {
+                        backgroundColor: editDietaryTags.includes(tag.id) ? colors.accentPrimary : colors.backgroundSecondary,
+                        borderColor: editDietaryTags.includes(tag.id) ? colors.accentPrimary : colors.border,
+                      }
+                    ]}
                     onPress={() => {
                       if (editDietaryTags.includes(tag.id)) {
                         setEditDietaryTags(editDietaryTags.filter(t => t !== tag.id));
@@ -1215,7 +1227,16 @@ Keep the same general structure but apply the requested changes.`;
                         setEditDietaryTags([...editDietaryTags, tag.id]);
                       }
                     }}
-                  />
+                  >
+                    <Text 
+                      size="sm" 
+                      style={{ 
+                        color: editDietaryTags.includes(tag.id) ? colors.background : colors.text 
+                      }}
+                    >
+                      {tag.name}
+                    </Text>
+                  </TouchableOpacity>
                 ))}
               </View>
             </View>
@@ -1234,6 +1255,82 @@ Keep the same general structure but apply the requested changes.`;
           </ScrollView>
         </SafeAreaView>
       </Modal>
+
+      {/* Action Menu Modal */}
+      <Modal
+        visible={showActionMenu}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowActionMenu(false)}
+      >
+        <TouchableOpacity 
+          style={styles.actionMenuOverlay}
+          activeOpacity={1}
+          onPress={() => setShowActionMenu(false)}
+        >
+          <View style={[styles.actionMenu, { backgroundColor: colors.background }]}>
+            <TouchableOpacity 
+              style={styles.actionMenuItem}
+              onPress={() => {
+                setShowActionMenu(false);
+                handleEdit();
+              }}
+            >
+              <Ionicons name="create-outline" size={20} color={colors.accentPrimary} />
+              <Text size="base" style={{ color: colors.text, marginLeft: 12 }}>
+                Edit Recipe
+              </Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity 
+              style={styles.actionMenuItem}
+              onPress={() => {
+                setShowActionMenu(false);
+                handleRemix();
+              }}
+            >
+              <Ionicons name="git-branch-outline" size={20} color={colors.text} />
+              <Text size="base" style={{ color: colors.text, marginLeft: 12 }}>
+                Remix Recipe
+              </Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity 
+              style={styles.actionMenuItem}
+              onPress={() => {
+                setShowActionMenu(false);
+                handleShare();
+              }}
+            >
+              <Ionicons name="share-outline" size={20} color={colors.text} />
+              <Text size="base" style={{ color: colors.text, marginLeft: 12 }}>
+                Share Recipe
+              </Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity 
+              style={styles.actionMenuItem}
+              onPress={() => {
+                setShowActionMenu(false);
+                handleDelete();
+              }}
+            >
+              <Ionicons name="trash-outline" size={20} color={colors.error} />
+              <Text size="base" style={{ color: colors.error, marginLeft: 12 }}>
+                Delete Recipe
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Remix Modal */}
+      <RemixModal
+        visible={isRemixModalOpen}
+        onClose={() => setIsRemixModalOpen(false)}
+        onSubmit={handleRemixSubmit}
+        recipe={recipeToRemix}
+      />
     </SafeAreaView>
   );
 }
@@ -1245,7 +1342,7 @@ const styles = StyleSheet.create({
   imageContainer: {
     position: 'relative',
     width: '100%',
-    aspectRatio: 16 / 9,
+    aspectRatio: 1,
   },
   image: {
     width: '100%',
@@ -1259,63 +1356,57 @@ const styles = StyleSheet.create({
   },
   backButton: {
     position: 'absolute',
-    top: 16,
-    left: 16,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    top: 12,
+    left: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
   },
-  shareButton: {
+  actionMenuButton: {
     position: 'absolute',
-    top: 16,
-    right: 16,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    top: 12,
+    right: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
   },
-  editButton: {
-    position: 'absolute',
-    top: 16,
-    right: 64,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+  actionMenuOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    justifyContent: 'flex-start',
+    alignItems: 'flex-end',
+    paddingTop: 56,
+    paddingRight: 12,
   },
-  deleteButton: {
-    position: 'absolute',
-    top: 16,
-    right: 112,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
+  actionMenu: {
+    borderRadius: 12,
+    paddingVertical: 8,
+    minWidth: 200,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  actionMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1325,8 +1416,10 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#E5E5E5',
   },
-  content: {
+  scrollView: {
     flex: 1,
+  },
+  content: {
     paddingHorizontal: 24,
   },
   header: {
@@ -1342,18 +1435,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: 20,
   },
-  tagsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  dietaryTag: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
   },
   actionBar: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
+    justifyContent: 'center',
     alignItems: 'center',
+    gap: 40,
+    paddingVertical: 4,
   },
   actionButton: {
     alignItems: 'center',
-    padding: 8,
+    padding: 6,
   },
   tabs: {
     flexDirection: 'row',

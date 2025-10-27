@@ -13,8 +13,6 @@ export type { TextAreaProps } from './TextArea';
 export { Card } from './Card';
 export type { CardProps } from './Card';
 
-export { Chip } from './Chip';
-export type { ChipProps } from './Chip';
 
 export { Avatar } from './Avatar';
 export type { AvatarProps, AvatarSize } from './Avatar';
@@ -43,6 +41,8 @@ export { ErrorState } from './ErrorState';
 export type { ErrorStateProps } from './ErrorState';
 
 export { SkeletonLoader, RecipeCardSkeleton, GeneratingSkeleton } from './SkeletonLoader';
+
+export { ProgressiveRecipeSkeleton } from './ProgressiveRecipeSkeleton';
 
 export { SearchBar } from './SearchBar';
 export type { SearchBarProps } from './SearchBar';

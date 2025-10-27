@@ -7,12 +7,11 @@ import { View, TouchableOpacity, KeyboardAvoidingView, Platform, Keyboard, Style
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Text, BannerNotification } from '@components/base';
+import { GeneratingModal } from '@components/recipe';
 import { AIRecipeForm, ManualRecipeForm } from '@components/create';
-import { PaywallModal, QuotaProgressCard } from '@components/billing';
 import { useTheme } from '@contexts';
 import { useRecipeStore } from '@stores';
 import { useAuthStore } from '@stores/authStore';
-import { useBillingStore } from '@stores/billingStore';
 import { useRouter } from 'expo-router';
 import { getTrendingRecipes } from '@services/recipes';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -25,10 +24,19 @@ export default function CreateScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { generateRecipeWithImage, createManualRecipe, isGenerating, currentRecipe, error, clearError } = useRecipeStore();
+  const { generateRecipeWithImage, createManualRecipe, isGenerating, currentRecipe, error, clearError, generationProgress, imageSkipped, imageSkipReason, imageRetryTime } = useRecipeStore();
+
   const { user } = useAuthStore();
-  const { paywallVisible, showPaywall, hidePaywall } = useBillingStore();
   const lastGenerateTime = useRef(0);
+
+  // Personality microcopy for loading states
+  const loadingMessages = [
+    'Cooking up something special...',
+    'Whisking your recipe together...',
+    'Simmering your creation...',
+    'Adding a pinch of magic...',
+    'Crafting your culinary vision...',
+  ];
 
   // Creation mode state
   const [creationMode, setCreationMode] = useState<CreationMode>('ai');
@@ -40,6 +48,8 @@ export default function CreateScreen() {
   const [bannerVisible, setBannerVisible] = useState(false);
   const [bannerMessage, setBannerMessage] = useState('');
   const [bannerType, setBannerType] = useState<'success' | 'info' | 'error'>('info');
+  
+
 
   const showBanner = (message: string, type: 'success' | 'info' | 'error' = 'info') => {
     setBannerMessage(message);
@@ -84,27 +94,17 @@ export default function CreateScreen() {
       // Generation completed successfully!
       setWasGenerating(false);
       
-      // Show success banner
-      showBanner('Recipe generated! 🎉 Check your Cookbook drafts', 'success');
-      
-      // Navigate to cookbook to see the draft
-      setTimeout(() => {
-        router.push('/(tabs)/cookbook');
-      }, 1500);
+      // Navigate to cookbook when generation completes
+      router.push('/(tabs)/cookbook');
     }
-  }, [isGenerating, currentRecipe, wasGenerating]);
+  }, [isGenerating, currentRecipe, wasGenerating, router]);
 
   // Watch for errors and quota exceeded
   useEffect(() => {
     if (error) {
       setWasGenerating(false);
       
-      // Check if it's a quota error
-      if (error.includes('quota') || error.includes('limit')) {
-        showPaywall();
-      } else {
-        showBanner(error, 'error');
-      }
+      showBanner(error, 'error');
       clearError();
     }
   }, [error]);
@@ -120,12 +120,6 @@ export default function CreateScreen() {
     }
   }, [user, creationMode]);
 
-  // Handle upgrade from paywall
-  const handleUpgrade = (tier: 'plus' | 'pro') => {
-    console.log(`[CreateScreen] Upgrade to ${tier} requested`);
-    // Paywall modal handles the actual Stripe checkout flow
-    // This callback is just for logging/analytics
-  };
 
   const handleGenerateRecipe = async (prompt: string) => {
     // Debounce: prevent double-tap
@@ -141,9 +135,6 @@ export default function CreateScreen() {
       // Dismiss keyboard
       Keyboard.dismiss();
       
-      // Show "generating" banner
-      showBanner('Recipe submitted! Creating...', 'info');
-      
       await generateRecipeWithImage({
         prompt: prompt,
         style: 'comfort', // Default style
@@ -153,7 +144,7 @@ export default function CreateScreen() {
     } catch (error) {
       setWasGenerating(false);
       showBanner(
-        error instanceof Error ? error.message : 'An error occurred while generating the recipe.',
+        error instanceof Error ? error.message : 'oops! couldn\'t create that recipe.',
         'error'
       );
     }
@@ -161,14 +152,14 @@ export default function CreateScreen() {
 
   const handleSaveManualDraft = async (recipeData: any) => {
     if (!user) {
-      showBanner('Please sign in to save recipes', 'error');
+      showBanner('hey there! please sign in to save recipes', 'error');
       return;
     }
 
     setIsSavingManual(true);
     try {
       await createManualRecipe(recipeData);
-      showBanner('Recipe saved to drafts! 🎉', 'success');
+      showBanner('recipe saved to drafts! 🎉', 'success');
       
       // Navigate to cookbook after short delay
       setTimeout(() => {
@@ -177,7 +168,7 @@ export default function CreateScreen() {
     } catch (error) {
       console.error('Failed to save manual recipe:', error);
       showBanner(
-        error instanceof Error ? error.message : 'Failed to save recipe',
+        error instanceof Error ? error.message : 'couldn\'t save that recipe',
         'error'
       );
     } finally {
@@ -215,11 +206,11 @@ export default function CreateScreen() {
     <SafeAreaView style={styles.container} edges={['top','bottom']}>
       <StatusBar style="dark" hidden={false} translucent={false} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-        <View style={[styles.content, { paddingTop: 20, paddingBottom: insets.bottom + 16 }]}>
+        <View style={[styles.content, { paddingTop: 16, paddingBottom: insets.bottom + 16 }]}>
           {/* Header */}
           <View style={styles.header}>
             <Text size="xxl" weight="bold" style={{ color: colors.text }}>
-              Create Recipe
+              create recipe
             </Text>
             
             {/* Mode Toggle */}
@@ -238,7 +229,7 @@ export default function CreateScreen() {
                     color: creationMode === 'ai' ? colors.background : colors.text 
                   }}
                 >
-                  AI Generate
+                  ai magic
                 </Text>
               </TouchableOpacity>
               
@@ -256,19 +247,12 @@ export default function CreateScreen() {
                     color: creationMode === 'manual' ? colors.background : colors.text 
                   }}
                 >
-                  Manual Builder
+                  build it yourself
                 </Text>
               </TouchableOpacity>
           </View>
         </View>
 
-        {/* Quota Progress Card */}
-        {user && creationMode === 'ai' && (
-          <QuotaProgressCard
-            userId={user.id}
-            onUpgrade={() => showPaywall()}
-          />
-        )}
 
         {/* Conditional Form Rendering */}
         {creationMode === 'ai' ? (
@@ -297,14 +281,15 @@ export default function CreateScreen() {
         duration={bannerType === 'error' ? 5000 : 4000}
       />
 
-      {/* Paywall Modal */}
-      {paywallVisible && (
-        <PaywallModal
-          visible={paywallVisible}
-          onClose={() => hidePaywall()}
-          onUpgrade={handleUpgrade}
-        />
-      )}
+
+      {/* Generating Modal */}
+      <GeneratingModal
+        isVisible={isGenerating}
+        progress={generationProgress}
+        imageSkipped={imageSkipped}
+        imageSkipReason={imageSkipReason}
+        imageRetryTime={imageRetryTime}
+      />
     </SafeAreaView>
   );
 }
@@ -312,7 +297,7 @@ export default function CreateScreen() {
 const styles = StyleSheet.create({
   container: { 
     flex: 1, 
-    backgroundColor: '#F9F9F7' 
+    backgroundColor: '#F9F5EC' // Same as home page background color
   },
   flex: { 
     flex: 1 
@@ -328,7 +313,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     borderRadius: 12,
     padding: 4,
-    marginTop: 16,
+    marginTop: 12,
   },
   modeButton: {
     flex: 1,

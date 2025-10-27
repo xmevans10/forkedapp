@@ -21,13 +21,13 @@ export default function AuthScreen() {
       const { error } = await signInWithGoogle();
       
       if (error) {
-        Alert.alert('Google Sign In Error', error.message);
+        Alert.alert('couldn\'t sign in with google', error.message);
       } else {
         router.replace('/(tabs)');
       }
     } catch (error) {
       console.error('Google sign in error:', error);
-      Alert.alert('Error', 'Failed to sign in with Google');
+      Alert.alert('oops!', 'couldn\'t sign in with google');
     }
   };
 
@@ -36,13 +36,13 @@ export default function AuthScreen() {
       const { error } = await signInWithApple();
       
       if (error) {
-        Alert.alert('Apple Sign In Error', error.message);
+        Alert.alert('couldn\'t sign in with apple', error.message);
       } else {
         router.replace('/(tabs)');
       }
     } catch (error) {
       console.error('Apple sign in error:', error);
-      Alert.alert('Error', 'Failed to sign in with Apple');
+      Alert.alert('oops!', 'couldn\'t sign in with apple');
     }
   };
 
@@ -74,7 +74,7 @@ export default function AuthScreen() {
               forked
             </Text>
             <Text weight="semibold" style={[styles.subtitle, { color: colors.accentPrimary }]}>
-              {showEmailForm ? 'Sign in or create an account' : 'Welcome! Let\'s get cooking.'}
+              {showEmailForm ? 'sign in or create an account' : 'welcome! let\'s get cooking.'}
             </Text>
           </View>
 
@@ -97,11 +97,11 @@ export default function AuthScreen() {
               {/* Email Option Button */}
               <TouchableOpacity
                 onPress={() => setShowEmailForm(true)}
-                style={[styles.emailButton, { backgroundColor: 'transparent', borderColor: colors.border }]}
+                style={[styles.emailButton, { backgroundColor: 'transparent', borderColor: colors.accentPrimary }]}
                 activeOpacity={0.7}
               >
-                <Text weight="semibold" style={[styles.emailButtonText, { color: colors.text }]}>
-                  Continue with Email
+                <Text weight="semibold" style={[styles.emailButtonText, { color: colors.accentPrimary }]}>
+                  continue with email
                 </Text>
               </TouchableOpacity>
             </>
@@ -110,7 +110,7 @@ export default function AuthScreen() {
               <EmailAuthForm onSuccess={handleEmailSuccess} />
               <TouchableOpacity onPress={() => setShowEmailForm(false)} style={styles.backButton} activeOpacity={0.7}>
                 <Text style={[styles.backButtonText, { color: colors.accentPrimary }]}>
-                  ← Back to social sign in
+                  ← back to social options
                 </Text>
               </TouchableOpacity>
             </>
