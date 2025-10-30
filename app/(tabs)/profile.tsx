@@ -152,6 +152,23 @@ export default function ProfileScreen() {
 
   const renderHeader = () => (
     <View>
+      {/* Username prompt banner */}
+      {(!user?.username || user?.username.startsWith('cook-')) && (
+        <View style={{ backgroundColor: `${colors.accentPrimary}15`, borderColor: colors.accentPrimary, borderWidth: 1, margin: 16, borderRadius: 12, padding: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text size="sm" style={{ color: colors.text }}>
+              Pick a username to personalize your profile.
+            </Text>
+            <TouchableOpacity
+              onPress={() => router.push('/edit-profile')}
+              style={{ paddingVertical: 8, paddingHorizontal: 12, backgroundColor: colors.accentPrimary, borderRadius: 8 }}
+              accessibilityRole="button"
+            >
+              <Text size="sm" weight="bold" style={{ color: '#FFFFFF' }}>Set username</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
       {/* Header - Instagram Style */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 }}>
         <View style={{ width: 44 }} />

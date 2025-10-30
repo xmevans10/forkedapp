@@ -125,14 +125,16 @@ export default function SearchResultsScreen() {
 
     if (type === 'cookbook') {
       // For cookbook search, remove from cookbook
-      removeRecipeFromCookbook(recipe.title);
+      const key = recipe.db_id || recipe.id || recipe.temp_id || recipe.title;
+      removeRecipeFromCookbook(key);
     } else {
       // For feed search, save to cookbook
-      const isSaved = isRecipeInCookbook(recipe.title);
+      const key = recipe.id;
+      const isSaved = isRecipeInCookbook(key);
       
       // Optimistic update
       if (isSaved) {
-        removeRecipeFromCookbook(recipe.title);
+        removeRecipeFromCookbook(key);
       } else {
         saveRecipeToCookbook(recipe);
       }
@@ -149,7 +151,7 @@ export default function SearchResultsScreen() {
         if (isSaved) {
           saveRecipeToCookbook(recipe);
         } else {
-          removeRecipeFromCookbook(recipe.title);
+          removeRecipeFromCookbook(key);
         }
         console.error('Error saving recipe:', error);
       }
@@ -251,8 +253,9 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
   const renderRecipeItem = ({ item, index }: { item: any; index?: number }) => {
     if (type === 'cookbook') {
       // Convert GeneratedRecipe to Recipe format for cookbook
+      const id = item.db_id || item.id || item.temp_id || item.title;
       const convertedRecipe = {
-        id: item.title,
+        id,
         title: item.title,
         description: item.description,
         imageUrl: item.imageUrl,

@@ -23,7 +23,7 @@ export default function RootLayout() {
     DMSans_700Bold,
   });
 
-  const { initialize, isInitialized, isAuthenticated, user } = useAuthStore();
+  const { initialize, isInitialized, isAuthenticated, user, hasCompletedOnboarding } = useAuthStore();
   const segments = useSegments();
   const router = useRouter();
 
@@ -103,6 +103,7 @@ export default function RootLayout() {
     // Check if user is in protected routes (tabs)
     const inAuthGroup = segments.includes('(tabs)');
     const inAuthScreens = segments.includes('auth');
+    const inOnboarding = segments.includes('onboarding');
     
     // Allowed routes for authenticated users outside of tabs
     const protectedRoutes = ['settings', 'generating', 'recipe', 'recipe-preview', 'edit-profile', 'user', 'followers-following', 'searchresults'];
@@ -111,11 +112,17 @@ export default function RootLayout() {
     if (!isAuthenticated && inAuthGroup) {
       // User is not authenticated but trying to access protected routes
       router.replace('/auth');
-    } else if (isAuthenticated && !inAuthGroup && !inAuthScreens && !inProtectedRoute && segments.length > 0) {
+    } else if (isAuthenticated && !hasCompletedOnboarding && !inOnboarding) {
+      // User is authenticated but hasn't completed onboarding
+      router.replace('/onboarding');
+    } else if (isAuthenticated && hasCompletedOnboarding && inOnboarding) {
+      // User has completed onboarding but is on onboarding screen, redirect to tabs
+      router.replace('/(tabs)');
+    } else if (isAuthenticated && !inAuthGroup && !inAuthScreens && !inProtectedRoute && !inOnboarding && segments.length > 0) {
       // User is authenticated but not in any defined route, redirect to home
       router.replace('/(tabs)');
     }
-  }, [isAuthenticated, segments, isInitialized]);
+  }, [isAuthenticated, hasCompletedOnboarding, segments, isInitialized]);
 
   if (!fontsLoaded || !isInitialized) {
     return (
@@ -136,6 +143,7 @@ export default function RootLayout() {
               }}
             >
               <Stack.Screen name="auth" options={{ headerShown: false }} />
+              <Stack.Screen name="onboarding" options={{ headerShown: false }} />
               <Stack.Screen name="generating" options={{ headerShown: false }} />
               <Stack.Screen name="recipe-preview" options={{ headerShown: false }} />
               <Stack.Screen name="recipe/[id]" options={{ headerShown: false }} />

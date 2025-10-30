@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { supabase, validateSchemaHealth } from '@services/supabase';
 import * as authService from '@services/auth';
+import * as userService from '@services/user';
 import { setSentryUser, clearSentryUser } from '@services/sentry';
 import type { User } from '@types';
 import type { Session } from '@supabase/supabase-js';
@@ -32,18 +33,21 @@ interface AuthState {
   isAuthenticated: boolean;
   isInitialized: boolean;
   schemaHealthError: string | null;
+  hasCompletedOnboarding: boolean;
 
   // Actions
   initialize: () => Promise<void>;
-  signUp: (email: string, password: string, username: string, displayName?: string) => Promise<{ error: Error | null }>;
+  signUp: (email: string, password: string, username?: string, displayName?: string) => Promise<{ error: Error | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signInWithGoogle: () => Promise<{ error: Error | null }>;
   signInWithApple: () => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
   updateUser: (updates: Partial<User>) => Promise<{ error: Error | null }>;
+  completeOnboarding: () => Promise<{ error: Error | null }>;
   setUser: (user: User | null) => void;
   setSession: (session: Session | null) => void;
   setLoading: (isLoading: boolean) => void;
+  setHasCompletedOnboarding: (completed: boolean) => void;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -54,6 +58,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isAuthenticated: false,
   isInitialized: false,
   schemaHealthError: null,
+  hasCompletedOnboarding: false,
 
   // Initialize: Load session and set up auth listener
   initialize: async () => {
@@ -98,11 +103,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           isAuthenticated: true,
           isLoading: false,
           isInitialized: true,
+          hasCompletedOnboarding: user?.has_completed_onboarding ?? false,
         });
 
         // 5. Set Sentry user context for error tracking
-        if (user) {
-          setSentryUser(user.id, user.email, user.username);
+        if (user && session) {
+          setSentryUser(user.id, session.user.email ?? undefined, user.username);
         }
 
         // 6. Persist session (trimmed to fit SecureStore 2KB limit)
@@ -129,8 +135,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (event === 'SIGNED_IN' && session) {
           const { user, error } = await authService.getCurrentUser();
           if (!error && user) {
-            set({ session, user, isAuthenticated: true, isLoading: false });
-            setSentryUser(user.id, user.email, user.username);
+            set({ 
+              session, 
+              user, 
+              isAuthenticated: true, 
+              isLoading: false,
+              hasCompletedOnboarding: user.has_completed_onboarding ?? false,
+            });
+            setSentryUser(user.id, session.user.email, user.username);
             
             // Persist session (trimmed to fit SecureStore 2KB limit)
             const trimmedSession = trimSessionForStorage(session);
@@ -151,8 +163,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         } else if (event === 'USER_UPDATED' && session) {
           const { user, error } = await authService.getCurrentUser();
           if (!error && user) {
-            set({ session, user });
-            setSentryUser(user.id, user.email, user.username);
+            set({ 
+              session, 
+              user,
+              hasCompletedOnboarding: user.has_completed_onboarding ?? false,
+            });
+            setSentryUser(user.id, session.user.email, user.username);
           }
         }
       });
@@ -346,10 +362,47 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   // Alias for updateUser (for clarity)
-  updateProfile: async (updates) => get().updateUser(updates),
+  updateProfile: async (updates: Partial<User>) => get().updateUser(updates),
+
+  // Complete onboarding
+  completeOnboarding: async () => {
+    try {
+      const { user } = get();
+      if (!user) {
+        return { error: new Error('No user logged in') };
+      }
+
+      const { data: updatedUser, error } = await userService.completeOnboarding(user.id, {
+        has_completed_onboarding: true,
+      });
+
+      if (error) {
+        console.error('Complete onboarding error:', error);
+        return { error };
+      }
+
+      if (updatedUser) {
+        set({ 
+          user: updatedUser, 
+          hasCompletedOnboarding: true 
+        });
+        logTelemetry('onboarding_completed', { user_id: user.id });
+      }
+
+      return { error: null };
+    } catch (error) {
+      console.error('Complete onboarding error:', error);
+      return { error: error as Error };
+    }
+  },
 
   // Direct setters (for external use if needed)
-  setUser: (user) => set({ user, isAuthenticated: !!user }),
+  setUser: (user) => set({ 
+    user, 
+    isAuthenticated: !!user,
+    hasCompletedOnboarding: user?.has_completed_onboarding ?? false,
+  }),
   setSession: (session) => set({ session }),
   setLoading: (isLoading) => set({ isLoading }),
+  setHasCompletedOnboarding: (completed) => set({ hasCompletedOnboarding: completed }),
 }));

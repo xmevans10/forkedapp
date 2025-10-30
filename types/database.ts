@@ -15,12 +15,23 @@ export interface User {
   display_name: string | null;
   avatar_url: string | null;
   bio: string | null;
+  has_completed_onboarding: boolean;
+  dietary_preferences: string[];
+  interests: string[];
   created_at: Timestamp;
   updated_at: Timestamp;
 }
 
 export interface UserInsert extends Omit<User, 'created_at' | 'updated_at'> {}
 export interface UserUpdate extends Partial<Omit<User, 'id' | 'created_at' | 'updated_at'>> {}
+export interface UserOnboardingUpdate {
+  has_completed_onboarding?: boolean;
+  dietary_preferences?: string[];
+  interests?: string[];
+  username?: string;
+  display_name?: string;
+  avatar_url?: string;
+}
 
 // Recipe
 export interface Recipe {

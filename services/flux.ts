@@ -8,6 +8,7 @@
 import Constants from 'expo-constants';
 import axios from 'axios';
 import { supabase } from './supabase';
+import { logUsage, calculateImageCost } from './billing';
 
 // Get API key from Expo constants
 const bflApiKey = Constants.expoConfig?.extra?.BFL_API_KEY;
@@ -127,19 +128,21 @@ export async function generateFluxImage(
       ...options,
     };
 
-    // Log full prompt and parameters for debugging
-    console.log('[Flux] Full prompt sent to BFL API:');
-    console.log('─'.repeat(80));
-    console.log(requestData.prompt);
-    console.log('─'.repeat(80));
-    console.log(`[Flux] Parameters: ${JSON.stringify({
-      width: requestData.width,
-      height: requestData.height,
-      prompt_upsampling: requestData.prompt_upsampling,
-      safety_tolerance: requestData.safety_tolerance,
-      output_format: requestData.output_format,
-    }, null, 2)}`);
-    console.log('[Flux] Creating image generation request...');
+    // Log full prompt and parameters for debugging (dev only)
+    if (__DEV__) {
+      console.log('[Flux] Full prompt sent to BFL API:');
+      console.log('─'.repeat(80));
+      console.log(requestData.prompt);
+      console.log('─'.repeat(80));
+      console.log(`[Flux] Parameters: ${JSON.stringify({
+        width: requestData.width,
+        height: requestData.height,
+        prompt_upsampling: requestData.prompt_upsampling,
+        safety_tolerance: requestData.safety_tolerance,
+        output_format: requestData.output_format,
+      }, null, 2)}`);
+      console.log('[Flux] Creating image generation request...');
+    }
     
     const response = await axios.post<FluxResponse>(
       `${BFL_API_BASE_URL}/flux-pro-1.1`,
@@ -198,18 +201,24 @@ async function pollForFluxResult(
       });
 
       const { status, result, error } = response.data;
-      console.log(`[Flux] Polling attempt ${attempts}, status: ${status}`);
+      if (__DEV__) {
+        console.log(`[Flux] Polling attempt ${attempts}, status: ${status}`);
+      }
 
       if (status === 'Ready' && result?.sample) {
         console.log('✅ Flux image generated successfully');
         
         // If we have userId and recipeId, download and store the image permanently
         if (userId && recipeId) {
-          console.log('[Storage] Attempting to download and store image permanently...');
+          if (__DEV__) {
+            console.log('[Storage] Attempting to download and store image permanently...');
+          }
           const permanentUrl = await downloadAndStoreImage(result.sample, userId, recipeId);
           
           if (permanentUrl) {
-            console.log('✅ Image stored permanently in Supabase Storage');
+            if (__DEV__) {
+              console.log('✅ Image stored permanently in Supabase Storage');
+            }
             return {
               success: true,
               imageUrl: permanentUrl, // Permanent Supabase URL
@@ -224,7 +233,9 @@ async function pollForFluxResult(
           }
         } else {
           // No storage parameters provided, return temporary URL
-          console.log('ℹ️ No storage parameters provided, returning temporary URL');
+          if (__DEV__) {
+            console.log('ℹ️ No storage parameters provided, returning temporary URL');
+          }
           return {
             success: true,
             imageUrl: result.sample, // This is a signed URL valid for 10 minutes
@@ -260,7 +271,9 @@ async function pollForFluxResult(
  * Returns structured prompt with LAYOUT, DISH, ENVIRONMENT, and CAMERA sections
  */
 function generateArtDirectorPrompt(recipeTitle: string, style: string): string {
-  console.log(`[Art Director:Input] Recipe="${recipeTitle}", Style="${style}"`);
+  if (__DEV__) {
+    console.log(`[Art Director:Input] Recipe="${recipeTitle}", Style="${style}"`);
+  }
   
   // Map styles to aesthetic choices with composition rules
   const styleMap: Record<string, { view: string; background: string; aesthetic: string; composition: string }> = {
@@ -407,7 +420,9 @@ CAMERA:
 
 High-resolution, photorealistic, professional food photography quality, appetizing presentation, Instagram-worthy aesthetic.`;
 
-  console.log('[Art Director:Output] Config generated for', recipeTitle);
+  if (__DEV__) {
+    console.log('[Art Director:Output] Config generated for', recipeTitle);
+  }
   return prompt;
 }
 
@@ -425,12 +440,16 @@ export async function generateRecipeImage(
   userId?: string,
   recipeId?: string
 ): Promise<{ success: boolean; imageUrl?: string; error?: string }> {
-  console.log('[Flux] Generating recipe image for:', recipeTitle);
+  if (__DEV__) {
+    console.log('[Flux] Generating recipe image for:', recipeTitle);
+  }
   
   // Generate detailed Art Director prompt
   const enhancedPrompt = generateArtDirectorPrompt(recipeTitle, style);
   
-  console.log('[Art Director] Generated dynamic config for:', recipeTitle);
+  if (__DEV__) {
+    console.log('[Art Director] Generated dynamic config for:', recipeTitle);
+  }
   
   // Log prompt for debugging and prompt engineering
   const { logFluxPromptSent } = await import('../utils/telemetry');
@@ -441,10 +460,22 @@ export async function generateRecipeImage(
     output_format: 'jpeg',
   });
   
-  return await generateFluxImage(enhancedPrompt, {
+  const result = await generateFluxImage(enhancedPrompt, {
     width: 1024,
     height: 1024,
     prompt_upsampling: true, // Enhance prompt for better results
     output_format: 'jpeg',
   }, userId, recipeId);
+
+  // Centralized usage logging for successful image generations
+  if (result.success && userId) {
+    const costUsd = calculateImageCost();
+    await logUsage(userId, 'image_generated', {
+      modelName: 'flux-pro-1.1',
+      costUsd,
+      recipeId,
+    });
+  }
+
+  return result;
 }

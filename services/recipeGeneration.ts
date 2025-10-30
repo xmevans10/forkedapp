@@ -175,7 +175,9 @@ async function retryWithBackoff<T>(
       
       // Calculate delay with exponential backoff + jitter
       const delay = baseDelay * Math.pow(2, attempt) + Math.random() * 1000;
-      console.log(`Attempt ${attempt + 1} failed, retrying in ${Math.round(delay)}ms...`);
+      if (__DEV__) {
+        console.log(`Attempt ${attempt + 1} failed, retrying in ${Math.round(delay)}ms...`);
+      }
       
       await new Promise(resolve => setTimeout(resolve, delay));
     }
@@ -207,7 +209,9 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
     const startTime = Date.now();
     
     try {
-      console.log(`Trying model: ${modelNames[i]}`);
+      if (__DEV__) {
+        console.log(`Trying model: ${modelNames[i]}`);
+      }
       
       const result = await models[i].generateContent(fullPrompt);
       const response = await result.response;
@@ -219,7 +223,9 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
       // Parse the JSON response
       const recipe = JSON.parse(cleanedText) as GeneratedRecipe;
       
-      console.log(`Success with model: ${modelNames[i]}`);
+      if (__DEV__) {
+        console.log(`Success with model: ${modelNames[i]}`);
+      }
       
       // Log success telemetry and reset failure counter
       logGeminiRequest('text', modelNames[i], startTime, true);
@@ -231,7 +237,9 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
       lastError = error as Error;
       const errorType = categorizeError(lastError);
       
-      console.log(`Model ${modelNames[i]} failed:`, error instanceof Error ? error.message : 'Unknown error');
+      if (__DEV__) {
+        console.log(`Model ${modelNames[i]} failed:`, error instanceof Error ? error.message : 'Unknown error');
+      }
       
       // Log failure telemetry
       logGeminiRequest('text', modelNames[i], startTime, false, errorType, lastError.message);
@@ -277,14 +285,15 @@ export async function generateRecipeWithQuotaCheck(
   // Generate recipe (quota checks removed)
   const recipe = await generateRecipe(options);
   
-  // Audit log: Verify Gemini emits 'name' field in ingredients
-  // TODO: Remove this audit log once ingredient structure is confirmed stable
-  console.log('[RecipeGeneration] Gemini response audit:', JSON.stringify({
-    title: recipe.title,
-    ingredientsCount: recipe.ingredients?.length || 0,
-    firstIngredient: recipe.ingredients?.[0] || null,
-    ingredientFields: recipe.ingredients?.[0] ? Object.keys(recipe.ingredients[0]) : [],
-  }, null, 2));
+  // Audit log (dev only): Verify Gemini emits 'name' field in ingredients
+  if (__DEV__) {
+    console.log('[RecipeGeneration] Gemini response audit:', JSON.stringify({
+      title: recipe.title,
+      ingredientsCount: recipe.ingredients?.length || 0,
+      firstIngredient: recipe.ingredients?.[0] || null,
+      ingredientFields: recipe.ingredients?.[0] ? Object.keys(recipe.ingredients[0]) : [],
+    }, null, 2));
+  }
 
   // Debug logging removed - was causing fs module errors in React Native
   
@@ -359,7 +368,9 @@ function isQuotaError(error: Error): boolean {
   
   const isQuota = hasQuotaKeywords || hasQuotaStatus;
   
-  console.log(`[QuotaErrorCheck] Result: ${isQuota} (keywords: ${hasQuotaKeywords}, status: ${hasQuotaStatus})`);
+  if (__DEV__) {
+    console.log(`[QuotaErrorCheck] Result: ${isQuota} (keywords: ${hasQuotaKeywords}, status: ${hasQuotaStatus})`);
+  }
   
   return isQuota;
 }
@@ -466,7 +477,9 @@ export async function regenerateRecipeImage(
     // 1. Check if image generation is currently allowed (API quota)
     const { allowed, reason, nextRetryTime } = await isImageGenerationAllowed();
     if (!allowed) {
-      console.log(`[ImageRetry] Blocked by API quota: ${reason}`);
+      if (__DEV__) {
+        console.log(`[ImageRetry] Blocked by API quota: ${reason}`);
+      }
       return {
         success: false,
         skipped: true,
@@ -486,15 +499,11 @@ export async function regenerateRecipeImage(
       const { updateRecipe } = await import('./recipes');
       await updateRecipe(recipeId, { image_url: result.imageUrl });
       
-      // 5. Log usage for billing
-      const costUsd = calculateImageCost();
-      await logUsage(userId, 'image_generated', {
-        modelName: 'flux-pro-1.1',
-        costUsd,
-        recipeId,
-      });
+      // Usage logging moved to Flux layer to avoid duplication
       
-      console.log(`[ImageRetry] Successfully regenerated image for recipe ${recipeId}`);
+      if (__DEV__) {
+        console.log(`[ImageRetry] Successfully regenerated image for recipe ${recipeId}`);
+      }
       return result;
     }
     
@@ -529,28 +538,13 @@ export async function generateRecipeImageWithQuotaCheck(
     // Note: No recipeId available in this context, only userId
     const result = await generateRecipeImageWithFlux(recipe, userId);
     
-    // 3. Log usage if generation was successful (not skipped due to API quota)
-    if (result.success && result.imageUrl) {
-      const costUsd = calculateImageCost();
-      
-      // Log to usage_logs table
-      await logUsage(userId, 'image_generated', {
-        modelName: 'flux-pro-1.1',
-        costUsd,
-        recipeTitle: recipe.title,
-      });
-      
-      // Log telemetry event
-      logImageCost(userId, 'flux-pro-1.1', costUsd, true);
-    }
+    // Telemetry handled in Flux layer after successful generation
     
     return result;
   } catch (error) {
     console.error('[ImageGeneration] Failed with error:', error);
     
-    // Log failed image generation telemetry
-    const costUsd = calculateImageCost();
-    logImageCost(userId, 'flux-pro-1.1', costUsd, false);
+    // Telemetry handled by callers
     
     throw error;
   }
@@ -580,7 +574,9 @@ export async function generateRecipeImageWithFlux(
     const allowedCheck = await isImageGenerationAllowed();
     if (!allowedCheck.allowed) {
       const reason = allowedCheck.reason || 'quota-cooldown';
-      console.log(`[Flux Image Generation] Skipped (API quota): ${reason}`);
+      if (__DEV__) {
+        console.log(`[Flux Image Generation] Skipped (API quota): ${reason}`);
+      }
       logImageGenerationSkipped(reason, allowedCheck.nextRetryTime);
       
       return {
@@ -592,36 +588,32 @@ export async function generateRecipeImageWithFlux(
       };
     }
 
-    console.log('Generating image with Black Forest Labs Flux1.1 Pro...');
+    if (__DEV__) {
+      console.log('Generating image with Black Forest Labs Flux1.1 Pro...');
+    }
     
     // Use Flux for image generation
     const result = await generateFluxRecipeImage(recipe.title, recipe.style, userId, recipeId);
     
     if (result.success && result.imageUrl) {
-      console.log('✅ Image generated successfully with Flux1.1 Pro');
+      if (__DEV__) {
+        console.log('✅ Image generated successfully with Flux1.1 Pro');
+      }
       await recordImageSuccess();
       
-      // Log successful image generation telemetry
-      const costUsd = calculateImageCost();
-      const userId = (await import('@stores')).useAuthStore.getState().user?.id;
-      if (userId) {
-        logImageCost(userId, 'flux-pro-1.1', costUsd, true);
-      }
+      // Telemetry for cost is handled by wrapper functions to avoid duplication
       
       return {
         success: true,
         imageUrl: result.imageUrl,
       };
     } else {
-      console.log(`⚠️ Flux image generation failed: ${result.error}`);
+      if (__DEV__) {
+        console.log(`⚠️ Flux image generation failed: ${result.error}`);
+      }
       await recordImageFailure();
       
-      // Log failed image generation telemetry
-      const costUsd = calculateImageCost();
-      const userId = (await import('@stores')).useAuthStore.getState().user?.id;
-      if (userId) {
-        logImageCost(userId, 'flux-pro-1.1', costUsd, false);
-      }
+      // Telemetry for cost is handled by wrapper functions to avoid duplication
       
       // Check if it's a quota-related error
       if (result.error && isFluxQuotaError(new Error(result.error))) {

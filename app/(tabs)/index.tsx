@@ -171,11 +171,11 @@ export default function FeedScreen() {
       return;
     }
 
-    const isSaved = isRecipeInCookbook(recipe.title);
+    const isSaved = isRecipeInCookbook(recipe.id);
     
     // Optimistic update - update local state first
     if (isSaved) {
-      removeRecipeFromCookbook(recipe.title);
+      removeRecipeFromCookbook(recipe.id);
     } else {
       saveRecipeToCookbook(recipe);
     }
@@ -194,7 +194,7 @@ export default function FeedScreen() {
       if (isSaved) {
         saveRecipeToCookbook(recipe);
       } else {
-        removeRecipeFromCookbook(recipe.title);
+        removeRecipeFromCookbook(recipe.id);
       }
       console.error('Error saving recipe:', error);
       Alert.alert('oops!', 'couldn\'t save that recipe. try again?');
@@ -429,7 +429,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
               setIsRemixModalOpen(true);
             }}
             isLiked={isRecipeLiked(mappedRecipe.id)}
-            isSaved={isRecipeInCookbook(mappedRecipe.title)}
+            isSaved={isRecipeInCookbook(mappedRecipe.id)}
           />
         );
       }}

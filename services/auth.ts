@@ -10,7 +10,7 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 export interface SignUpCredentials {
   email: string;
   password: string;
-  username: string;
+  username?: string;
   displayName?: string;
 }
 
@@ -34,13 +34,19 @@ export const signUp = async ({
   displayName,
 }: SignUpCredentials): Promise<AuthResponse> => {
   try {
+    // Generate a temporary handle if username not provided
+    const generateTempHandle = (): string => {
+      const id = Math.random().toString(36).slice(2, 6);
+      return `cook-${id}`;
+    };
+    const finalUsername = (username && username.trim()) ? username.trim() : generateTempHandle();
     // 1. Create auth user in Supabase Auth
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: {
-          username,
+          username: finalUsername,
           display_name: displayName || email.split('@')[0],
         },
       },

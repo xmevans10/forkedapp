@@ -189,7 +189,7 @@ export default function RecipeDetailScreen() {
   }
 
   const isLiked = isRecipeLiked(recipe.id);
-  const isSaved = isRecipeInCookbook(recipe.title);
+  const isSaved = isRecipeInCookbook(recipe.id);
 
   const handleBack = () => {
     router.back();
@@ -290,7 +290,7 @@ export default function RecipeDetailScreen() {
     
     // Optimistic update
     if (wasSaved) {
-      removeRecipeFromCookbook(recipe.title);
+      removeRecipeFromCookbook(recipe.id);
     } else {
       saveRecipeToCookbook(recipe);
     }
@@ -309,7 +309,7 @@ export default function RecipeDetailScreen() {
       if (wasSaved) {
         saveRecipeToCookbook(recipe);
       } else {
-        removeRecipeFromCookbook(recipe.title);
+        removeRecipeFromCookbook(recipe.id);
       }
       console.error('Error saving recipe:', error);
       Alert.alert('oops!', 'couldn\'t save that recipe. try again?');

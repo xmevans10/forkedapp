@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import type { User, UserUpdate, PaginatedResponse } from '@types';
+import type { User, UserUpdate, UserOnboardingUpdate, PaginatedResponse } from '@types';
 
 export interface UserServiceResponse<T> {
   data?: T;
@@ -257,6 +257,78 @@ export const getUserStats = async (userId: string): Promise<UserServiceResponse<
         totalLikes,
       }
     };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+  }
+};
+
+/**
+ * Check if username is available
+ */
+export const checkUsernameAvailability = async (username: string): Promise<UserServiceResponse<boolean>> => {
+  try {
+    const { data, error } = await supabase
+      .from('users')
+      .select('id')
+      .eq('username', username)
+      .maybeSingle();
+
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+
+    // Username is available if no user found with that username
+    return { data: !data };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+  }
+};
+
+/**
+ * Update dietary preferences
+ */
+export const updateDietaryPreferences = async (
+  userId: string,
+  preferences: string[]
+): Promise<UserServiceResponse<User>> => {
+  try {
+    const { data, error } = await supabase
+      .from('users')
+      .update({ dietary_preferences: preferences })
+      .eq('id', userId)
+      .select()
+      .single();
+
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+
+    return { data };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+  }
+};
+
+/**
+ * Complete onboarding and update all onboarding fields
+ */
+export const completeOnboarding = async (
+  userId: string,
+  updates: UserOnboardingUpdate
+): Promise<UserServiceResponse<User>> => {
+  try {
+    const { data, error } = await supabase
+      .from('users')
+      .update(updates)
+      .eq('id', userId)
+      .select()
+      .single();
+
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+
+    return { data };
   } catch (error) {
     return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
   }

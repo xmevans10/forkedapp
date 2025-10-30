@@ -19,13 +19,11 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
   const [mode, setMode] = useState<AuthMode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [username, setUsername] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   
   // Validation errors
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
-  const [usernameError, setUsernameError] = useState('');
   const [confirmPasswordError, setConfirmPasswordError] = useState('');
   const [isResettingPassword, setIsResettingPassword] = useState(false);
 
@@ -56,21 +54,7 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
     return true;
   };
 
-  const validateUsername = (username: string): boolean => {
-    if (mode === 'signin') return true;
-    
-    const usernameRegex = /^[a-zA-Z0-9_]{3,20}$/;
-    if (!username) {
-      setUsernameError('Username is required');
-      return false;
-    }
-    if (!usernameRegex.test(username)) {
-      setUsernameError('Username must be 3-20 alphanumeric characters');
-      return false;
-    }
-    setUsernameError('');
-    return true;
-  };
+  const validateUsername = () => true; // Username no longer required during signup
 
   const validateConfirmPassword = (confirmPassword: string, password: string): boolean => {
     if (mode === 'signin') return true;
@@ -91,7 +75,7 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
     // Validate fields
     const isEmailValid = validateEmail(email);
     const isPasswordValid = validatePassword(password);
-    const isUsernameValid = validateUsername(username);
+    const isUsernameValid = validateUsername();
     const isConfirmPasswordValid = validateConfirmPassword(confirmPassword, password);
 
     if (!isEmailValid || !isPasswordValid || !isUsernameValid || !isConfirmPasswordValid) {
@@ -99,13 +83,11 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
     }
 
     if (mode === 'signup') {
-      const { error } = await signUp(email, password, username);
+      const { error } = await signUp(email, password);
       
       if (error) {
         if (error.message.includes('already registered')) {
           setEmailError('This email is already registered');
-        } else if (error.message.includes('username')) {
-          setUsernameError('This username is already taken');
         } else {
           Alert.alert('Signup Error', error.message);
         }
@@ -136,7 +118,6 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
     // Clear errors when switching modes
     setEmailError('');
     setPasswordError('');
-    setUsernameError('');
     setConfirmPasswordError('');
   };
 
@@ -261,35 +242,7 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
         ) : null}
       </View>
 
-      {/* Username Input (signup only) */}
-      {mode === 'signup' && (
-        <View style={styles.inputContainer}>
-          <Text weight="bold" style={[styles.label, { color: colors.text }]}>
-            Username
-          </Text>
-          <TextInput
-            placeholder="johndoe"
-            value={username}
-            onChangeText={setUsername}
-            onBlur={() => validateUsername(username)}
-            autoCapitalize="none"
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.backgroundSecondary,
-                color: colors.text,
-                borderColor: usernameError ? colors.error : 'transparent',
-              },
-            ]}
-            placeholderTextColor={colors.textTertiary}
-          />
-          {usernameError ? (
-            <Text size="sm" style={[styles.errorText, { color: colors.error }]}>
-              {usernameError}
-            </Text>
-          ) : null}
-        </View>
-      )}
+      {/* Username is no longer collected during signup */}
 
       {/* Password Input */}
       <View style={styles.inputContainer}>

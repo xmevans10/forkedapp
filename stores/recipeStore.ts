@@ -232,7 +232,9 @@ export const useRecipeStore = create<RecipeState>()(
           get().saveGeneratedRecipe(completeRecipe);
           
           // ALSO save to cookbook automatically when user generates a recipe
-          get().saveRecipeToCookbook(completeRecipe);
+          // Generate a temp id to ensure a stable key before DB sync
+          const tempIdAuto = `${user?.id}_${Date.now()}`;
+          get().saveRecipeToCookbook(completeRecipe, tempIdAuto);
 
           // Database save deferred to recipe-preview screen
 
@@ -487,26 +489,30 @@ export const useRecipeStore = create<RecipeState>()(
       // Cookbook actions
       saveRecipeToCookbook: (recipe: GeneratedRecipe, tempId?: string) => {
         const { savedRecipes } = get();
-        // Check if already saved
-        if (savedRecipes.some((r) => r.title === recipe.title && r.temp_id === tempId)) {
+        const dbId = (recipe as any).db_id || (recipe as any).id || undefined;
+        const key = dbId || tempId;
+        if (!key) {
           return;
         }
+        const exists = savedRecipes.some((r: any) => (dbId && r.db_id === dbId) || (tempId && r.temp_id === tempId));
+        if (exists) return;
         const recipeWithMetadata = {
           ...recipe,
+          db_id: dbId,
           temp_id: tempId,
           sync_state: 'pending' as const,
-        };
+        } as any;
         set({ savedRecipes: [...savedRecipes, recipeWithMetadata] });
       },
 
-      removeRecipeFromCookbook: (recipeId: string) => {
+      removeRecipeFromCookbook: (id: string) => {
         const { savedRecipes } = get();
-        set({ savedRecipes: savedRecipes.filter((r: GeneratedRecipe) => r.title !== recipeId) });
+        set({ savedRecipes: savedRecipes.filter((r: any) => r.db_id !== id && r.temp_id !== id) });
       },
 
-      isRecipeInCookbook: (recipeId: string) => {
+      isRecipeInCookbook: (id: string) => {
         const { savedRecipes } = get();
-        return savedRecipes.some((r) => r.title === recipeId);
+        return savedRecipes.some((r: any) => r.db_id === id || r.temp_id === id);
       },
 
       // Sync actions
@@ -766,6 +772,26 @@ export const useRecipeStore = create<RecipeState>()(
         likedRecipeIds: state.likedRecipeIds,
         syncQueue: state.syncQueue, // persist retry queue
       }),
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        try {
+          const list = Array.isArray((state as any).savedRecipes) ? ((state as any).savedRecipes as any[]) : [];
+          const seen = new Set<string>();
+          const normalized: any[] = [];
+          for (const r of list) {
+            const dbId = (r as any).db_id || (r as any).id || undefined;
+            const tempId = (r as any).temp_id || undefined;
+            const key = dbId || tempId;
+            if (!key) continue;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            normalized.push({ ...r, db_id: dbId, temp_id: tempId });
+          }
+          (state as any).savedRecipes = normalized as any;
+        } catch {
+          // ignore normalization errors
+        }
+      },
     }
   )
 );

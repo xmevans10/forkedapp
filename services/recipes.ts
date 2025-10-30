@@ -4,7 +4,7 @@
  */
 
 import { supabase } from './supabase';
-import type { Recipe, RecipeInsert, RecipeUpdate } from '@types/database';
+import type { Recipe, RecipeInsert, RecipeUpdate } from 'types/database';
 import { isValidUUID } from '@utils/index';
 import { createNotification } from './notifications';
 
@@ -302,6 +302,10 @@ export async function unsaveRecipe(recipeId: string, userId: string): Promise<bo
  */
 export async function isRecipeSaved(recipeId: string, userId: string): Promise<boolean> {
   try {
+    if (!isValidUUID(recipeId) || !isValidUUID(userId)) {
+      console.warn('Invalid UUID for saved check:', { recipeId, userId });
+      return false;
+    }
     const { data, error } = await supabase
       .from('saves')
       .select('*')
@@ -352,8 +356,12 @@ export async function getUserRecipes(
   includePrivate: boolean = false,
   limit: number = 20, 
   offset: number = 0
-): Promise<Recipe[]> {
+): Promise<any[]> {
   try {
+    if (!isValidUUID(userId)) {
+      console.warn('Invalid UUID for user recipes lookup:', userId);
+      return [];
+    }
     let query = supabase
       .from('recipes')
       .select('id, title, description, caption, image_url, style, difficulty, dietary_tags, prep_time, cook_time, servings, meal_type, spice_level, course_type, custom_tags, is_public, created_at')
@@ -390,6 +398,10 @@ export async function getSavedRecipes(
   offset: number = 0
 ): Promise<Recipe[]> {
   try {
+    if (!isValidUUID(userId)) {
+      console.warn('Invalid UUID for saved recipes lookup:', userId);
+      return [];
+    }
     const { data, error } = await supabase
       .from('saves')
       .select('recipe_id, recipes(*)')
@@ -403,7 +415,8 @@ export async function getSavedRecipes(
     }
 
     // Extract recipes from the join
-    return data?.map(item => item.recipes).filter(Boolean) as Recipe[] || [];
+    const recipes = (data || []).map((item: any) => item.recipes).filter(Boolean);
+    return recipes as unknown as Recipe[];
   } catch (error) {
     console.error('getSavedRecipes failed:', error);
     return [];
@@ -419,9 +432,10 @@ export async function getRecipeFeed(
   offset: number = 0
 ): Promise<any[]> {
   try {
+    const uid = userId && isValidUUID(userId) ? userId : null;
     const { data, error } = await supabase
       .rpc('get_recipe_feed', {
-        p_user_id: userId || null,
+        p_user_id: uid,
         p_limit: limit,
         p_offset: offset
       });
@@ -447,6 +461,10 @@ export async function getFollowingFeed(
   offset: number = 0
 ): Promise<any[]> {
   try {
+    if (!isValidUUID(userId)) {
+      console.warn('Invalid UUID for following feed:', userId);
+      return [];
+    }
     // First, fetch the user IDs being followed
     const { data: followData, error: followError } = await supabase
       .from('follows')
@@ -476,7 +494,6 @@ export async function getFollowingFeed(
         user_id,
         title,
         description,
-        prompt,
         image_url,
         difficulty,
         style,
@@ -504,15 +521,18 @@ export async function getFollowingFeed(
     }
 
     // Transform the data to match the expected format
-    return data?.map(recipe => ({
-      ...recipe,
-      author_username: recipe.users?.username,
-      author_display_name: recipe.users?.display_name,
-      author_avatar_url: recipe.users?.avatar_url,
+    return (data || []).map((recipe: any) => {
+      const userInfo = Array.isArray(recipe.users) ? recipe.users[0] : recipe.users;
+      return {
+        ...recipe,
+        author_username: userInfo?.username,
+        author_display_name: userInfo?.display_name,
+        author_avatar_url: userInfo?.avatar_url,
       likes_count: recipe.likes?.length || 0,
       is_liked: false, // TODO: Check if current user liked this
       is_saved: false, // TODO: Check if current user saved this
-    })) || [];
+      };
+    });
   } catch (error) {
     console.error('getFollowingFeed failed:', error);
     return [];
@@ -584,7 +604,7 @@ export async function getDraftRecipes(
   userId: string,
   limit: number = 20,
   offset: number = 0
-): Promise<Recipe[]> {
+): Promise<any[]> {
   try {
     // Selective columns to reduce payload
     const { data, error } = await supabase
@@ -721,7 +741,7 @@ export async function createRemix(
     }
 
     // Check if remix already exists
-    const { data: existing, error: checkError } = await supabase
+    const { data: existing, error: _checkError } = await supabase
       .from('remixes')
       .select('id')
       .eq('original_recipe_id', originalRecipeId)
@@ -840,7 +860,7 @@ export async function getRemixSource(recipeId: string): Promise<Recipe | null> {
 export async function getRemixes(
   originalRecipeId: string,
   limit: number = 10
-): Promise<Recipe[]> {
+): Promise<any[]> {
   try {
     // Validate UUID
     if (!isValidUUID(originalRecipeId)) {
