@@ -321,11 +321,6 @@ const configureGoogleSignIn = () => {
   const webClientId = Constants.expoConfig?.extra?.GOOGLE_WEB_CLIENT_ID;
   
   // Log configuration values for debugging
-  console.log('🔧 Google Sign-In Configuration:');
-  console.log('  - GOOGLE_IOS_CLIENT_ID:', iosClientId ? '✓ Set' : '✗ Missing');
-  console.log('  - GOOGLE_ANDROID_CLIENT_ID:', androidClientId ? '✓ Set' : '✗ Missing');
-  console.log('  - GOOGLE_WEB_CLIENT_ID:', webClientId ? '✓ Set' : '✗ Missing');
-  
   // Only configure if we have the required client IDs
   if (!webClientId) {
     console.warn('⚠️ Google Sign-in not configured: Missing GOOGLE_WEB_CLIENT_ID');
@@ -342,7 +337,6 @@ const configureGoogleSignIn = () => {
     forceCodeForRefreshToken: true,
   });
   
-  console.log('✅ Google Sign-In SDK configured successfully');
 };
 
 // Initialize Google Sign-In
@@ -353,18 +347,12 @@ configureGoogleSignIn();
  */
 export const signInWithGoogle = async (): Promise<AuthResponse> => {
   try {
-    console.log('🔐 Starting Google Sign-In...');
-    
     // Check if Google Play Services are available (Android)
     await GoogleSignin.hasPlayServices();
 
     // Sign in with Google
     const result = await GoogleSignin.signIn();
     const { idToken, user } = result;
-    
-    console.log('🔐 Google Sign-In response received');
-    console.log('  - User:', user ? `${user.name} (${user.email})` : 'No user data');
-    console.log('  - ID Token:', idToken ? '✓ Received' : '✗ Missing');
 
     if (!idToken) {
       console.error('❌ No ID token received from Google');
@@ -373,7 +361,6 @@ export const signInWithGoogle = async (): Promise<AuthResponse> => {
     }
 
     // Sign in to Supabase with Google credential
-    console.log('🔗 Authenticating with Supabase...');
     const { data, error } = await supabase.auth.signInWithIdToken({
       provider: 'google',
       token: idToken,
@@ -383,8 +370,6 @@ export const signInWithGoogle = async (): Promise<AuthResponse> => {
       console.error('❌ Supabase authentication error:', error);
       return { user: null, error };
     }
-    
-    console.log('✅ Supabase authentication successful');
 
     if (!data.user) {
       return { user: null, error: new Error('Google sign in failed') };
@@ -404,18 +389,15 @@ export const signInWithGoogle = async (): Promise<AuthResponse> => {
 
     // If no user profile exists, create one
     if (!userData) {
-      console.log('📝 Creating new user profile...');
       const newUser = await createOAuthUserProfile(
         data.user.id,
         data.user.email || user.email || '',
         user.name || null,
         user.photo || null
       );
-      console.log('✅ User profile created successfully');
       return newUser;
     }
 
-    console.log('✅ Sign in with Google completed successfully');
     return { user: userData, error: null };
   } catch (error: any) {
     console.error('❌ Sign in with Google error:', error);

@@ -43,6 +43,10 @@ export const VALIDATION = {
 // Bot configuration
 export const BOT_USER_ID = process.env.BOT_USER_ID || 'facbfa0d-60b0-43c2-8fb2-28d8192f5670';
 
+// Push notification configuration
+export const FCM_SERVER_KEY = process.env.FCM_SERVER_KEY || '';
+export const EXPO_ACCESS_TOKEN = process.env.EXPO_ACCESS_TOKEN || '';
+
 // Feature flags (can be toggled for testing)
 export const FEATURES = {
   ENABLE_ANALYTICS: false, // Will enable later

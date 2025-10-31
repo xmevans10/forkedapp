@@ -10,8 +10,8 @@ export * from './billing';
 export type UUID = string;
 
 // Recipe types
-// Note: lowercase to match database.ts and RecipeSchema
-export type Difficulty = 'easy' | 'medium' | 'hard';
+// Note: RecipeDifficulty is now the canonical type from database.ts (string-based)
+// Use: RecipeDifficulty, RECIPE_DIFFICULTY_LEVELS, DIFFICULTY_LABELS, isValidDifficulty
 export type MealType = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
 
 // Theme types

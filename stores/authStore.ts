@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, validateSchemaHealth } from '@services/supabase';
 import * as authService from '@services/auth';
 import * as userService from '@services/user';
@@ -120,28 +121,67 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           console.warn(`[Auth Store] Trimmed session payload is ${sessionSizeKB.toFixed(2)} KB (approaching 2 KB SecureStore limit)`);
           logTelemetry('securestore_payload_warning', { size_kb: sessionSizeKB, trimmed: true });
         } else {
-          console.log(`[Auth Store] Session stored: ${sessionSizeKB.toFixed(2)} KB`);
         }
         
         await SecureStore.setItemAsync(SESSION_KEY, sessionStr);
       } else {
-        set({ isLoading: false, isInitialized: true });
+        // No session - check AsyncStorage for local onboarding completion
+        const localOnboarding = await AsyncStorage.getItem('hasCompletedOnboarding');
+        set({ 
+          isLoading: false, 
+          isInitialized: true,
+          hasCompletedOnboarding: localOnboarding === 'true',
+        });
       }
 
       // 7. Set up auth state listener
       supabase.auth.onAuthStateChange(async (event, session) => {
-        console.log('Auth state changed:', event);
 
         if (event === 'SIGNED_IN' && session) {
           const { user, error } = await authService.getCurrentUser();
           if (!error && user) {
-            set({ 
-              session, 
-              user, 
-              isAuthenticated: true, 
-              isLoading: false,
-              hasCompletedOnboarding: user.has_completed_onboarding ?? false,
-            });
+            // Check if user completed onboarding locally but not in database
+            const localOnboarding = await AsyncStorage.getItem('hasCompletedOnboarding');
+            const shouldSyncOnboarding = localOnboarding === 'true' && !user.has_completed_onboarding;
+            
+            if (shouldSyncOnboarding) {
+              // Sync local onboarding completion to database
+              try {
+                const { data: updatedUser } = await userService.completeOnboarding(user.id, {
+                  has_completed_onboarding: true,
+                });
+                if (updatedUser) {
+                  set({ 
+                    session, 
+                    user: updatedUser, 
+                    isAuthenticated: true, 
+                    isLoading: false,
+                    hasCompletedOnboarding: true,
+                  });
+                  // Clear local storage since it's now in database
+                  await AsyncStorage.removeItem('hasCompletedOnboarding');
+                }
+              } catch (syncError) {
+                console.error('Error syncing onboarding to database:', syncError);
+                // Continue with user data even if sync fails
+                set({ 
+                  session, 
+                  user, 
+                  isAuthenticated: true, 
+                  isLoading: false,
+                  hasCompletedOnboarding: user.has_completed_onboarding ?? false,
+                });
+              }
+            } else {
+              set({ 
+                session, 
+                user, 
+                isAuthenticated: true, 
+                isLoading: false,
+                hasCompletedOnboarding: user.has_completed_onboarding ?? false,
+              });
+            }
+            
             setSentryUser(user.id, session.user.email, user.username);
             
             // Persist session (trimmed to fit SecureStore 2KB limit)
@@ -329,14 +369,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return { error: new Error('No user logged in') };
       }
 
-      console.log('=== AUTH STORE UPDATE DEBUG ===');
-      console.log('Current user before update:', user);
-      console.log('Updates being applied:', updates);
-      console.log('Bio in updates:', updates.bio);
 
       const { user: updatedUser, error } = await authService.updateProfile(user.id, updates);
 
-      console.log('Auth service response:', { updatedUser, error });
 
       if (error) {
         console.error('Auth service error:', error);
@@ -344,14 +379,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
 
       if (updatedUser) {
-        console.log('Setting new user state:', updatedUser);
-        console.log('New bio value:', updatedUser.bio);
         set({ user: updatedUser });
-        
-        // Verify state was set
-        const { user: currentUser } = get();
-        console.log('User state after set:', currentUser);
-        console.log('Bio in state after set:', currentUser?.bio);
       }
 
       return { error: null };

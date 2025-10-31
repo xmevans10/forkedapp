@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Text, TextArea } from '@components/base';
-import { TrendingRecipes } from './TrendingRecipes';
+import { TrendingRecipes, ImageStyleSelector } from './';
 import { useTheme } from '@contexts';
 import { RANDOM_PROMPTS } from '@constants';
 
 const MAX_PROMPT_LENGTH = 500;
 
 interface AIRecipeFormProps {
-  onGenerate: (prompt: string) => Promise<void>;
+  onGenerate: (prompt: string, imageStyle: string) => Promise<void>;
   isGenerating: boolean;
   error: string | null;
   trendingRecipes: any[];
@@ -18,6 +18,7 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
   const { colors } = useTheme();
   const [prompt, setPrompt] = useState('');
   const [validationError, setValidationError] = useState('');
+  const [selectedImageStyle, setSelectedImageStyle] = useState('professional');
 
   // Form validation
   const isPromptValid = prompt.trim().length >= 3; // Reduced from 10 to 3 characters
@@ -36,7 +37,7 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
     if (!canGenerate) return;
 
     try {
-      await onGenerate(prompt.trim());
+      await onGenerate(prompt.trim(), selectedImageStyle);
       setPrompt(''); // Clear on success
     } catch (err) {
       console.error('Generation error:', err);
@@ -130,6 +131,12 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
           </TextArea>
         </View>
       </View>
+
+      {/* Image Style Selector */}
+      <ImageStyleSelector
+        selectedStyle={selectedImageStyle}
+        onStyleChange={setSelectedImageStyle}
+      />
 
       {/* Trending Recipes */}
       {!isGenerating && (

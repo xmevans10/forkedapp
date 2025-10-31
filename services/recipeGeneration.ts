@@ -67,21 +67,10 @@ export interface GeneratedRecipe {
 
 export interface RecipeGenerationOptions {
   prompt: string;
-  style: string;
+  imageStyle?: string;
   dietaryTags: string[];
   servings?: number;
 }
-
-// Recipe styles available for selection
-export const RECIPE_STYLES: RecipeStyle[] = [
-  { id: 'italian', name: 'Italian', description: 'Classic Italian cuisine' },
-  { id: 'asian', name: 'Asian', description: 'Asian-inspired dishes' },
-  { id: 'mexican', name: 'Mexican', description: 'Traditional Mexican flavors' },
-  { id: 'comfort', name: 'Comfort Food', description: 'Hearty, comforting meals' },
-  { id: 'healthy', name: 'Healthy', description: 'Nutritious and balanced' },
-  { id: 'quick', name: 'Quick & Easy', description: 'Fast to prepare' },
-  { id: 'fancy', name: 'Fine Dining', description: 'Elegant, restaurant-quality' },
-];
 
 // Dietary tags for filtering
 export const DIETARY_TAGS: DietaryTag[] = [
@@ -175,9 +164,6 @@ async function retryWithBackoff<T>(
       
       // Calculate delay with exponential backoff + jitter
       const delay = baseDelay * Math.pow(2, attempt) + Math.random() * 1000;
-      if (__DEV__) {
-        console.log(`Attempt ${attempt + 1} failed, retrying in ${Math.round(delay)}ms...`);
-      }
       
       await new Promise(resolve => setTimeout(resolve, delay));
     }
@@ -209,10 +195,6 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
     const startTime = Date.now();
     
     try {
-      if (__DEV__) {
-        console.log(`Trying model: ${modelNames[i]}`);
-      }
-      
       const result = await models[i].generateContent(fullPrompt);
       const response = await result.response;
       const text = response.text();
@@ -223,10 +205,6 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
       // Parse the JSON response
       const recipe = JSON.parse(cleanedText) as GeneratedRecipe;
       
-      if (__DEV__) {
-        console.log(`Success with model: ${modelNames[i]}`);
-      }
-      
       // Log success telemetry and reset failure counter
       logGeminiRequest('text', modelNames[i], startTime, true);
       await recordTextSuccess();
@@ -236,10 +214,6 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
     } catch (error) {
       lastError = error as Error;
       const errorType = categorizeError(lastError);
-      
-      if (__DEV__) {
-        console.log(`Model ${modelNames[i]} failed:`, error instanceof Error ? error.message : 'Unknown error');
-      }
       
       // Log failure telemetry
       logGeminiRequest('text', modelNames[i], startTime, false, errorType, lastError.message);
@@ -286,20 +260,11 @@ export async function generateRecipeWithQuotaCheck(
   const recipe = await generateRecipe(options);
   
   // Audit log (dev only): Verify Gemini emits 'name' field in ingredients
-  if (__DEV__) {
-    console.log('[RecipeGeneration] Gemini response audit:', JSON.stringify({
-      title: recipe.title,
-      ingredientsCount: recipe.ingredients?.length || 0,
-      firstIngredient: recipe.ingredients?.[0] || null,
-      ingredientFields: recipe.ingredients?.[0] ? Object.keys(recipe.ingredients[0]) : [],
-    }, null, 2));
-  }
-
-  // Debug logging removed - was causing fs module errors in React Native
+  // Removed for production
   
   // 3. Log usage for billing (estimate token counts and cost)
   // Gemini doesn't always provide token counts, so we estimate based on text length
-  const promptLength = options.prompt.length + (options.style?.length || 0);
+  const promptLength = options.prompt.length + (options.imageStyle?.length || 0);
   const responseLength = JSON.stringify(recipe).length;
   const estimatedInputTokens = Math.ceil(promptLength / 4); // ~4 chars/token
   const estimatedOutputTokens = Math.ceil(responseLength / 4);
@@ -311,7 +276,7 @@ export async function generateRecipeWithQuotaCheck(
     inputTokens: estimatedInputTokens,
     outputTokens: estimatedOutputTokens,
     costUsd,
-    style: options.style,
+    imageStyle: options.imageStyle,
     dietaryTags: options.dietaryTags,
   });
   
@@ -348,7 +313,7 @@ function isQuotaError(error: Error): boolean {
   const msg = error.message.toLowerCase();
   
   // Log the full error structure for debugging
-  logDetailedError(error, 'QuotaErrorCheck', 'unknown');
+  if (__DEV__) { logDetailedError(error, "QuotaErrorCheck", "unknown"); }
   
   // Check for explicit quota-related keywords
   const hasQuotaKeywords = (
@@ -369,7 +334,6 @@ function isQuotaError(error: Error): boolean {
   const isQuota = hasQuotaKeywords || hasQuotaStatus;
   
   if (__DEV__) {
-    console.log(`[QuotaErrorCheck] Result: ${isQuota} (keywords: ${hasQuotaKeywords}, status: ${hasQuotaStatus})`);
   }
   
   return isQuota;
@@ -477,9 +441,6 @@ export async function regenerateRecipeImage(
     // 1. Check if image generation is currently allowed (API quota)
     const { allowed, reason, nextRetryTime } = await isImageGenerationAllowed();
     if (!allowed) {
-      if (__DEV__) {
-        console.log(`[ImageRetry] Blocked by API quota: ${reason}`);
-      }
       return {
         success: false,
         skipped: true,
@@ -500,10 +461,7 @@ export async function regenerateRecipeImage(
       await updateRecipe(recipeId, { image_url: result.imageUrl });
       
       // Usage logging moved to Flux layer to avoid duplication
-      
-      if (__DEV__) {
-        console.log(`[ImageRetry] Successfully regenerated image for recipe ${recipeId}`);
-      }
+
       return result;
     }
     
@@ -524,7 +482,8 @@ export async function regenerateRecipeImage(
  */
 export async function generateRecipeImageWithQuotaCheck(
   userId: string,
-  recipe: GeneratedRecipe
+  recipe: GeneratedRecipe,
+  imageStyle: string = 'professional'
 ): Promise<{ 
   success: boolean; 
   imageUrl?: string; 
@@ -536,9 +495,18 @@ export async function generateRecipeImageWithQuotaCheck(
   try {
     // Generate image (quota checks removed)
     // Note: No recipeId available in this context, only userId
-    const result = await generateRecipeImageWithFlux(recipe, userId);
+    const result = await generateRecipeImageWithFlux(recipe, userId, undefined, imageStyle);
     
-    // Telemetry handled in Flux layer after successful generation
+    // Log billing for successful image generation (single point of logging)
+    if (result.success && userId) {
+      const costUsd = calculateImageCost();
+      await logUsage(userId, 'image_generated', {
+        modelName: 'flux-pro-1.1',
+        costUsd,
+      });
+      
+      logImageCost(userId, 'flux-pro-1.1', {}, costUsd);
+    }
     
     return result;
   } catch (error) {
@@ -560,7 +528,8 @@ export async function generateRecipeImageWithQuotaCheck(
 export async function generateRecipeImageWithFlux(
   recipe: GeneratedRecipe,
   userId?: string,
-  recipeId?: string
+  recipeId?: string,
+  imageStyle: string = 'professional'
 ): Promise<{ 
   success: boolean; 
   imageUrl?: string; 
@@ -574,9 +543,6 @@ export async function generateRecipeImageWithFlux(
     const allowedCheck = await isImageGenerationAllowed();
     if (!allowedCheck.allowed) {
       const reason = allowedCheck.reason || 'quota-cooldown';
-      if (__DEV__) {
-        console.log(`[Flux Image Generation] Skipped (API quota): ${reason}`);
-      }
       logImageGenerationSkipped(reason, allowedCheck.nextRetryTime);
       
       return {
@@ -588,17 +554,11 @@ export async function generateRecipeImageWithFlux(
       };
     }
 
-    if (__DEV__) {
-      console.log('Generating image with Black Forest Labs Flux1.1 Pro...');
-    }
     
     // Use Flux for image generation
-    const result = await generateFluxRecipeImage(recipe.title, recipe.style, userId, recipeId);
+    const result = await generateFluxRecipeImage(recipe.title, recipe.style, userId, recipeId, imageStyle);
     
     if (result.success && result.imageUrl) {
-      if (__DEV__) {
-        console.log('✅ Image generated successfully with Flux1.1 Pro');
-      }
       await recordImageSuccess();
       
       // Telemetry for cost is handled by wrapper functions to avoid duplication
@@ -608,9 +568,6 @@ export async function generateRecipeImageWithFlux(
         imageUrl: result.imageUrl,
       };
     } else {
-      if (__DEV__) {
-        console.log(`⚠️ Flux image generation failed: ${result.error}`);
-      }
       await recordImageFailure();
       
       // Telemetry for cost is handled by wrapper functions to avoid duplication

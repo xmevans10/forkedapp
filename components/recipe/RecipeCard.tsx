@@ -7,8 +7,8 @@ import { useRouter } from 'expo-router';
 import { recipeTokens } from '@constants/recipeTokens';
 import { formatLikeCount } from '@utils/formatting';
 import { useFadeInUp, usePressFeedback } from '@hooks/useRecipeAnimations';
+import { RecipeDifficulty } from '@types';
 
-export type Difficulty = 1 | 2 | 3 | 4;
 export type MealType = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' | undefined;
 
 export interface Recipe {
@@ -27,7 +27,7 @@ export interface Recipe {
   cookTime?: number;
   timeMinutes?: number; // total
   servings?: number;
-  difficulty?: Difficulty;
+  difficulty?: RecipeDifficulty;
   dietaryTags?: string[]; // e.g., ['Vegan', 'Gluten-Free']
   remixedFromId?: string;
   remixedFromTitle?: string;

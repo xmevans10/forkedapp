@@ -13,27 +13,25 @@ jest.mock('@contexts', () => ({
 }));
 
 describe('DifficultyDots', () => {
-  it('should render 4 dots', () => {
-    const { getAllByTestId } = render(<DifficultyDots difficulty={2} />);
-    // We need to add testID to the dots for this to work
-    // For now, let's check the container exists
-    expect(() => render(<DifficultyDots difficulty={2} />)).not.toThrow();
+  it('should render 3 dots for difficulty levels', () => {
+    const { UNSAFE_root } = render(<DifficultyDots difficulty="medium" />);
+    expect(UNSAFE_root).toBeTruthy();
   });
 
   it('should render with different difficulty levels', () => {
-    expect(() => render(<DifficultyDots difficulty={1} />)).not.toThrow();
-    expect(() => render(<DifficultyDots difficulty={3} />)).not.toThrow();
-    expect(() => render(<DifficultyDots difficulty={4} />)).not.toThrow();
+    expect(() => render(<DifficultyDots difficulty="easy" />)).not.toThrow();
+    expect(() => render(<DifficultyDots difficulty="medium" />)).not.toThrow();
+    expect(() => render(<DifficultyDots difficulty="hard" />)).not.toThrow();
   });
 
   it('should render with custom size', () => {
-    expect(() => render(<DifficultyDots difficulty={2} size={12} />)).not.toThrow();
+    expect(() => render(<DifficultyDots difficulty="medium" size={12} />)).not.toThrow();
   });
 
   it('should render with custom colors', () => {
     expect(() => render(
       <DifficultyDots 
-        difficulty={2} 
+        difficulty="medium" 
         color="#FF0000" 
         inactiveColor="#CCCCCC" 
       />

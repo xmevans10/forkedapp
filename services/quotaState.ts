@@ -51,7 +51,7 @@ const cloneState = (state: QuotaState): QuotaState => ({
   textGeneration: { ...state.textGeneration },
 });
 
-const sanitizeState = (raw: any): QuotaState => {
+export const sanitizeState = (raw: any): QuotaState => {
   if (!raw || typeof raw !== 'object') {
     return createDefaultState();
   }
@@ -83,7 +83,7 @@ const sanitizeState = (raw: any): QuotaState => {
 };
 
 // In-memory cache to avoid excessive AsyncStorage reads
-let cachedState: QuotaState | null = null;
+export let cachedState: QuotaState | null = null;
 
 /**
  * Load quota state from AsyncStorage
@@ -170,7 +170,6 @@ export async function recordImageSuccess(): Promise<void> {
   const state = await loadState();
 
   if (state.imageGeneration.consecutiveFailures > 0 || state.imageGeneration.autoDisabled) {
-    console.log('[QuotaState] Image generation successful, resetting failure counter');
   }
 
   state.imageGeneration.consecutiveFailures = 0;
@@ -198,7 +197,6 @@ export async function syncQuotaFromEntitlements(source: 'billing' | 'diagnostics
   const state = await loadState();
 
   if (state.imageGeneration.autoDisabled || state.imageGeneration.consecutiveFailures > 0) {
-    console.log('[QuotaState] Syncing quota from entitlements and clearing local failures');
   }
 
   state.imageGeneration.autoDisabled = false;
@@ -244,7 +242,6 @@ export async function isImageGenerationAllowed(): Promise<{
 
   if (elapsed >= GEMINI_QUOTA.COOLDOWN_MS) {
     // Cooldown elapsed - auto-recover
-    console.log('[QuotaState] Cooldown elapsed, attempting auto-recovery');
     state.imageGeneration.autoDisabled = false;
     state.imageGeneration.consecutiveFailures = 0;
     await saveState(state);
@@ -292,8 +289,8 @@ export async function getQuotaState(): Promise<QuotaState> {
  * Reset quota state (for manual recovery)
  */
 export async function resetQuotaState(): Promise<void> {
-  console.log('[QuotaState] Manually resetting quota state');
   const resetState = createDefaultState();
+  cachedState = resetState; // Clear cache and set to reset state
   await saveState(resetState);
 
   logTelemetry('gemini_quota_manual_reset', {
@@ -305,7 +302,6 @@ export async function resetQuotaState(): Promise<void> {
  * Force enable image generation (override auto-disable)
  */
 export async function forceEnableImageGeneration(): Promise<void> {
-  console.log('[QuotaState] Force enabling image generation');
   const state = await loadState();
 
   state.imageGeneration.autoDisabled = false;

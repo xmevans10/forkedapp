@@ -1,0 +1,33 @@
+## Testing Requirements
+
+### Before Making Changes
+1. **Run tests first**: `npm test` to see current state
+2. **Run in watch mode during development**: `npm run test:watch`
+3. **Check specific areas**: `npm run test:quota` for quota-related changes
+
+### When Adding New Features
+1. **Write tests for business logic** - Money handling, calculations, validation
+2. **Write tests for utilities** - Formatting, data transformations
+3. **Write tests for critical paths** - User flows that affect revenue/data
+
+### Before Committing
+1. **All tests must pass**: Don't commit with failing tests (unless fixing tests is the commit)
+2. **Update tests when changing behavior**: If you change how something works, update the test
+3. **Use tests as documentation**: New developers should understand code by reading tests
+
+### Test Categories Priority
+1. **🔴 Critical**: Billing, money handling, payment processing
+2. **🟡 Important**: Data validation, formatting, analytics tracking
+3. **🟢 Nice to have**: UI component rendering, edge cases
+
+### When Tests Fail
+1. **Don't ignore failures** - They're catching real bugs
+2. **Fix infrastructure first** - If setup is broken, fix that before adding new tests
+3. **Ask for help** - Test failures are often faster to fix with help than debugging in production
+
+### Testing Workflow
+- Run `npm test` before starting work to ensure baseline
+- Use `npm run test:watch` while coding to see failures immediately
+- When fixing bugs: write test → confirm it fails → fix code → confirm it passes
+
+alwaysApply: true

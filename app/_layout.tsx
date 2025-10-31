@@ -12,9 +12,15 @@ import { useEffect } from 'react';
 import { initSentry } from '@services/sentry';
 import NetInfo from '@react-native-community/netinfo';
 import { ErrorBoundary } from '@components/base';
+import { initializePushNotifications } from '@services/pushNotifications';
 
 // Initialize Sentry error monitoring on app start
 initSentry();
+
+// Initialize push notifications
+initializePushNotifications().catch(error => {
+  console.error('Failed to initialize push notifications:', error);
+});
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -44,7 +50,6 @@ export default function RootLayout() {
       try {
         const alreadyMigrated = await AsyncStorage.getItem(migrationKey);
         if (alreadyMigrated) {
-          console.log('[Migration] Skipped - already ran for user:', user.id);
           const { logTelemetry } = await import('@utils/telemetry');
           logTelemetry('migration_skipped', { user_id: user.id, reason: 'already_migrated' });
           return;
@@ -55,7 +60,6 @@ export default function RootLayout() {
         // Run migration (idempotent by design)
         const result = await migrateLocalDraftsToDb();
         if (result.total > 0) {
-          console.log('[Migration] Synced drafts to cloud:', result);
         }
 
         // Mark as migrated for this user
@@ -86,7 +90,6 @@ export default function RootLayout() {
 
     const unsubscribe = NetInfo.addEventListener(state => {
       if (state.isConnected && state.isInternetReachable) {
-        console.log('[Sync] Network online, processing queue...');
         useRecipeStore.getState().processSyncQueue();
       }
     });
@@ -104,10 +107,20 @@ export default function RootLayout() {
     const inAuthGroup = segments.includes('(tabs)');
     const inAuthScreens = segments.includes('auth');
     const inOnboarding = segments.includes('onboarding');
-    
+    const inIndex = segments.includes('index');
+
     // Allowed routes for authenticated users outside of tabs
-    const protectedRoutes = ['settings', 'generating', 'recipe', 'recipe-preview', 'edit-profile', 'user', 'followers-following', 'searchresults'];
+    const protectedRoutes = ['generating', 'recipe', 'recipe-preview', 'edit-profile', 'user', 'followers-following', 'searchresults'];
     const inProtectedRoute = segments.some(segment => protectedRoutes.includes(segment));
+
+    // Allow access to legal screens (terms/privacy) even when not authenticated
+    const inLegalScreen = segments.includes('settings') && (segments.includes('terms') || segments.includes('privacy'));
+
+    // TEMP: Force onboarding on app launch for testing, but not after completion
+    if (!inOnboarding && (inIndex || inAuthScreens) && !hasCompletedOnboarding) {
+      router.replace('/onboarding');
+      return;
+    }
 
     if (!isAuthenticated && inAuthGroup) {
       // User is not authenticated but trying to access protected routes
@@ -115,12 +128,21 @@ export default function RootLayout() {
     } else if (isAuthenticated && !hasCompletedOnboarding && !inOnboarding) {
       // User is authenticated but hasn't completed onboarding
       router.replace('/onboarding');
-    } else if (isAuthenticated && hasCompletedOnboarding && inOnboarding) {
-      // User has completed onboarding but is on onboarding screen, redirect to tabs
-      router.replace('/(tabs)');
-    } else if (isAuthenticated && !inAuthGroup && !inAuthScreens && !inProtectedRoute && !inOnboarding && segments.length > 0) {
+    } else if (hasCompletedOnboarding && inOnboarding) {
+      // User has completed onboarding but is on onboarding screen
+      if (isAuthenticated) {
+        // User is logged in - redirect to tabs
+        router.replace('/(tabs)');
+      } else {
+        // User is not logged in - redirect to auth
+        router.replace('/auth');
+      }
+    } else if (isAuthenticated && !inAuthGroup && !inAuthScreens && !inProtectedRoute && !inLegalScreen && !inOnboarding && segments.length > 0) {
       // User is authenticated but not in any defined route, redirect to home
       router.replace('/(tabs)');
+    } else if (!isAuthenticated && hasCompletedOnboarding && !inAuthScreens && !inLegalScreen && !inOnboarding && segments.length > 0) {
+      // User has completed onboarding but not logged in - redirect to auth
+      router.replace('/auth');
     }
   }, [isAuthenticated, hasCompletedOnboarding, segments, isInitialized]);
 

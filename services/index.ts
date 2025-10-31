@@ -12,4 +12,5 @@ export * from './search';
 export * from './comments';
 export * from './sentry';
 export * from './notifications';
+export * from './pushNotifications';
 export * from './cleanup';

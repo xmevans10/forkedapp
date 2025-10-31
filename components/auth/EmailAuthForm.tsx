@@ -7,7 +7,7 @@ import { resetPassword } from '@services/auth';
 import { logTelemetry } from '@utils/telemetry';
 
 interface EmailAuthFormProps {
-  onSuccess?: () => void;
+  onSuccess?: (mode: 'signin' | 'signup') => void;
 }
 
 type AuthMode = 'signin' | 'signup';
@@ -95,7 +95,7 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
         Alert.alert(
           'Success!',
           'Your account has been created.',
-          [{ text: 'OK', onPress: onSuccess }]
+          [{ text: 'OK', onPress: () => onSuccess?.('signup') }]
         );
       }
     } else {
@@ -108,7 +108,7 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
           Alert.alert('Login Error', error.message);
         }
       } else {
-        onSuccess?.();
+        onSuccess?.('signin');
       }
     }
   };

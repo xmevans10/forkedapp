@@ -1,4 +1,6 @@
 import { supabase } from './supabase';
+import { sendPushNotificationToUser, getNotificationCategoryForType, type PushNotificationType } from './pushNotifications';
+import { FEATURES } from '@constants/config';
 
 export interface Notification {
   id: string;
@@ -23,6 +25,93 @@ export interface NotificationInsert {
   actor_id: string;
   recipe_id?: string;
   comment_id?: string;
+}
+
+export interface NotificationPreferences {
+  push_enabled: boolean;
+  likes_enabled: boolean;
+  comments_enabled: boolean;
+  follows_enabled: boolean;
+  remixes_enabled: boolean;
+  recipe_ready_enabled: boolean;
+  weekly_digest_enabled: boolean;
+  quiet_hours_start?: string; // HH:MM format
+  quiet_hours_end?: string; // HH:MM format
+}
+
+export interface NotificationPreferencesUpdate {
+  push_enabled?: boolean;
+  likes_enabled?: boolean;
+  comments_enabled?: boolean;
+  follows_enabled?: boolean;
+  remixes_enabled?: boolean;
+  recipe_ready_enabled?: boolean;
+  weekly_digest_enabled?: boolean;
+  quiet_hours_start?: string | null;
+  quiet_hours_end?: string | null;
+}
+
+/**
+ * Generate push notification payload from a notification
+ */
+export function generatePushNotificationPayload(notification: Notification): { title: string; body: string; data: any; categoryId?: string } | null {
+  const actorName = notification.actor_display_name || notification.actor_username || 'Someone';
+
+  switch (notification.type) {
+    case 'follow':
+      return {
+        title: 'New Follower',
+        body: `${actorName} started following you`,
+        data: {
+          type: 'follow' as PushNotificationType,
+          userId: notification.actor_id,
+          notificationId: notification.id,
+        },
+        categoryId: getNotificationCategoryForType('follow'),
+      };
+
+    case 'like':
+      return {
+        title: 'Recipe Liked',
+        body: `${actorName} liked your ${notification.recipe_title ? `"${notification.recipe_title}"` : 'recipe'}`,
+        data: {
+          type: 'like' as PushNotificationType,
+          recipeId: notification.recipe_id,
+          userId: notification.actor_id,
+          notificationId: notification.id,
+        },
+        categoryId: getNotificationCategoryForType('like'),
+      };
+
+    case 'comment':
+      return {
+        title: 'New Comment',
+        body: `${actorName} commented on your ${notification.recipe_title ? `"${notification.recipe_title}"` : 'recipe'}`,
+        data: {
+          type: 'comment' as PushNotificationType,
+          recipeId: notification.recipe_id,
+          userId: notification.actor_id,
+          notificationId: notification.id,
+        },
+        categoryId: getNotificationCategoryForType('comment'),
+      };
+
+    case 'remix':
+      return {
+        title: 'Recipe Remixed',
+        body: `${actorName} remixed your ${notification.recipe_title ? `"${notification.recipe_title}"` : 'recipe'}`,
+        data: {
+          type: 'remix' as PushNotificationType,
+          recipeId: notification.recipe_id,
+          userId: notification.actor_id,
+          notificationId: notification.id,
+        },
+        categoryId: getNotificationCategoryForType('remix'),
+      };
+
+    default:
+      return null;
+  }
 }
 
 /**
@@ -58,6 +147,27 @@ export async function createNotification(notification: NotificationInsert): Prom
       actor_avatar_url: data.actor?.avatar_url,
       recipe_title: data.recipe?.title,
     };
+
+    // Send push notification if enabled
+    if (FEATURES.ENABLE_PUSH_NOTIFICATIONS) {
+      try {
+        // Check if user should receive this type of notification
+        const shouldSend = await shouldSendNotification(notification.user_id, notification.type);
+        if (shouldSend) {
+          // Generate push notification payload
+          const pushPayload = generatePushNotificationPayload(transformedNotification);
+          if (pushPayload) {
+            // Send push notification asynchronously (don't block the response)
+            sendPushNotificationToUser(notification.user_id, pushPayload).catch(error => {
+              console.error('Error sending push notification:', error);
+            });
+          }
+        }
+      } catch (pushError) {
+        // Don't fail the notification creation if push fails
+        console.error('Error in push notification logic:', pushError);
+      }
+    }
 
     return transformedNotification;
   } catch (error) {
@@ -191,6 +301,95 @@ export async function deleteNotification(notificationId: string): Promise<boolea
     return true;
   } catch (error) {
     console.error('deleteNotification failed:', error);
+    return false;
+  }
+}
+
+/**
+ * Get notification preferences for a user
+ */
+export async function getNotificationPreferences(userId: string): Promise<NotificationPreferences | null> {
+  try {
+    const { data, error } = await supabase
+      .rpc('get_notification_preferences', { p_user_id: userId });
+
+    if (error) {
+      console.error('Error getting notification preferences:', error);
+      return null;
+    }
+
+    if (!data || data.length === 0) {
+      // Return defaults if no preferences set
+      return {
+        push_enabled: true,
+        likes_enabled: true,
+        comments_enabled: true,
+        follows_enabled: true,
+        remixes_enabled: true,
+        recipe_ready_enabled: true,
+        weekly_digest_enabled: false,
+      };
+    }
+
+    return data[0];
+  } catch (error) {
+    console.error('getNotificationPreferences failed:', error);
+    return null;
+  }
+}
+
+/**
+ * Update notification preferences for a user
+ */
+export async function updateNotificationPreferences(
+  userId: string,
+  preferences: NotificationPreferencesUpdate
+): Promise<boolean> {
+  try {
+    const { error } = await supabase
+      .from('notification_preferences')
+      .upsert({
+        user_id: userId,
+        ...preferences,
+        updated_at: new Date().toISOString(),
+      }, {
+        onConflict: 'user_id'
+      });
+
+    if (error) {
+      console.error('Error updating notification preferences:', error);
+      throw new Error(error.message);
+    }
+
+    return true;
+  } catch (error) {
+    console.error('updateNotificationPreferences failed:', error);
+    return false;
+  }
+}
+
+/**
+ * Check if user should receive notification of specific type
+ */
+export async function shouldSendNotification(
+  userId: string,
+  notificationType: 'follow' | 'like' | 'comment' | 'remix' | 'recipe_ready' | 'weekly_digest'
+): Promise<boolean> {
+  try {
+    const { data, error } = await supabase
+      .rpc('should_send_notification', {
+        p_user_id: userId,
+        p_notification_type: notificationType
+      });
+
+    if (error) {
+      console.error('Error checking if should send notification:', error);
+      return false;
+    }
+
+    return data || false;
+  } catch (error) {
+    console.error('shouldSendNotification failed:', error);
     return false;
   }
 }

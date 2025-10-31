@@ -93,6 +93,20 @@ export default function SettingsIndexScreen() {
               <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
             </TouchableOpacity>
 
+            {/* Notifications */}
+            <TouchableOpacity
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.backgroundSecondary, borderRadius: 8, marginBottom: 12 }}
+              onPress={() => router.push('/settings/notifications')}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Ionicons name="notifications-outline" size={20} color={colors.text} style={{ marginRight: 12 }} />
+                <Text size="sm" weight="bold" style={{ color: colors.text }}>
+                  notifications
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+            </TouchableOpacity>
+
             {/* Support Section */}
             <Text size="sm" weight="bold" style={{ color: colors.textSecondary, marginBottom: 8, marginTop: 16, textTransform: 'uppercase' }}>
               support
@@ -144,11 +158,8 @@ export default function SettingsIndexScreen() {
                   
                   // Reset migration guard
                   await AsyncStorage.removeItem(`migrated:${user.id}`);
-                  console.log('✅ Migration guard cleared');
-                  
                   // Run migration
                   const result = await useRecipeStore.getState().migrateLocalToDb();
-                  console.log('Migration result:', result);
                   
                   alert(`migration complete!\nmigrated: ${result.migrated}\nfailed: ${result.failed}`);
                   
@@ -200,8 +211,7 @@ export default function SettingsIndexScreen() {
                   
                   // Clear all local storage
                   await AsyncStorage.clear();
-                  console.log('✅ All local storage cleared');
-                  
+
                   // Clear recipe store state
                   useRecipeStore.setState({
                     savedRecipes: [],
@@ -211,11 +221,9 @@ export default function SettingsIndexScreen() {
                     quarantinedRecipes: [],
                     likedRecipeIds: []
                   });
-                  console.log('✅ Recipe store cleared');
-                  
+
                   // Reset migration guard
                   await AsyncStorage.removeItem(`migrated:${user.id}`);
-                  console.log('✅ Migration guard cleared');
                   
                   alert('✅ all local storage cleared successfully!\n\napp will need to restart to see changes.');
                   

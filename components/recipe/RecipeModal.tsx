@@ -69,10 +69,8 @@ function ensureString(value: unknown, fallback: string, context: string): string
     return value;
   }
   if (value === null || value === undefined) {
-    console.warn(`[RecipeModal] ${context}: null/undefined value, using fallback`);
     return fallback;
   }
-  console.warn(`[RecipeModal] ${context}: non-string value (${typeof value}), converting to string`);
   return String(value);
 }
 
@@ -86,10 +84,8 @@ function parseJsonArraySafe(value: unknown, context: string): unknown[] | null {
     try {
       const parsed = JSON.parse(value);
       if (Array.isArray(parsed)) {
-        console.log(`[RecipeModal] ${context}: Successfully parsed JSON string to array`);
         return parsed;
       } else {
-        console.warn(`[RecipeModal] ${context}: Parsed JSON is not an array, got ${typeof parsed}`);
         return null;
       }
     } catch (error) {
@@ -98,7 +94,6 @@ function parseJsonArraySafe(value: unknown, context: string): unknown[] | null {
     }
   }
   
-  console.warn(`[RecipeModal] ${context}: Value is not array or parseable string, got ${typeof value}`);
   return null;
 }
 

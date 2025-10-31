@@ -38,6 +38,10 @@ export default () => ({
         },
       ],
     },
+    notification: {
+      icon: './assets/notification-icon.png',
+      color: '#F9F8F6',
+    },
   },
   android: {
     adaptiveIcon: {
@@ -61,11 +65,16 @@ export default () => ({
         category: ['BROWSABLE', 'DEFAULT'],
       },
     ],
+    notification: {
+      icon: './assets/notification-icon.png',
+      color: '#F9F8F6',
+      defaultChannel: 'default',
+    },
   },
   web: {
     favicon: './assets/favicon.png',
   },
-  plugins: ['expo-router'],
+  plugins: ['expo-router', 'expo-notifications'],
   extra: {
     GEMINI_API_KEY: readEnv('GEMINI_API_KEY'),
     BFL_API_KEY: readEnv('BFL_API_KEY'),

@@ -1,0 +1,278 @@
+import { jest } from '@jest/globals';
+import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
+
+// Mock the dependencies
+jest.mock('expo-notifications');
+jest.mock('react-native', () => ({
+  Platform: {
+    OS: 'ios',
+  },
+}));
+jest.mock('./supabase', () => ({
+  supabase: {
+    functions: {
+      invoke: jest.fn(),
+    },
+  },
+}));
+jest.mock('@constants/config', () => ({
+  FEATURES: {
+    ENABLE_PUSH_NOTIFICATIONS: true,
+  },
+}));
+jest.mock('@utils/telemetry', () => ({
+  logPushNotificationPermission: jest.fn(),
+  logPushNotificationDelivery: jest.fn(),
+}));
+
+// Import after mocking
+import { supabase } from '../supabase';
+import { FEATURES } from '@constants/config';
+import { logPushNotificationPermission, logPushNotificationDelivery } from '@utils/telemetry';
+
+const mockSupabase = supabase as jest.Mocked<typeof supabase>;
+const mockLogPermission = logPushNotificationPermission as jest.MockedFunction<typeof logPushNotificationPermission>;
+const mockLogDelivery = logPushNotificationDelivery as jest.MockedFunction<typeof logPushNotificationDelivery>;
+
+describe('Push Notifications Service', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe('requestNotificationPermissions', () => {
+    it('should return denied when push notifications are disabled', async () => {
+      // Temporarily disable push notifications
+      (FEATURES as any).ENABLE_PUSH_NOTIFICATIONS = false;
+
+      const { requestNotificationPermissions } = await import('../pushNotifications');
+      const result = await requestNotificationPermissions();
+
+      expect(result).toBe('denied');
+      expect(mockLogPermission).not.toHaveBeenCalled();
+
+      // Restore
+      (FEATURES as any).ENABLE_PUSH_NOTIFICATIONS = true;
+    });
+
+    it('should return granted when permissions are already granted', async () => {
+      const mockGetPermissions = Notifications.getPermissionsAsync as jest.MockedFunction<
+        typeof Notifications.getPermissionsAsync
+      >;
+      mockGetPermissions.mockResolvedValue({ status: 'granted' });
+
+      const { requestNotificationPermissions } = await import('../pushNotifications');
+      const result = await requestNotificationPermissions();
+
+      expect(result).toBe('granted');
+      expect(mockLogPermission).not.toHaveBeenCalled();
+    });
+
+    it('should request permissions and log results', async () => {
+      const mockGetPermissions = Notifications.getPermissionsAsync as jest.MockedFunction<
+        typeof Notifications.getPermissionsAsync
+      >;
+      const mockRequestPermissions = Notifications.requestPermissionsAsync as jest.MockedFunction<
+        typeof Notifications.requestPermissionsAsync
+      >;
+
+      mockGetPermissions.mockResolvedValue({ status: 'denied' });
+      mockRequestPermissions.mockResolvedValue({ status: 'granted' });
+
+      const { requestNotificationPermissions } = await import('../pushNotifications');
+      const result = await requestNotificationPermissions();
+
+      expect(result).toBe('granted');
+      expect(mockLogPermission).toHaveBeenCalledWith('requested');
+      expect(mockLogPermission).toHaveBeenCalledWith('granted');
+      expect(mockRequestPermissions).toHaveBeenCalledWith({
+        ios: {
+          allowAlert: true,
+          allowBadge: true,
+          allowSound: true,
+          allowCriticalAlerts: false,
+          allowProvisional: true,
+          allowAnnouncements: false,
+        },
+        android: {},
+      });
+    });
+
+    it('should handle permission denial', async () => {
+      const mockGetPermissions = Notifications.getPermissionsAsync as jest.MockedFunction<
+        typeof Notifications.getPermissionsAsync
+      >;
+      const mockRequestPermissions = Notifications.requestPermissionsAsync as jest.MockedFunction<
+        typeof Notifications.requestPermissionsAsync
+      >;
+
+      mockGetPermissions.mockResolvedValue({ status: 'denied' });
+      mockRequestPermissions.mockResolvedValue({ status: 'denied' });
+
+      const { requestNotificationPermissions } = await import('../pushNotifications');
+      const result = await requestNotificationPermissions();
+
+      expect(result).toBe('denied');
+      expect(mockLogPermission).toHaveBeenCalledWith('requested');
+      expect(mockLogPermission).toHaveBeenCalledWith('denied');
+    });
+
+    it('should handle errors gracefully', async () => {
+      const mockGetPermissions = Notifications.getPermissionsAsync as jest.MockedFunction<
+        typeof Notifications.getPermissionsAsync
+      >;
+      mockGetPermissions.mockRejectedValue(new Error('Permission error'));
+
+      const { requestNotificationPermissions } = await import('../pushNotifications');
+      const result = await requestNotificationPermissions();
+
+      expect(result).toBe('denied');
+      expect(mockLogPermission).toHaveBeenCalledWith('denied');
+    });
+  });
+
+  describe('registerForPushNotifications', () => {
+    it('should return null when permissions are denied', async () => {
+      const mockGetPermissions = Notifications.getPermissionsAsync as jest.MockedFunction<
+        typeof Notifications.getPermissionsAsync
+      >;
+      mockGetPermissions.mockResolvedValue({ status: 'denied' });
+
+      const { registerForPushNotifications } = await import('../pushNotifications');
+      const result = await registerForPushNotifications();
+
+      expect(result).toBeNull();
+    });
+
+    it('should return token when permissions are granted', async () => {
+      const mockGetPermissions = Notifications.getPermissionsAsync as jest.MockedFunction<
+        typeof Notifications.getPermissionsAsync
+      >;
+      const mockGetExpoPushToken = Notifications.getExpoPushTokenAsync as jest.MockedFunction<
+        typeof Notifications.getExpoPushTokenAsync
+      >;
+
+      mockGetPermissions.mockResolvedValue({ status: 'granted' });
+      mockGetExpoPushToken.mockResolvedValue({ data: 'test-token' });
+
+      const { registerForPushNotifications } = await import('../pushNotifications');
+      const result = await registerForPushNotifications();
+
+      expect(result).toBe('test-token');
+      expect(mockGetExpoPushToken).toHaveBeenCalledWith({
+        projectId: undefined, // Will need to be set in .env
+      });
+    });
+  });
+
+  describe('sendPushNotificationToUser', () => {
+    it('should return false when push notifications are disabled', async () => {
+      (FEATURES as any).ENABLE_PUSH_NOTIFICATIONS = false;
+
+      const { sendPushNotificationToUser } = await import('../pushNotifications');
+      const result = await sendPushNotificationToUser('user-id', {
+        title: 'Test',
+        body: 'Test body',
+        data: { type: 'like' },
+      });
+
+      expect(result).toBe(false);
+      expect(mockSupabase.functions.invoke).not.toHaveBeenCalled();
+
+      // Restore
+      (FEATURES as any).ENABLE_PUSH_NOTIFICATIONS = true;
+    });
+
+    it('should call the edge function with correct payload', async () => {
+      mockSupabase.functions.invoke.mockResolvedValue({
+        data: { sent: 1 },
+        error: null,
+      });
+
+      const { sendPushNotificationToUser } = await import('../pushNotifications');
+      const result = await sendPushNotificationToUser('user-id', {
+        title: 'New Like',
+        body: 'Someone liked your recipe',
+        data: { type: 'like', recipeId: 'recipe-123' },
+        categoryId: 'social_interaction',
+      });
+
+      expect(result).toBe(true);
+      expect(mockSupabase.functions.invoke).toHaveBeenCalledWith('send-push-notification', {
+        body: {
+          userId: 'user-id',
+          title: 'New Like',
+          body: 'Someone liked your recipe',
+          data: { type: 'like', recipeId: 'recipe-123' },
+          categoryId: 'social_interaction',
+          channelId: 'social', // iOS platform
+        },
+      });
+    });
+
+    it('should handle edge function errors', async () => {
+      mockSupabase.functions.invoke.mockResolvedValue({
+        data: null,
+        error: { message: 'Function error' },
+      });
+
+      const { sendPushNotificationToUser } = await import('../pushNotifications');
+      const result = await sendPushNotificationToUser('user-id', {
+        title: 'Test',
+        body: 'Test body',
+        data: { type: 'like' },
+      });
+
+      expect(result).toBe(false);
+    });
+  });
+
+  describe('getNotificationCategoryForType', () => {
+    it('should return correct categories for different notification types', async () => {
+      const { getNotificationCategoryForType } = await import('../pushNotifications');
+
+      expect(getNotificationCategoryForType('like')).toBe('social_interaction');
+      expect(getNotificationCategoryForType('comment')).toBe('social_interaction');
+      expect(getNotificationCategoryForType('follow')).toBe('social_interaction');
+      expect(getNotificationCategoryForType('remix')).toBe('social_interaction');
+      expect(getNotificationCategoryForType('recipe_ready')).toBe('recipe_ready');
+      expect(getNotificationCategoryForType('weekly_digest')).toBe('weekly_digest');
+    });
+  });
+
+  describe('getNotificationChannelForType', () => {
+    it('should return correct channels for different notification types', async () => {
+      const { getNotificationChannelForType } = await import('../pushNotifications');
+
+      expect(getNotificationChannelForType('like')).toBe('social');
+      expect(getNotificationChannelForType('comment')).toBe('social');
+      expect(getNotificationChannelForType('follow')).toBe('social');
+      expect(getNotificationChannelForType('remix')).toBe('social');
+      expect(getNotificationChannelForType('recipe_ready')).toBe('recipe_ready');
+      expect(getNotificationChannelForType('weekly_digest')).toBe('weekly_digest');
+    });
+  });
+
+  describe('initializePushNotifications', () => {
+    it('should set up notification categories and channels', async () => {
+      const mockSetCategory = Notifications.setNotificationCategoryAsync as jest.MockedFunction<
+        typeof Notifications.setNotificationCategoryAsync
+      >;
+      const mockSetChannel = Notifications.setNotificationChannelAsync as jest.MockedFunction<
+        typeof Notifications.setNotificationChannelAsync
+      >;
+
+      mockSetCategory.mockResolvedValue();
+      mockSetChannel.mockResolvedValue();
+
+      const { initializePushNotifications } = await import('../pushNotifications');
+      await initializePushNotifications();
+
+      // Should set up categories for iOS
+      expect(mockSetCategory).toHaveBeenCalledTimes(3); // social_interaction, recipe_ready, weekly_digest
+
+      // Should set up channels for Android
+      expect(mockSetChannel).toHaveBeenCalledTimes(4); // default, social, recipe_ready, weekly_digest
+    });
+  });
+});

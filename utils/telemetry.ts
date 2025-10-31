@@ -9,7 +9,6 @@
  */
 export function logTelemetry(event: string, data?: Record<string, any>) {
   const timestamp = new Date().toISOString();
-  console.log(`[Telemetry:${timestamp}] ${event}`, data || {});
   
   // TODO: Integrate with analytics service
   // Example: Sentry.captureMessage(event, { extra: data });
@@ -40,7 +39,70 @@ export function logTelemetry(event: string, data?: Record<string, any>) {
  * - image_generation_skipped: Image generation skipped (quota or disabled)
  * - manual_recipe_started / manual_recipe_created / manual_recipe_synced
  * - remix_started / remix_completed / remix_failed
+ * - push_notification_sent: Push notification sent successfully
+ * - push_notification_failed: Push notification delivery failed
+ * - push_notification_permission_requested: User prompted for push permission
+ * - push_notification_permission_granted: User granted push permission
+ * - push_notification_permission_denied: User denied push permission
+ * - push_notification_opened: User opened app via push notification
  */
+
+/**
+ * Log push notification analytics events
+ */
+export function logPushNotificationEvent(
+  event: 'sent' | 'failed' | 'permission_requested' | 'permission_granted' | 'permission_denied' | 'opened',
+  data?: {
+    userId?: string;
+    notificationType?: string;
+    tokenCount?: number;
+    successfulCount?: number;
+    failedCount?: number;
+    errorMessage?: string;
+    permissionStatus?: string;
+  }
+) {
+  const eventName = `push_notification_${event}`;
+  logTelemetry(eventName, data);
+}
+
+/**
+ * Log push notification delivery metrics
+ */
+export function logPushNotificationDelivery(
+  userId: string,
+  notificationType: string,
+  successful: number,
+  failed: number,
+  totalTokens: number
+) {
+  logPushNotificationEvent('sent', {
+    userId,
+    notificationType,
+    successfulCount: successful,
+    failedCount: failed,
+    tokenCount: totalTokens,
+  });
+
+  if (failed > 0) {
+    logPushNotificationEvent('failed', {
+      userId,
+      notificationType,
+      failedCount: failed,
+      tokenCount: totalTokens,
+    });
+  }
+}
+
+/**
+ * Log push notification permission events
+ */
+export function logPushNotificationPermission(status: 'requested' | 'granted' | 'denied', userId?: string) {
+  logPushNotificationEvent(`permission_${status}`, {
+    userId,
+    permissionStatus: status,
+  });
+}
 
 /**
  * Log an AI API request with detailed metrics (provider-agnostic)

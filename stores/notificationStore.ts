@@ -61,7 +61,6 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
       if (error) {
         // If function doesn't exist yet (migration not applied), show empty state
         if (error.code === 'PGRST202') {
-          console.log('Notifications migration not applied yet, showing empty state');
           set({
             notifications: [],
             hasMore: false,
@@ -163,7 +162,6 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
       if (error) {
         // If function doesn't exist yet (migration not applied), set count to 0
         if (error.code === 'PGRST202') {
-          console.log('Notifications migration not applied yet, setting unread count to 0');
           set({ unreadCount: 0 });
           return;
         }

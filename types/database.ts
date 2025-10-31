@@ -313,6 +313,25 @@ export type CourseType = typeof COURSE_TYPES[number];
 // ============================================================
 
 /**
+ * Canonical difficulty type - single source of truth across UI and data
+ * Uses string literals to match database storage and Supabase types
+ */
+export const RECIPE_DIFFICULTY_LEVELS = ['easy', 'medium', 'hard'] as const;
+export type RecipeDifficulty = typeof RECIPE_DIFFICULTY_LEVELS[number];
+
+// Mapping for UI display
+export const DIFFICULTY_LABELS: Record<RecipeDifficulty, string> = {
+  easy: 'Easy',
+  medium: 'Intermediate',
+  hard: 'Advanced',
+};
+
+// Helper to validate difficulty
+export function isValidDifficulty(value: any): value is RecipeDifficulty {
+  return RECIPE_DIFFICULTY_LEVELS.includes(value);
+}
+
+/**
  * Canonical Recipe type - single source of truth for recipe data structure
  * Used across local storage, DB persistence, and UI rendering
  */
@@ -336,7 +355,7 @@ export interface CanonicalRecipe {
   // Optional metadata
   imageUrl?: string;
   style?: string;
-  difficulty?: 'easy' | 'medium' | 'hard';
+  difficulty?: RecipeDifficulty;
   prepTime?: number;
   cookTime?: number;
   servings?: number;
@@ -375,7 +394,7 @@ export const RecipeSchema = z.object({
   
   imageUrl: z.string().nullable().optional(),
   style: z.string().optional(),
-  difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
+  difficulty: z.enum(RECIPE_DIFFICULTY_LEVELS).optional(),
   prepTime: z.number().optional(),
   cookTime: z.number().optional(),
   servings: z.number().optional(),

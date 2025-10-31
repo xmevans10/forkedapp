@@ -28,14 +28,15 @@ describe('ServingsScaler', () => {
   });
 
   it('should render all serving options', () => {
-    const { getByText } = render(
+    const { queryAllByText } = render(
       <ServingsScaler onServingsChange={mockOnServingsChange} />
     );
-    
-    expect(getByText('2')).toBeTruthy();
-    expect(getByText('4')).toBeTruthy();
-    expect(getByText('6')).toBeTruthy();
-    expect(getByText('8')).toBeTruthy();
+
+    // Check that each serving option appears (may appear multiple times due to multiplier text)
+    expect(queryAllByText('2').length).toBeGreaterThan(0);
+    expect(queryAllByText('4').length).toBeGreaterThan(0);
+    expect(queryAllByText('6').length).toBeGreaterThan(0);
+    expect(queryAllByText('8').length).toBeGreaterThan(0);
   });
 
   it('should call onChange with correct multiplier', () => {
@@ -76,14 +77,17 @@ describe('ServingsScaler', () => {
   });
 
   it('should use custom initial servings', () => {
-    const { getByText } = render(
-      <ServingsScaler 
+    const { getAllByText } = render(
+      <ServingsScaler
         initialServings={2}
-        onServingsChange={mockOnServingsChange} 
+        onServingsChange={mockOnServingsChange}
       />
     );
-    
-    fireEvent.press(getByText('4'));
+
+    // Find the serving option button (not the multiplier text)
+    const fourButtons = getAllByText('4');
+    // The first one should be the main serving option
+    fireEvent.press(fourButtons[0]);
     expect(mockOnServingsChange).toHaveBeenCalledWith(4, 2); // 4 / 2 = 2
   });
 });

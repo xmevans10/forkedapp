@@ -61,11 +61,6 @@ export default function EditProfileScreen() {
       return;
     }
 
-    console.log('=== BIO UPDATE DEBUG ===');
-    console.log('Current bio value:', bio);
-    console.log('Bio trimmed:', bio.trim());
-    console.log('User ID:', user.id);
-
     setIsLoading(true);
     try {
       // Upload avatar first if a new one was selected
@@ -103,21 +98,12 @@ export default function EditProfileScreen() {
         bio: bio.trim(),
       } as UserUpdate;
 
-      console.log('Update payload:', updateData);
-      console.log('Bio in payload:', updateData.bio);
-
       const result = await updateProfile(updateData);
-
-      console.log('Update result:', result);
-      console.log('Update error:', result.error);
-      console.log('Updated user:', result.user);
 
       if (result.error) {
         console.error('Update failed:', result.error);
         Alert.alert('Error', result.error.message || 'Failed to update profile. Please try again.');
       } else {
-        console.log('Update successful!');
-        console.log('New bio value:', result.user?.bio);
         Alert.alert('Success', 'Profile updated successfully!', [
           { text: 'OK', onPress: () => router.back() }
         ]);

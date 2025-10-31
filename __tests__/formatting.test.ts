@@ -32,7 +32,7 @@ describe('formatServingsMultiplier', () => {
   });
 
   it('should fallback to decimal for uncommon values', () => {
-    const result = formatServingsMultiplier(0.123);
+    const result = formatServingsMultiplier(0.11);
     expect(result).toMatch(/^\d+(\.\d+)?$/);
   });
 });

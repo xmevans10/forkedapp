@@ -41,7 +41,6 @@ export async function getRecipeById(recipeId: string): Promise<Recipe | null> {
   try {
     // Validate UUID to prevent database errors with seed recipe IDs
     if (!isValidUUID(recipeId)) {
-      console.warn('Invalid UUID for recipe lookup:', recipeId);
       return null;
     }
 
@@ -98,6 +97,23 @@ export async function updateRecipe(
   updates: RecipeUpdate
 ): Promise<Recipe | null> {
   try {
+    // First, check if recipe is published
+    const { data: existingRecipe, error: fetchError } = await supabase
+      .from('recipes')
+      .select('is_public')
+      .eq('id', recipeId)
+      .single();
+
+    if (fetchError) {
+      console.error('Error fetching recipe for update check:', fetchError);
+      throw new Error(fetchError.message);
+    }
+
+    // Prevent updates to published recipes
+    if (existingRecipe?.is_public) {
+      throw new Error('Cannot edit published recipes');
+    }
+
     const { data, error } = await supabase
       .from('recipes')
       .update(updates)
@@ -147,7 +163,6 @@ export async function likeRecipe(recipeId: string, userId: string): Promise<bool
   try {
     // Validate UUIDs to prevent database errors with seed recipe IDs
     if (!isValidUUID(recipeId) || !isValidUUID(userId)) {
-      console.warn('Invalid UUID for like operation:', { recipeId, userId });
       return false;
     }
 
@@ -195,7 +210,6 @@ export async function unlikeRecipe(recipeId: string, userId: string): Promise<bo
   try {
     // Validate UUIDs to prevent database errors with seed recipe IDs
     if (!isValidUUID(recipeId) || !isValidUUID(userId)) {
-      console.warn('Invalid UUID for unlike operation:', { recipeId, userId });
       return false;
     }
 
@@ -248,7 +262,6 @@ export async function saveRecipe(recipeId: string, userId: string): Promise<bool
   try {
     // Validate UUIDs to prevent database errors with seed recipe IDs
     if (!isValidUUID(recipeId) || !isValidUUID(userId)) {
-      console.warn('Invalid UUID for save operation:', { recipeId, userId });
       return false;
     }
 
@@ -275,7 +288,6 @@ export async function unsaveRecipe(recipeId: string, userId: string): Promise<bo
   try {
     // Validate UUIDs to prevent database errors with seed recipe IDs
     if (!isValidUUID(recipeId) || !isValidUUID(userId)) {
-      console.warn('Invalid UUID for unsave operation:', { recipeId, userId });
       return false;
     }
 
@@ -303,7 +315,6 @@ export async function unsaveRecipe(recipeId: string, userId: string): Promise<bo
 export async function isRecipeSaved(recipeId: string, userId: string): Promise<boolean> {
   try {
     if (!isValidUUID(recipeId) || !isValidUUID(userId)) {
-      console.warn('Invalid UUID for saved check:', { recipeId, userId });
       return false;
     }
     const { data, error } = await supabase
@@ -359,7 +370,6 @@ export async function getUserRecipes(
 ): Promise<any[]> {
   try {
     if (!isValidUUID(userId)) {
-      console.warn('Invalid UUID for user recipes lookup:', userId);
       return [];
     }
     let query = supabase
@@ -399,7 +409,6 @@ export async function getSavedRecipes(
 ): Promise<Recipe[]> {
   try {
     if (!isValidUUID(userId)) {
-      console.warn('Invalid UUID for saved recipes lookup:', userId);
       return [];
     }
     const { data, error } = await supabase
@@ -462,7 +471,6 @@ export async function getFollowingFeed(
 ): Promise<any[]> {
   try {
     if (!isValidUUID(userId)) {
-      console.warn('Invalid UUID for following feed:', userId);
       return [];
     }
     // First, fetch the user IDs being followed
@@ -672,7 +680,6 @@ export async function insertDraftRecipe(
     if (error) {
       // If duplicate (unique violation), fetch and return existing recipe
       if (error.code === '23505' && clientTempId) {
-        console.log('[Insert] Duplicate client_temp_id detected - fetching existing recipe');
         try {
           const { data: existing, error: fetchError } = await supabase
             .from('recipes')
@@ -686,7 +693,6 @@ export async function insertDraftRecipe(
             return null;
           }
           
-          console.log('[Insert] Returning existing recipe:', existing?.id);
           return existing || null;
         } catch (fetchErr) {
           console.error('[Insert] Error fetching duplicate recipe:', fetchErr);
@@ -736,7 +742,6 @@ export async function createRemix(
   try {
     // Validate UUIDs
     if (!isValidUUID(originalRecipeId) || !isValidUUID(remixedRecipeId)) {
-      console.warn('Invalid UUID for remix operation:', { originalRecipeId, remixedRecipeId });
       return false;
     }
 
@@ -749,7 +754,6 @@ export async function createRemix(
       .single();
 
     if (existing) {
-      console.log('Remix linkage already exists');
       return true;
     }
 
@@ -764,7 +768,6 @@ export async function createRemix(
     if (error) {
       // Ignore unique constraint violations (duplicate remixes)
       if (error.code === '23505') {
-        console.log('Remix linkage already exists (duplicate)');
         return true;
       }
       console.error('Error creating remix:', error);
@@ -801,7 +804,6 @@ export async function getRemixCount(recipeId: string): Promise<number> {
   try {
     // Validate UUID
     if (!isValidUUID(recipeId)) {
-      console.warn('Invalid UUID for remix count:', recipeId);
       return 0;
     }
 
@@ -829,7 +831,6 @@ export async function getRemixSource(recipeId: string): Promise<Recipe | null> {
   try {
     // Validate UUID
     if (!isValidUUID(recipeId)) {
-      console.warn('Invalid UUID for remix source lookup:', recipeId);
       return null;
     }
 
@@ -864,7 +865,6 @@ export async function getRemixes(
   try {
     // Validate UUID
     if (!isValidUUID(originalRecipeId)) {
-      console.warn('Invalid UUID for remix lookup:', originalRecipeId);
       return [];
     }
 

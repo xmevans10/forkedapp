@@ -1,4 +1,14 @@
-import { act } from 'react-test-renderer';
+// Mocks must be at the very top before any imports
+const mockGenerateRecipeWithQuotaCheck = jest.fn();
+const mockGenerateRecipeImageWithQuotaCheck = jest.fn();
+
+jest.mock('@services/recipeGeneration', () => ({
+  __esModule: true,
+  generateRecipeWithQuotaCheck: mockGenerateRecipeWithQuotaCheck,
+  generateRecipeImageWithQuotaCheck: mockGenerateRecipeImageWithQuotaCheck,
+  RECIPE_STYLES: [],
+  DIETARY_TAGS: [],
+}));
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn().mockResolvedValue(null),
@@ -14,15 +24,7 @@ jest.mock('@stores/authStore', () => ({
   },
 }));
 
-const generateRecipeWithQuotaCheckMock = jest.fn();
-const generateRecipeImageWithQuotaCheckMock = jest.fn();
-
-jest.mock('@services/recipeGeneration', () => ({
-  generateRecipeWithQuotaCheck: generateRecipeWithQuotaCheckMock,
-  generateRecipeImageWithQuotaCheck: generateRecipeImageWithQuotaCheckMock,
-  RECIPE_STYLES: [],
-  DIETARY_TAGS: [],
-}));
+import { act } from 'react-test-renderer';
 
 jest.mock('@services/recipes', () => ({
   insertDraftRecipe: jest.fn(),
@@ -70,8 +72,8 @@ describe('useRecipeStore.generateRecipe', () => {
   });
 
   it('stores generated recipe and image metadata', async () => {
-    generateRecipeWithQuotaCheckMock.mockResolvedValue(baseRecipe);
-    generateRecipeImageWithQuotaCheckMock.mockResolvedValue({
+    mockGenerateRecipeWithQuotaCheck.mockResolvedValue(baseRecipe);
+    mockGenerateRecipeImageWithQuotaCheck.mockResolvedValue({
       success: true,
       imageUrl: 'https://example.com/image.png',
     });
@@ -90,7 +92,7 @@ describe('useRecipeStore.generateRecipe', () => {
     expect(state.generationProgress).toBe(100);
     expect(state.isGenerating).toBe(false);
     expect(state.generatedRecipes).toHaveLength(1);
-    expect(generateRecipeImageWithQuotaCheckMock).toHaveBeenCalledWith(mockUser.id, expect.any(Object));
+    expect(mockGenerateRecipeImageWithQuotaCheck).toHaveBeenCalledWith(mockUser.id, expect.any(Object));
   });
 
 });

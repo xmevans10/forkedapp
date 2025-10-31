@@ -7,7 +7,7 @@ State is handled with **Zustand** stores:
 | Store | Responsibilities | Persistence |
 | --- | --- | --- |
 | [`authStore`](../../stores/authStore.ts) | Tracks Supabase user/session, loading flags, schema health status. Provides sign-in/out (email, Google, Apple), profile updates, Sentry user sync. | SecureStore (session JSON trimmed to stay under 2 KB). |
-| [`recipeStore`](../../stores/recipeStore.ts) | Manages AI/manual recipe generation, saved recipes, likes, offline sync queue, migration helpers, error states. | AsyncStorage via `persist`. Cookbook deduplicates by recipe title (risk). |
+| [`recipeStore`](../../stores/recipeStore.ts) | Manages AI/manual recipe generation, saved recipes, likes, offline sync queue, migration helpers, error states. Includes telemetry logging for migration recipe prompt debugging. | AsyncStorage via `persist`. Cookbook deduplicates by recipe db_id/temp_id with automatic cleanup of legacy duplicates on rehydration. |
 | [`notificationStore`](../../stores/notificationStore.ts) | Fetches paginated notifications, unread counts, mark-as-read/delete. | In-memory (no persistence). |
 | [`socialStore`](../../stores/socialStore.ts) | Maintains following IDs, optimistic follow/unfollow, per-user loading states. | AsyncStorage (`social-storage`). |
 
@@ -40,7 +40,7 @@ Supporting hooks:
 
 - **Validation**: `utils/validation` sanitises AI output (auto-fills prompts, normalises ingredients) before inserting into Supabase; invalid recipes are quarantined and logged.
 - **Analytics**: `utils/analytics` provides impression/action tracking; outputs to console via `logTelemetry`. Sentry initialisation optional (`SENTRY_DSN` env). `services/billing.logUsage` writes to `usage_logs` table (and still prints to console).
-- **Quota tracking**: `services/quotaState` records 429/overload failures, auto-disables image generation after threshold, and logs events (`gemini_auto_disabled`, etc.).
+- **Quota tracking**: `services/quotaState` records 429/overload failures, auto-disables image generation after threshold, and logs events (`gemini_auto_disabled`, etc.). Exports `sanitizeState` and `cachedState` for external access and cache management.
 
 ## Supabase Schema Expectations
 

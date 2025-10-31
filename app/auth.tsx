@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View, ScrollView, KeyboardAvoidingView, Platform, Alert, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useRouter, Link } from 'expo-router';
 import { Text } from '@components/base';
 import { GoogleButton, AppleButton, EmailAuthForm } from '@components/auth';
 import { useTheme } from '@contexts';
@@ -46,7 +46,11 @@ export default function AuthScreen() {
     }
   };
 
-  const handleEmailSuccess = () => {
+  const handleEmailSuccess = (mode: 'signin' | 'signup') => {
+    if (mode === 'signup') {
+      router.replace('/onboarding');
+      return;
+    }
     router.replace('/(tabs)');
   };
 
@@ -121,19 +125,23 @@ export default function AuthScreen() {
             <Text size="sm" style={[styles.termsText, { color: colors.textTertiary }]}>
               By continuing, you agree to our{' '}
             </Text>
-            <TouchableOpacity activeOpacity={0.7}>
-              <Text size="sm" style={[styles.termsLink, { color: colors.accentPrimary }]}>
-                Terms of Service
-              </Text>
-            </TouchableOpacity>
+            <Link href="/settings/terms" asChild>
+              <TouchableOpacity activeOpacity={0.7}>
+                <Text size="sm" style={[styles.termsLink, { color: colors.accentPrimary }]}>
+                  Terms of Service
+                </Text>
+              </TouchableOpacity>
+            </Link>
             <Text size="sm" style={[styles.termsText, { color: colors.textTertiary }]}>
               {' '}and{' '}
             </Text>
-            <TouchableOpacity activeOpacity={0.7}>
-              <Text size="sm" style={[styles.termsLink, { color: colors.accentPrimary }]}>
-                Privacy Policy
-              </Text>
-            </TouchableOpacity>
+            <Link href="/settings/privacy" asChild>
+              <TouchableOpacity activeOpacity={0.7}>
+                <Text size="sm" style={[styles.termsLink, { color: colors.accentPrimary }]}>
+                  Privacy Policy
+                </Text>
+              </TouchableOpacity>
+            </Link>
           </View>
 
           {/* Bottom spacer for home indicator */}

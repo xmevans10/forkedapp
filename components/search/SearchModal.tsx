@@ -57,7 +57,6 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 
   const handleClose = () => {
     setSearchQuery('');
-    console.log('[SearchModal] Close button tapped, calling onClose');
     logTelemetry('search_modal_closed', { 
       searchType, 
       had_query: searchQuery.trim().length > 0 

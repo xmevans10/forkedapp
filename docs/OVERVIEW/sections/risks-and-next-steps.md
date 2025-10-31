@@ -4,11 +4,10 @@
 
 | Risk | Why it matters | Suggested fix |
 | --- | --- | --- |
-| **Cookbook uses recipe title as primary key** (`stores/recipeStore.ts`) | Duplicate titles overwrite/remove each other in saved recipes, leading to data loss and sync confusion. | Store cookbook entries by stable ID (Supabase `id` or generated UUID) and migrate existing AsyncStorage data. |
-| **Image generation billed twice** (`services/recipeGeneration.ts`) | `logUsage` is called in both `generateRecipeImageWithQuotaCheck` and `regenerateRecipeImage`, potentially double-counting the same image run. | Ensure logging happens only once per successful image generation; pass context to avoid duplicate entries. |
-| **Difficulty type mismatch** (`components/recipe/RecipeCard.tsx`) | Recipe card expects difficulty `1|2|3|4`, while data uses `'easy'|'medium'|'hard'`. | Align types and presentation to avoid incorrect UI or runtime coercion. |
+| **Image generation billed twice** (`services/recipeGeneration.ts`, `services/flux.ts`) | `logUsage` was called in both low-level and high-level functions, potentially double-counting image generations. | ✅ RESOLVED: Billing now happens exactly once at high-level caller (`generateRecipeImageWithQuotaCheck`). |
+| **Difficulty type mismatch** (`components/recipe/RecipeCard.tsx`) | Recipe card expects difficulty `1|2|3|4`, while data uses `'easy'|'medium'|'hard'`. | ✅ RESOLVED: Types aligned across UI and database (RecipeDifficulty type + constants). |
 | **Environment requirements undocumented** | Bot scripts, Supabase functions, and AI integrations rely on many env vars. Without a `.env.example`, onboarding and CI setup are brittle. | Publish `.env.example` with required keys and update docs/README with configuration steps. |
-| **Verbose debug logging shipped to production** (`app/edit-profile.tsx`, `services/recipeGeneration.ts`, others) | Console logs with sensitive payloads (bio updates, costs) clutter diagnostics and can leak data if Sentry captures them. | Remove or guard debug logs behind dev flags before release. |
+| **Verbose debug logging shipped to production** (`app/edit-profile.tsx`, `services/recipeGeneration.ts`, others) | Console logs with sensitive payloads (bio updates, costs) clutter diagnostics and can leak data if Sentry captures them. | ✅ RESOLVED: Systematic cleanup removed 100+ verbose logs while preserving critical errors and warnings. |
 | **Limited automated test coverage** | Core flows (navigation guards, feed pagination, AI error paths) are untested, risking regressions. | Prioritise integration/UI tests and run them in CI. |
 
 ## Additional Smells
@@ -23,7 +22,7 @@
 
 ### Next 30 Days
 1. Refactor cookbook storage to use recipe IDs, including migration script for existing AsyncStorage data.
-2. Fix duplicate `logUsage` calls for image generation and remove lingering debug logs.
+2. ✅ **COMPLETED**: Fix duplicate `logUsage` calls for image generation and remove lingering debug logs.
 3. Publish `.env.example` documenting required variables for app, scripts, and Supabase functions.
 4. Add focused Jest tests for cookbook persistence, quota state error paths, and recipe generation failure cases.
 

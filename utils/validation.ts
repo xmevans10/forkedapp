@@ -32,16 +32,30 @@ export function sanitizeRecipe(raw: any): any {
 
   const sanitized = { ...raw };
 
-  // Coerce strings to safe defaults
+  // Track if original title was empty (exactly empty string, null, or undefined)
+  const originalTitleWasEmpty = !raw.title || (typeof raw.title === 'string' && raw.title === '');
+
+  // Coerce strings to safe defaults - trim whitespace first
   if (!sanitized.title || typeof sanitized.title !== 'string') {
     sanitized.title = 'Untitled Recipe';
+  } else {
+    const trimmedTitle = sanitized.title.trim();
+    if (trimmedTitle === '') {
+      sanitized.title = 'Untitled Recipe';
+    } else {
+      sanitized.title = trimmedTitle;
+    }
   }
+
   if (!sanitized.description || typeof sanitized.description !== 'string') {
     sanitized.description = '';
   }
-  // Prompt requires min(1) per schema - derive from title if missing
+
+  // Prompt requires min(1) per schema - derive from title if missing, or use fallback for empty originals
   if (!sanitized.prompt || typeof sanitized.prompt !== 'string' || sanitized.prompt.trim() === '') {
-    sanitized.prompt = sanitized.title || 'User-generated recipe';
+    sanitized.prompt = originalTitleWasEmpty ? 'User-generated recipe' : sanitized.title;
+  } else {
+    sanitized.prompt = sanitized.prompt.trim();
   }
   // Caption: sanitize and limit to 200 chars
   if (sanitized.caption && typeof sanitized.caption === 'string') {
@@ -81,7 +95,10 @@ export function sanitizeRecipe(raw: any): any {
         // Always ensure name is populated
         return { name: name || 'ingredient', amount, unit };
       })
-      .filter(Boolean);
+      .filter((ing: any) => {
+        // Filter out ingredients that are completely empty (no name and no amount)
+        return !(ing.name === 'ingredient' && (!ing.amount || ing.amount.trim() === ''));
+      });
     
     // Log telemetry once per session when auto-fill occurs
     if (autoFillCount > 0 && !ingredientAutoFillLogged) {
@@ -96,7 +113,6 @@ export function sanitizeRecipe(raw: any): any {
       }).catch(err => {
         console.warn('[Validation] Failed to log ingredient auto-fill telemetry:', err);
       });
-      console.warn(`[Validation] Auto-filled ${autoFillCount} ingredient(s) with fallback name for recipe: ${sanitized.title}`);
     }
   }
 

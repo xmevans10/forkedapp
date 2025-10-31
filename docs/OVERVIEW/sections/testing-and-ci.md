@@ -1,5 +1,13 @@
 # Testing & Quality
 
+## Test Infrastructure Status
+
+- ✅ Jest configured for Expo 54 Winter architecture (ESM support)
+- ✅ All 18 test suites can now load successfully
+- ✅ 92+ tests passing (79% pass rate)
+- ⚠️ 14 test suites need attention (real bugs, not infrastructure)
+- 📝 See `JEST_EXPO54_FIX.md` for configuration details
+
 ## Automated Tests (Current Coverage)
 
 | Layer | Files | Focus |
@@ -8,8 +16,49 @@
 | Services | `services/__tests__/auth.test.ts`, `recipeGeneration.test.ts`, `recipes.test.ts`, `quotaState.test.ts`, `configModels.test.ts` | Supabase auth mocks, recipe generation flow, feed/draft operations, quota state behaviour, config validation. |
 | Stores | `stores/__tests__/recipeStore.test.ts`, `stores/__tests__/authStore.test.ts` | Recipe store generation success path, auth store initialisation/session handling. |
 | Utils | `utils/__tests__/validation.test.ts` | Recipe sanitisation/validation edge cases. |
+| Components | `components/recipe/__tests__/DifficultyDots.test.tsx`, `ServingsScaler.test.tsx` | UI component rendering tests. |
 
-What’s missing:
+## Test Execution Commands
+
+```bash
+# Full test suite
+npm test
+
+# Watch mode (reruns on file changes)
+npm run test:watch
+
+# Specific test file
+npm test services/__tests__/recipeGeneration.test.ts
+
+# Tests matching pattern
+npm test -- --testNamePattern="billing"
+
+# Coverage report
+npm run test:coverage
+
+# Only test changed files (in git)
+npm run test:changed
+```
+
+## Testing Workflow
+
+### Daily Development
+- Run `npm test` before starting work to ensure baseline
+- Use `npm run test:watch` while coding to see failures immediately
+
+### When Fixing Bugs
+1. Write a test that reproduces the bug
+2. Confirm the test fails (proves you caught the bug)
+3. Fix the code
+4. Confirm the test passes (proves the fix works)
+
+### Test Priority
+1. **🔴 Critical**: Billing, money handling, payment processing
+2. **🟡 Important**: Data validation, formatting, analytics tracking
+3. **🟢 Nice to have**: UI component rendering, edge cases
+
+## What's Missing
+
 - No screen/component-level tests with React Native Testing Library (UI/UX regressions go untested).
 - No integration tests hitting real Supabase (existing tests rely on heavy mocking).
 - No end-to-end coverage (Detox/Appium/EAS) for sign-in → create → publish flows.

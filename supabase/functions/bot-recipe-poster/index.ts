@@ -38,7 +38,6 @@ serve(async (req) => {
 
   // Allow public access for bot recipe generation (no auth required)
   // This function is designed to be called by GitHub Actions without authentication
-  console.log('[Bot Recipe Poster] Function called without auth requirement')
 
   try {
     const supabase = createClient(
@@ -85,31 +84,10 @@ serve(async (req) => {
     // Generate a random recipe using the same logic as our core flow
     const recipe = await generateBotRecipe()
     
-    // CRITICAL DEBUG: Log recipe generation result
-    console.log('[Edge Function] RECIPE GENERATED:', {
-      title: recipe.title,
-      ingredients: recipe.ingredients,
-      steps: recipe.steps,
-      ingredientsType: typeof recipe.ingredients,
-      stepsType: typeof recipe.steps,
-      ingredientsIsArray: Array.isArray(recipe.ingredients),
-      stepsIsArray: Array.isArray(recipe.steps),
-      firstIngredient: recipe.ingredients?.[0],
-      firstStep: recipe.steps?.[0],
-      firstStepType: typeof recipe.steps?.[0],
-      rawStepsString: JSON.stringify(recipe.steps)
-    });
-    
     // Generate image using the same logic as our core flow
-    const imageUrl = await generateRecipeImage(recipe.title, recipe.style)
+    // Use professional image style as default for bot-generated recipes
+    const imageUrl = await generateRecipeImage(recipe.title, 'professional')
     
-    // CRITICAL DEBUG: Log image generation result
-    console.log('[Edge Function] IMAGE GENERATION:', {
-      imageUrl,
-      imageUrlType: typeof imageUrl,
-      hasImageUrl: !!imageUrl
-    });
-
     // Apply data adapter - coerce strings, default blanks, map steps to RecipeStep[] format
     // This mirrors the logic from utils/validation.ts:246-263
     
@@ -134,17 +112,6 @@ serve(async (req) => {
     const sanitizedDescription = recipe.description ? String(recipe.description).trim().slice(0, 500) : null;
     const sanitizedCaption = recipe.caption ? String(recipe.caption).trim().slice(0, 200) : null;
     const sanitizedPrompt = recipe.prompt ? String(recipe.prompt).trim().slice(0, 500) : null;
-    
-    // CRITICAL DEBUG: Log data adapter results
-    console.log('[Edge Function] DATA ADAPTER RESULTS:', {
-      originalIngredients: recipe.ingredients,
-      sanitizedIngredients: sanitizedIngredients,
-      originalSteps: recipe.steps,
-      sanitizedSteps: sanitizedSteps,
-      originalTitle: recipe.title,
-      sanitizedTitle: sanitizedTitle,
-      imageUrl: imageUrl
-    });
 
     // Check for duplicate titles before inserting
     const duplicateCheck = await supabase
@@ -165,8 +132,6 @@ serve(async (req) => {
       })
 
       if (isDuplicate) {
-        console.log(`[Duplicate Detection] Found similar title, regenerating recipe...`)
-        // For now, just log the duplicate and continue - in production, you might want to regenerate
         console.log(`[Duplicate Detection] Similar title found: ${sanitizedTitle}`)
       }
     }
@@ -199,25 +164,6 @@ serve(async (req) => {
       console.error('Error inserting recipe:', error)
       throw error
     }
-
-    // CRITICAL DEBUG: Log database insert result
-    console.log('[Edge Function] DATABASE INSERT RESULT:', {
-      success: true,
-      recipeId: data.id,
-      title: data.title,
-      ingredients: data.ingredients,
-      steps: data.steps,
-      imageUrl: data.image_url,
-      ingredientsType: typeof data.ingredients,
-      stepsType: typeof data.steps,
-      ingredientsIsArray: Array.isArray(data.ingredients),
-      stepsIsArray: Array.isArray(data.steps),
-      firstIngredient: data.ingredients?.[0],
-      firstStep: data.steps?.[0],
-      firstStepType: typeof data.steps?.[0],
-      firstStepKeys: data.steps?.[0] ? Object.keys(data.steps[0]) : 'N/A',
-      rawStepsString: JSON.stringify(data.steps)
-    });
 
     console.log('Bot recipe created successfully:', data.id)
 
@@ -307,7 +253,6 @@ async function generateBotRecipe(): Promise<GeneratedRecipe> {
     "Create a date night recipe that serves 2 people. Make it medium difficulty and suitable as a main. Dietary considerations: romantic, impressive. Make it elegant, delicious, and perfect for special evenings."
   ]
 
-  const styles = ['comfort', 'fusion', 'healthy', 'street', 'fine', 'mediterranean', 'asian', 'latin', 'italian', 'french', 'bbq', 'baked', 'raw', 'soup', 'pasta', 'one-pot']
   const dietaryOptions = [
     ['keto', 'paleo', 'dairy-free'],
     ['vegetarian', 'gluten-free'],
@@ -333,7 +278,6 @@ async function generateBotRecipe(): Promise<GeneratedRecipe> {
 
   const randomIndex = Math.floor(Math.random() * prompts.length)
   const prompt = prompts[randomIndex]
-  const style = styles[randomIndex]
   const dietaryTags = dietaryOptions[randomIndex]
 
   // Generate recipe using Gemini (same as our core flow)
@@ -367,12 +311,11 @@ IMPORTANT: Return ONLY valid JSON in this exact format:
 }
 
 User Request: ${prompt}
-Style: ${style}
 Dietary Restrictions: ${dietaryTags.join(', ')}
 
 Guidelines:
 - Create a delicious, well-balanced recipe
-- Use appropriate cooking techniques for the style
+- Use appropriate cooking techniques based on the recipe type
 - Include exact measurements and clear instructions
 - Make the imagePrompt descriptive for food photography
 - Ensure all ingredients are commonly available
@@ -452,9 +395,7 @@ async function generateRecipeImage(recipeTitle: string, style: string): Promise<
 
     // Generate style-specific image prompt using enhanced template system
     const imagePrompt = generateStyleBasedImagePrompt(recipeTitle, style)
-    
-    console.log(`[Flux] Generating image for ${style} style recipe: ${recipeTitle}`)
-    
+
     // Create the image generation request with x-key header
     const response = await fetch('https://api.bfl.ai/v1/flux-pro-1.1', {
       method: 'POST',
@@ -480,7 +421,6 @@ async function generateRecipeImage(recipeTitle: string, style: string): Promise<
 
     const data = await response.json()
     const { id, polling_url } = data
-    console.log(`[Flux] Request created with ID: ${id}`)
 
     // Poll for the result
     return await pollForFluxResult(polling_url, id, bflApiKey)
@@ -594,10 +534,347 @@ function generateStyleBasedImagePrompt(recipeTitle: string, style: string): stri
       aesthetic: 'Simple, practical, and convenient cooking.',
       composition: 'Centered, simple, practical one-pot composition',
     },
+    professional: {
+      view: '45-degree',
+      background: 'Professional studio setting with clean white or neutral surface',
+      aesthetic: 'Professional food photography with perfect lighting and composition.',
+      composition: 'Perfectly centered, professional, appetizing composition',
+    },
+    cartoon: {
+      view: '45-degree',
+      background: 'Bright, colorful illustrated background with cartoon elements',
+      aesthetic: 'Vibrant illustrated food art with bold outlines and saturated colors. Fun, playful, and whimsical cartoon style.',
+      composition: 'Centered, bold, illustrated composition with exaggerated proportions',
+    },
+    'disposable-camera': {
+      view: '45-degree',
+      background: 'Vintage 1990s setting with worn surface and date stamp visible',
+      aesthetic: 'Grainy, nostalgic 35mm disposable camera aesthetic with light leaks. Washed-out colors and timestamp in corner.',
+      composition: 'Casual off-center composition with vintage date stamp visible',
+    },
+    sketchbook: {
+      view: '45-degree',
+      background: 'Textured paper or sketchbook page with pencil marks',
+      aesthetic: 'Hand-drawn pencil sketch with detailed shading and crosshatching. Artistic, detailed line work on paper.',
+      composition: 'Detailed sketch composition with visible pencil strokes and shading',
+    },
+    polaroid: {
+      view: '45-degree',
+      background: 'Instant film photography with white Polaroid border',
+      aesthetic: 'Instant camera aesthetic with characteristic white borders and slightly faded colors. Nostalgic 1980s feel.',
+      composition: 'Casual centered composition with thick white Polaroid borders',
+    },
+    watercolor: {
+      view: '45-degree',
+      background: 'Soft watercolor painted surface with blended colors',
+      aesthetic: 'Soft painted food illustration with watercolor technique. Dreamy, artistic, with flowing color gradients.',
+      composition: 'Painterly watercolor composition with soft color transitions',
+    },
+    vintage: {
+      view: '45-degree',
+      background: 'Retro 1970s kitchen setting with warm muted tones',
+      aesthetic: 'Retro 1970s food magazine photography with warm color palette. Nostalgic, earthy, and sophisticated styling.',
+      composition: 'Centered 1970s-style composition with warm, muted color grading',
+    },
+    minimalist: {
+      view: '45-degree',
+      background: 'Pure white or very light neutral surface with minimal styling',
+      aesthetic: 'Clean, simple, minimalist aesthetic with high-key lighting. Focuses entirely on the dish with no distractions.',
+      composition: 'Clean, centered, minimalist composition with maximum whitespace',
+    },
   }
 
   const styleConfig = styleMap[style] || styleMap.comfort
   
+  // Generate style-specific prompts with unique structures for each artistic approach
+  if (style === 'cartoon') {
+    return `Illustrated food art cartoon: ${recipeTitle}
+
+STYLE: Digital illustration, bold outlines, vibrant colors, animated food aesthetic
+TECHNIQUE: Vector art style with hand-drawn appeal, exaggerated proportions, whimsical charm
+
+COMPOSITION:
+- Bold, colorful background with cartoon landscape elements
+- Dish depicted with playful exaggeration and personality
+- Vibrant color palette with saturated, eye-catching hues
+- Comic-style elements (shine effects, pop expressions)
+- Expressive food characters and elements
+- Fun, lighthearted energy throughout
+
+LIGHTING:
+- Bright, even cartoon lighting without realistic shadows
+- Solid colors and clean fills instead of gradients
+- Bold outlines separating all elements
+- High contrast, vibrant color choices
+
+VISUAL ELEMENTS:
+- The dish as the cheerful main character
+- Supporting food elements as playful companions
+- Speech bubbles or decorative text elements optional
+- Whimsical props and background scenery
+- Rainbow or colorful patterns in background
+- Starburst effects and motion lines
+
+OUTPUT: High-energy, joyful illustrated food cartoon, perfect for children's books or fun social media`
+  }
+  
+  if (style === 'disposable-camera') {
+    return `Disposable camera snapshot: ${recipeTitle}
+
+MEDIUM: Vintage 1990s point-and-shoot film photography, 35mm disposable camera
+AESTHETIC: Nostalgic, grainy, imperfect, authentic disposable camera quality
+
+FILM CHARACTERISTICS:
+- Heavy grain and noise throughout image
+- Washed out, faded color palette with color shifts
+- Light leaks in corners (yellow, green, or pink tints)
+- Vignetting around edges with darkened corners
+- Soft focus and slightly blurry areas
+- Uneven exposure and color casting
+- Visible date stamp in corner (format: MM/DD/YY)
+
+COMPOSITION:
+- Off-center, casual snapshot framing (not perfectly composed)
+- Imperfect white balance (warm or cool color cast)
+- Slightly crooked or tilted horizon
+- Random subject placement, not centered
+- Accidental reflection or finger near edge possible
+
+LIGHTING:
+- Inconsistent, natural indoor or outdoor lighting
+- Flat, unflattering light quality
+- No professional fill lighting or softboxes
+- Shadow and highlight clipping
+- Color temperature shifts
+
+PROPS & SETTING:
+- Casual home kitchen or outdoor picnic setting
+- Authentic vintage 1990s background elements
+- Worn, lived-in surface textures
+- Real household items scattered around
+- No styled or artificial elements
+
+OUTPUT: Authentic 1990s disposable camera photo, imperfect and wonderfully nostalgic`
+  }
+  
+  if (style === 'sketchbook') {
+    return `Detailed pencil sketch: ${recipeTitle}
+
+MEDIUM: Graphite pencil drawing on textured paper, sketchbook page
+TECHNIQUE: Hand-drawn, detailed line work with careful shading and crosshatching
+
+DRAWING STYLE:
+- Realistic detailed pencil rendering of the dish
+- Visible pencil strokes and hatching lines
+- Detailed crosshatching for shadows and depth
+- Varied line weights (thicker outlines, lighter detail lines)
+- Careful attention to texture (fabric weave, surface texture, ingredient detail)
+
+COMPOSITION:
+- Centered dish occupying 60-70% of the page
+- Sketched background with light detail work
+- Annotations or recipe notes visible around edges
+- Page edges and paper texture visible
+- Slight wear marks, smudges, or eraser marks authentic to sketchbook
+
+SHADING:
+- Gradual tonal transitions using pencil shading
+- Significant shadow areas rendered with crosshatching
+- Careful highlight preservation (white paper showing through)
+- Dimensional, sculptural quality to the rendering
+- Deep shadow areas with layered hatching
+
+DETAILS:
+- Individual ingredients visible with careful detail
+- Realistic food texture rendering (crust, moisture, texture)
+- Sketched utensils and props around the dish
+- Light background elements sketched lightly
+- Authentic sketchbook page with visible spiral binding or edge wear
+
+OUTPUT: Beautiful detailed pencil sketch as if from a chef's sketchbook, artistic and technically proficient`
+  }
+  
+  if (style === 'polaroid') {
+    return `Instant film Polaroid: ${recipeTitle}
+
+MEDIUM: Instant Polaroid film photograph, SX-70 or 600 film stock
+AESTHETIC: Nostalgic 1980s instant photography, authentic Polaroid characteristics
+
+POLAROID FEATURES:
+- Thick white border frame (typical Polaroid white frame 3-4mm)
+- Slightly faded, vintage color palette
+- Warm color cast with red/orange color shift
+- Soft, dreamlike focus with slight blur
+- Vignetting with darker edges
+- Visible film grain and texture
+- Color separation/shifting at edges (cyan/magenta fringing possible)
+- Handwritten caption in white margin (date, location, or note)
+
+COMPOSITION:
+- Centered subject on the film area
+- Casual snapshot quality
+- White border dominates lower portion of image
+- Imperfect framing, slightly tilted
+- Authentic snapshot feel, not overly composed
+
+LIGHTING:
+- Warm, diffused indoor lighting (flash-lit look)
+- Soft transitions without harsh shadows
+- Slight overexposure giving dreamy quality
+- Color cast toward warm yellows/oranges
+- No professional lighting
+
+SETTING:
+- Casual home kitchen or diner setting
+- Vintage 1980s props and decor visible
+- Nostalgic background elements
+- Real, lived-in environment
+- Polaroid-era aesthetic throughout
+
+OUTPUT: Authentic vintage Polaroid instant film photo from the 1980s, warm nostalgic feeling`
+  }
+  
+  if (style === 'watercolor') {
+    return `Watercolor food painting: ${recipeTitle}
+
+MEDIUM: Watercolor paint on paper, loose artistic technique
+TECHNIQUE: Transparent washes, wet-on-wet blending, flowing color transitions
+
+PAINTING STYLE:
+- Loose, expressive brushwork (not overly detailed)
+- Transparent watercolor washes and layers
+- Soft color bleeding and gradual transitions between hues
+- Visible brushstrokes with organic, flowing quality
+- Strategic use of white paper showing through translucent color
+
+COLOR APPROACH:
+- Harmonious, soft color palette
+- Color washes blending into one another
+- Subtle color transitions and gradations
+- Watercolor sparkle and luminosity
+- Some areas left minimal or sketchy for artistic effect
+
+COMPOSITION:
+- Organic, natural composition (not strictly centered)
+- Flowing arrangement of food elements
+- Background suggests environment rather than defining it
+- Artistic negative space with visible paper
+- Balanced but painterly arrangement
+
+DETAILS:
+- Dish rendered with gestural brushwork
+- Ingredients suggested rather than photorealistic
+- Delicate food texture suggested with light washes
+- Minimal but effective line work for definition
+- Atmospheric, dreamy quality overall
+
+LIGHTING:
+- Soft, diffused watercolor lighting
+- Luminous quality with color translucency
+- Shadows rendered as color rather than dark tones
+- Atmospheric perspective with color temperature shifts
+- Gentle, painterly light
+
+OUTPUT: Beautiful loose watercolor painting of the dish, artistic and fluid with soft color transitions`
+  }
+  
+  if (style === 'vintage') {
+    return `1970s retro food magazine photography: ${recipeTitle}
+
+ERA: 1970s food photography, magazine editorial style
+AESTHETIC: Warm, earthy, nostalgic 70s color palette and styling
+
+COLOR PALETTE:
+- Warm muted tones: burnt orange, olive green, mustard yellow, rust
+- Faded, slightly desaturated colors (not bright or punchy)
+- Warm color temperature throughout
+- Earth tones and natural hues
+- Avocado, harvest gold, brown tones prominent
+- Film stock warmth and slight color shift
+
+STYLING:
+- 1970s props and dishware (pottery, wooden items, macrame)
+- Wood grain surfaces and natural materials
+- Retro kitchen linens and textured fabrics
+- Vintage plant or flower arrangements
+- Period-appropriate cooking equipment visible
+- Warm wooden furniture and surfaces
+
+COMPOSITION:
+- Styled arrangement with intentional placement
+- Slightly overhead or 45-degree angle
+- Generous props and surrounding elements
+- Warm, inviting, homey arrangement
+- Magazine-quality but with 70s aesthetic
+- Food presented in appetizing 1970s style
+
+LIGHTING:
+- Warm, diffused studio lighting (classic 70s style)
+- Soft fill light creating gentle shadows
+- Warm color temperature throughout
+- Natural window light filtered through fabrics
+- No harsh shadows, warm overall tone
+- Vintage color grading with warm cast
+
+PHOTOGRAPHY STYLE:
+- Professional magazine photography quality
+- Slightly soft focus for dreamy 70s feel
+- Warm film stock simulation
+- Depth of field with selective focus
+- Vintage photography grain and texture
+
+OUTPUT: Gorgeous 1970s-style food magazine photography with warm, nostalgic, earthy aesthetic`
+  }
+  
+  if (style === 'minimalist') {
+    return `Minimalist food photography: ${recipeTitle}
+
+STYLE: Extreme minimalism, maximum whitespace, zen aesthetic
+PHILOSOPHY: Less is more, focus entirely on the subject, clean and stark
+
+COMPOSITION:
+- Dish placed in expansive negative white space
+- Massive empty areas around the food (70%+ of frame)
+- Off-center placement (rule of thirds) in minimal space
+- Simple, uncluttered arrangement
+- Every element serves a purpose, nothing extra
+- Generous breathing room around subject
+
+BACKGROUND:
+- Pure white or light neutral (off-white, pale gray)
+- Completely featureless, smooth background
+- No props, decorations, or surrounding elements
+- Stark, clean, infinite white void
+- No distracting elements whatsoever
+
+LIGHTING:
+- High-key lighting, very bright overall
+- Minimal shadows or completely shadowless
+- Soft, even, diffused studio light
+- Clean, clinical illumination
+- No dramatic shadows or depth shadows
+- Bright enough to nearly wash out detail
+
+FOCUS:
+- Razor sharp focus on the dish only
+- Minimal depth of field (nearly everything in focus)
+- Clean, crisp details on the food
+- No blur or atmospheric effects
+- Technical perfection and clarity
+- Every ingredient detail visible
+
+THE DISH:
+- Perfectly presented, elegant arrangement
+- Clean presentation with minimal styling
+- Realistic food render, but isolated
+- Simple, beautiful plating
+- Architectural quality to presentation
+- Refined, sophisticated simplicity
+
+OUTPUT: Stark, beautiful minimalist food photography with maximum whitespace and pure white void, zen-like and meditative`
+  }
+
+  // Default prompt for other styles
   return `Professional food photography: ${recipeTitle}
 
 LAYOUT:
@@ -671,7 +948,6 @@ async function pollForFluxResult(
 
       const data = await response.json()
       const { status, result, error } = data
-      console.log(`[Flux] Polling attempt ${attempts}, status: ${status}`)
 
       if (status === 'Ready' && result?.sample) {
         console.log('✅ Flux image generated successfully')
@@ -698,8 +974,6 @@ async function pollForFluxResult(
 
 async function downloadAndStoreImage(signedUrl: string, requestId: string): Promise<string | null> {
   try {
-    console.log('[Storage] Downloading image from signed URL...')
-    
     // Create Supabase client for storage operations
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',

@@ -20,7 +20,6 @@ export async function normalizeLocalRecipes(): Promise<{
   let normalized = 0;
   let quarantined = 0;
 
-  console.log(`[Migration] Starting normalization of ${savedRecipes.length} local recipes...`);
 
   const updated = savedRecipes.map((recipe: any) => {
     const validation = validateRecipe(recipe);
@@ -51,7 +50,6 @@ export async function normalizeLocalRecipes(): Promise<{
   // Update store with normalized recipes
   useRecipeStore.setState({ savedRecipes: updated });
 
-  console.log(`[Migration] Normalization complete: ${normalized} valid, ${quarantined} quarantined`);
   logTelemetry('migration_normalization_complete', { 
     total: savedRecipes.length, 
     normalized, 

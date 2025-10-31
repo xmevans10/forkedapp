@@ -1,7 +1,7 @@
 # Project Overview
 Forked is a mobile-first recipe platform where people generate, remix, and share dishes with help from AI. The Expo-managed React Native app uses file-based routing (Expo Router), Zustand for state, Supabase for auth/data/storage, and Gemini + Black Forest Labs Flux for AI text and imagery. Bot automation and Supabase Edge Functions extend the experience for scheduled recipe posting and paid subscriptions.
 
-- Tech stack: TypeScript, Expo 54 / React Native 0.81, Zustand, Supabase, Google Gemini, BFL Flux, NativeWind/Tailwind, Jest.
+- Tech stack: TypeScript, Expo 54 / React Native 0.81, Zustand, Supabase, Google Gemini, BFL Flux, NativeWind/Tailwind, Jest. **✅ RECENT**: Verbose logging cleaned up across 16 files - production builds now have clean console output.
 - Key libraries: `expo-router`, `@google/generative-ai`, `@supabase/supabase-js`, `@shopify/flash-list`, `@react-native-google-signin/google-signin`, `expo-image`, `expo-image-picker`, `expo-image-manipulator`.
 - Tooling: Metro + NativeWind transformer, strict TS config, ts-node scripts for bots/maintenance, extensive Supabase migrations/functions.
 
@@ -221,7 +221,7 @@ Dive deeper: [Apps & Entry Points](sections/apps-and-entrypoints.md)
 - Quota tracking lives in `services/quotaState.ts`. Consecutive 429/overload failures auto-disable image generation and log telemetry; manual overrides exist for diagnostics.
 - Billing uses Supabase functions and Stripe Edge Functions (`create-checkout`, `create-portal`, `stripe-webhook`). `logUsage` records recipe/image usage costs—note duplicate image logging between initial generation and regeneration.
 - Validation: `utils/validation` sanitises AI output; invalid drafts are quarantined to avoid corrupt data.
-- Analytics: `RecipeAnalytics` logs impressions/actions/search/generation events but currently writes to console (no Mixpanel/etc.). Sentry initialises only if `SENTRY_DSN` is present.
+- Analytics: `RecipeAnalytics` logs impressions/actions/search/generation events but currently writes to console (no Mixpanel/etc.). Sentry initialises only if `SENTRY_DSN` is present. **✅ RECENT**: Verbose debug logging removed from production code - only critical error logging and warnings preserved.
 
 Full write-up: [State, Data & API](sections/state-and-data.md)
 
@@ -263,9 +263,11 @@ More: [Testing & CI](sections/testing-and-ci.md)
 # Risks & Recommendations (Prioritised)
 - **Fix immediately (0–30 days)**:
   1. Store cookbook entries by stable recipe ID instead of title to avoid collisions.
-  2. Remove duplicate `logUsage` calls for image generation and strip verbose debug logs from production code.
+  2. ✅ **COMPLETED**: Remove duplicate `logUsage` calls for image generation and strip verbose debug logs from production code.
   3. Provide `.env.example` and updated setup docs for app/scripts/functions.
   4. Add Jest coverage for cookbook persistence, quota edge cases, and recipe generation error paths.
+  5. ✅ **Fixed**: Onboarding animation timing issue - components appeared immediately without proper typing/card reveal sequence. [Details](ONBOARDING_ANIMATION_FIX.md)
+  6. ✅ **COMPLETED**: Verbose logging cleanup - removed 100+ debug logs from production while preserving critical errors. [Details](VERBOSE_LOGGING_CLEANUP.md)
 - **Next (30–60 days)**:
   1. Refactor large screens into smaller components/hooks for maintainability.
   2. Align difficulty typing between UI and data (`RecipeCard` vs recipe schema).

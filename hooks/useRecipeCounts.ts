@@ -95,7 +95,6 @@ export function useRecipeCounts(userId: string | undefined): {
         breakdown,
       });
 
-      // console.log(`[RecipeCounts] ${breakdown} | Total: ${total}`);
       
       // Drift detection: Log if counts don't reconcile (allow for race conditions)
       const expectedTotal = published + drafts + localPendingCount;

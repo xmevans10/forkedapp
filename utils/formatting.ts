@@ -40,7 +40,7 @@ export function formatServingsMultiplier(value: number): string {
     }
   }
 
-  if (minDiff < 0.1 && closestFraction) {
+  if (minDiff < 0.01 && closestFraction) {
     return whole > 0 ? `${whole}${closestFraction}` : closestFraction;
   }
 
@@ -54,16 +54,19 @@ export function formatServingsMultiplier(value: number): string {
  * @returns Formatted string (e.g., "12.4K", "1.5M")
  */
 export function formatLikeCount(count: number): string {
-  if (count < 1000) {
-    return count.toString();
+  // Round to nearest integer first
+  const rounded = Math.round(count);
+
+  if (rounded < 1000) {
+    return rounded.toString();
   }
 
-  if (count < 1000000) {
-    const thousands = count / 1000;
+  if (rounded < 1000000) {
+    const thousands = rounded / 1000;
     return `${thousands.toFixed(1)}K`.replace(/\.0K/, 'K');
   }
 
-  const millions = count / 1000000;
+  const millions = rounded / 1000000;
   return `${millions.toFixed(1)}M`.replace(/\.0M/, 'M');
 }
 

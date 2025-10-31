@@ -3,6 +3,11 @@
  * Tests edge cases for missing/malformed data
  */
 
+// Mock telemetry to prevent dynamic import errors
+jest.mock('@utils/telemetry', () => ({
+  logTelemetry: jest.fn().mockResolvedValue(undefined),
+}));
+
 import { sanitizeRecipe, validateRecipe } from '../validation';
 
 describe('sanitizeRecipe', () => {
@@ -66,8 +71,8 @@ describe('sanitizeRecipe', () => {
     };
     const sanitized = sanitizeRecipe(raw);
     expect(sanitized.ingredients).toHaveLength(2);
-    expect(sanitized.ingredients[0].item).toBe('flour');
-    expect(sanitized.ingredients[1].item).toBe('eggs');
+    expect(sanitized.ingredients[0].name).toBe('flour');
+    expect(sanitized.ingredients[1].name).toBe('eggs');
   });
 
   it('filters out empty steps', () => {

@@ -2,6 +2,13 @@
 export { useDrafts } from './useDrafts';
 export { useRecipeCounts } from './useRecipeCounts';
 export { useQuotaState } from './useQuotaState';
+export { useNotification } from './useNotification';
+export { useCookbookData } from './useCookbookData';
+export { useFeedData } from './useFeedData';
+export { useImpressionTracking } from './useImpressionTracking';
+export { useRecipeActions } from './useRecipeActions';
+export { useProfileData } from './useProfileData';
+export { useRecipeDetail } from './useRecipeDetail';
 export type { RecipeCounts } from './useRecipeCounts';
 
 // Animation hooks

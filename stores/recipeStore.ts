@@ -35,6 +35,61 @@ interface QuarantinedRecipe {
   temp_id?: string;
 }
 
+/**
+ * Deduplicates saved recipes by db_id and temp_id
+ * Keeps the most recent entry when duplicates are found
+ * Returns cleaned array with duplicates removed
+ */
+function deduplicateSavedRecipes(recipes: any[]): { cleaned: any[]; duplicatesRemoved: number } {
+  const seenByDbId = new Map<string, { index: number; recipe: any }>();
+  const seenByTempId = new Map<string, { index: number; recipe: any }>();
+  let duplicatesRemoved = 0;
+
+  // Build maps tracking first occurrence
+  recipes.forEach((recipe, index) => {
+    const dbId = (recipe as any).db_id;
+    const tempId = (recipe as any).temp_id;
+
+    if (dbId) {
+      if (seenByDbId.has(dbId)) {
+        // Duplicate found - keep the most recent one (later index wins)
+        duplicatesRemoved++;
+      }
+      seenByDbId.set(dbId, { index, recipe });
+    }
+
+    if (tempId) {
+      if (seenByTempId.has(tempId)) {
+        // Duplicate found - keep the most recent one (later index wins)
+        duplicatesRemoved++;
+      }
+      seenByTempId.set(tempId, { index, recipe });
+    }
+  });
+
+  // Build cleaned array using the maps (each map keeps latest entry for its key)
+  const cleaned: any[] = [];
+  const seenKeys = new Set<string>();
+
+  seenByDbId.forEach((value) => {
+    const key = `db_${value.recipe.db_id}`;
+    if (!seenKeys.has(key)) {
+      cleaned.push(value.recipe);
+      seenKeys.add(key);
+    }
+  });
+
+  seenByTempId.forEach((value) => {
+    const key = `temp_${value.recipe.temp_id}`;
+    if (!seenKeys.has(key)) {
+      cleaned.push(value.recipe);
+      seenKeys.add(key);
+    }
+  });
+
+  return { cleaned, duplicatesRemoved };
+}
+
 interface RecipeState {
   // Recipe data
   currentRecipe: GeneratedRecipe | null;
@@ -204,10 +259,8 @@ export const useRecipeStore = create<RecipeState>()(
               imageSkipped = infographicResult.skipped || false;
               imageSkipReason = infographicResult.reason || null;
               imageRetryTime = infographicResult.nextRetryTime || null;
-              console.log('Infographic generation skipped:', infographicResult.error || 'No image available');
             }
           } catch (imageError) {
-            console.log('Infographic generation error (non-fatal):', imageError);
             // Continue without image - recipe is still valid
           }
 
@@ -291,17 +344,15 @@ export const useRecipeStore = create<RecipeState>()(
           
           try {
             // Use quota-checked image generation
-            const infographicResult = await generateRecipeImageWithQuotaCheck(user.id, recipe);
+            const infographicResult = await generateRecipeImageWithQuotaCheck(user.id, recipe, options.imageStyle);
             if (infographicResult.success && infographicResult.imageUrl) {
               imageUrl = infographicResult.imageUrl;
             } else {
               imageSkipped = infographicResult.skipped || false;
               imageSkipReason = infographicResult.reason || null;
               imageRetryTime = infographicResult.nextRetryTime || null;
-              console.log('Infographic generation skipped:', infographicResult.error || 'No image available');
             }
           } catch (imageError) {
-            console.log('Infographic generation error (non-fatal):', imageError);
             // Continue without image - recipe is still valid
           }
 
@@ -346,12 +397,10 @@ export const useRecipeStore = create<RecipeState>()(
               // Check if image is a temporary BFL URL and download/store it permanently
               if (imageUrl && (imageUrl.includes('bfl.ai') || imageUrl.includes('delivery-'))) {
                 try {
-                  console.log('[ImageStorage] Detected temporary BFL URL, downloading and storing...');
                   const { downloadAndStoreImage } = await import('@services/flux');
                   const permanentUrl = await downloadAndStoreImage(imageUrl, user.id, dbId);
                   
                   if (permanentUrl) {
-                    console.log('[ImageStorage] Successfully stored image:', permanentUrl);
                     // Update recipe in DB with permanent URL
                     const { updateRecipe } = await import('@services/recipes');
                     await updateRecipe(dbId, { image_url: permanentUrl });
@@ -375,7 +424,6 @@ export const useRecipeStore = create<RecipeState>()(
                 const { createRemix } = await import('@services/recipes');
                 const success = await createRemix(options.originalRecipeId, dbId);
                 if (success) {
-                  console.log('[Remix] Successfully linked remix to original recipe');
                 } else {
                   console.warn('[Remix] Failed to link remix to original recipe');
                 }
@@ -530,7 +578,6 @@ export const useRecipeStore = create<RecipeState>()(
           
           if (dbRecipe?.id) {
             // Track success telemetry
-            console.log('[Telemetry] recipe_draft_inserted', { id: dbRecipe.id, temp_id: tempId });
             const { logTelemetry } = await import('@utils/telemetry');
             logTelemetry('recipe_draft_inserted', { id: dbRecipe.id, temp_id: tempId });
             return dbRecipe.id;
@@ -572,14 +619,9 @@ export const useRecipeStore = create<RecipeState>()(
         for (const item of syncQueue) {
           if (item.next_retry_at > now) continue; // not ready yet
           if (item.retry_count >= 5) {
-            console.log('[Sync] Max retries reached for', item.temp_id);
             continue;
           }
           
-          console.log('[Telemetry] recipe_draft_sync_retried', { 
-            temp_id: item.temp_id, 
-            retry_count: item.retry_count 
-          });
           
           const dbId = await get().saveDraftToDb(item.recipe, item.temp_id);
           if (dbId) {
@@ -606,7 +648,6 @@ export const useRecipeStore = create<RecipeState>()(
         const { syncQueue } = get();
         logTelemetry('sync_queue_cleared', { count: syncQueue.length });
         set({ syncQueue: [] });
-        console.log('[Sync] Queue cleared manually');
       },
 
       // Social actions
@@ -632,7 +673,6 @@ export const useRecipeStore = create<RecipeState>()(
         const user = useAuthStore.getState().user;
         
         if (!user) {
-          console.log('[Migration] No user, skipping migration');
           return { migrated: 0, failed: 0 };
         }
         
@@ -642,14 +682,12 @@ export const useRecipeStore = create<RecipeState>()(
         );
         
         if (unmigrated.length === 0) {
-          console.log('[Migration] No recipes to migrate');
           return { migrated: 0, failed: 0 };
         }
         
         const { logTelemetry } = await import('@utils/telemetry');
         const { validateRecipe } = await import('@utils/validation');
         
-        console.log(`[Migration] Starting migration of ${unmigrated.length} local recipes to DB...`);
         logTelemetry('migration_started', { total: unmigrated.length, user_id: user.id });
         
         let migrated = 0;
@@ -661,8 +699,7 @@ export const useRecipeStore = create<RecipeState>()(
           
           try {
             // Debug: log original prompt state
-            console.log('[Migration] Processing recipe:', {
-              temp_id: tempId,
+            logTelemetry('migration_recipe_prompt_debug', {
               title: recipe.title,
               has_prompt: !!recipe.prompt,
               prompt_length: recipe.prompt?.length || 0
@@ -677,7 +714,6 @@ export const useRecipeStore = create<RecipeState>()(
             
             // Debug: log sanitized prompt
             if (validation.valid) {
-              console.log('[Migration] Post-sanitization prompt:', validation.recipe!.prompt.substring(0, 50));
             }
             
             // Track if sanitization occurred
@@ -750,7 +786,6 @@ export const useRecipeStore = create<RecipeState>()(
         // Get current quarantine count (state may have been updated during loop)
         const currentQuarantinedCount = get().quarantinedRecipes.length;
         
-        console.log(`[Migration] Complete: ${migrated} migrated, ${sanitized} sanitized, ${failed} failed, ${currentQuarantinedCount} quarantined`);
         logTelemetry('migration_completed', { 
           migrated, 
           failed, 
@@ -776,20 +811,23 @@ export const useRecipeStore = create<RecipeState>()(
         if (!state) return;
         try {
           const list = Array.isArray((state as any).savedRecipes) ? ((state as any).savedRecipes as any[]) : [];
-          const seen = new Set<string>();
-          const normalized: any[] = [];
-          for (const r of list) {
-            const dbId = (r as any).db_id || (r as any).id || undefined;
-            const tempId = (r as any).temp_id || undefined;
-            const key = dbId || tempId;
-            if (!key) continue;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            normalized.push({ ...r, db_id: dbId, temp_id: tempId });
+          
+          // Run deduplication to clean up any legacy duplicates
+          const { cleaned, duplicatesRemoved } = deduplicateSavedRecipes(list);
+          
+          // Log telemetry if duplicates were found and removed
+          if (duplicatesRemoved > 0) {
+            import('@utils/telemetry').then(({ logTelemetry }) => {
+              logTelemetry('cookbook_deduplication', { duplicates_removed: duplicatesRemoved, total_saved: cleaned.length });
+            }).catch(() => {
+              // Silently handle if telemetry import fails
+            });
           }
-          (state as any).savedRecipes = normalized as any;
-        } catch {
-          // ignore normalization errors
+
+          (state as any).savedRecipes = cleaned as any;
+        } catch (error) {
+          console.error('[RecipeStore] Error during deduplication:', error);
+          // Continue gracefully - don't break hydration
         }
       },
     }
