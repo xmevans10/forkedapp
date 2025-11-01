@@ -106,3 +106,5 @@ export function ProfileTabs({
     </View>
   );
 }
+
+

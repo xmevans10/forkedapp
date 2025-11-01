@@ -1,15 +1,44 @@
 import { jest } from '@jest/globals';
+
+// Mock the dependencies - must be before imports
+jest.mock('expo-notifications', () => ({
+  getPermissionsAsync: jest.fn(),
+  requestPermissionsAsync: jest.fn(),
+  getExpoPushTokenAsync: jest.fn(),
+  setNotificationHandler: jest.fn(),
+  setNotificationCategoryAsync: jest.fn(),
+  setNotificationChannelAsync: jest.fn(),
+  scheduleNotificationAsync: jest.fn(),
+  cancelScheduledNotificationAsync: jest.fn(),
+  cancelAllScheduledNotificationsAsync: jest.fn(),
+  AndroidImportance: {
+    DEFAULT: 3,
+    HIGH: 4,
+    LOW: 2,
+  },
+  AndroidNotificationVisibility: {
+    PUBLIC: 1,
+  },
+  AndroidAudioUsage: {
+    NOTIFICATION: 5,
+  },
+  AndroidAudioContentType: {
+    SONIFICATION: 4,
+  },
+  SchedulableTriggerInputTypes: {
+    TIME_INTERVAL: 'timeInterval',
+  },
+}));
+
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-
-// Mock the dependencies
-jest.mock('expo-notifications');
 jest.mock('react-native', () => ({
   Platform: {
     OS: 'ios',
   },
 }));
-jest.mock('./supabase', () => ({
+// Mock supabase - use ../supabase since we're in __tests__ directory
+jest.mock('../supabase', () => ({
   supabase: {
     functions: {
       invoke: jest.fn(),
@@ -276,3 +305,4 @@ describe('Push Notifications Service', () => {
     });
   });
 });
+

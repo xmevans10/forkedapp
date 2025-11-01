@@ -4,8 +4,8 @@ const mockGenerateRecipeImageWithQuotaCheck = jest.fn();
 
 jest.mock('@services/recipeGeneration', () => ({
   __esModule: true,
-  generateRecipeWithQuotaCheck: mockGenerateRecipeWithQuotaCheck,
-  generateRecipeImageWithQuotaCheck: mockGenerateRecipeImageWithQuotaCheck,
+  generateRecipeWithQuotaCheck: (...args: any[]) => mockGenerateRecipeWithQuotaCheck(...args),
+  generateRecipeImageWithQuotaCheck: (...args: any[]) => mockGenerateRecipeImageWithQuotaCheck(...args),
   RECIPE_STYLES: [],
   DIETARY_TAGS: [],
 }));

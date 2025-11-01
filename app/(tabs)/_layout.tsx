@@ -25,7 +25,7 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: '#00640D', // accent-primary
+        tabBarActiveTintColor: '#004D0A', // accent-primary
         tabBarInactiveTintColor: '#333333', // text-light
         tabBarStyle: {
           backgroundColor: '#FFFFFF', // Clean white background like Instagram

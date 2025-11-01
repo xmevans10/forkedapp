@@ -56,3 +56,5 @@ export function FeedTabs({ activeTab, onTabChange }: FeedTabsProps) {
     </View>
   );
 }
+
+

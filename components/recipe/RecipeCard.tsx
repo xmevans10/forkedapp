@@ -64,6 +64,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
   onLike,
   onSave,
   onShare,
+  onRemix,
   isLiked,
   isSaved,
   variant = 'default',
@@ -265,10 +266,36 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Share recipe"
           >
-            <Ionicons 
-              name="share-outline" 
-              size={variant === 'trending' ? 18 : 22} 
-              color={recipeTokens.color.text} 
+            <Ionicons
+              name="share-outline"
+              size={variant === 'trending' ? 18 : 22}
+              color={recipeTokens.color.text}
+            />
+          </Pressable>
+        )}
+
+        {onRemix && (
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              onRemix();
+            }}
+            style={({ pressed }) => ({
+              padding: 6,
+              borderRadius: 6,
+              backgroundColor: pressed ? 'rgba(0,0,0,0.05)' : 'transparent',
+              minHeight: 36,
+              minWidth: 36,
+              alignItems: 'center',
+              justifyContent: 'center',
+            })}
+            accessibilityRole="button"
+            accessibilityLabel="Remix recipe"
+          >
+            <Ionicons
+              name="git-branch-outline"
+              size={variant === 'trending' ? 18 : 22}
+              color={recipeTokens.color.text}
             />
           </Pressable>
         )}

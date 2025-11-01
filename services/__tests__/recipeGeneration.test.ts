@@ -1,3 +1,42 @@
+// Mock gemini.ts BEFORE importing recipeGeneration (which imports gemini)
+jest.mock('../gemini', () => {
+  const mockResponse = {
+    text: jest.fn(() => Promise.resolve(JSON.stringify({
+      title: 'Test Dish',
+      description: 'Tasty',
+      ingredients: [{ name: 'Flour', amount: '1 cup' }],
+      steps: ['Mix', 'Bake'],
+      prepTime: 10,
+      cookTime: 20,
+      servings: 2,
+      style: 'comfort',
+      dietaryTags: ['vegetarian'],
+      difficulty: 'easy',
+      imagePrompt: 'A tasty dish',
+    }))),
+  };
+
+  return {
+    geminiTextModel: {
+      generateContent: jest.fn(() => Promise.resolve({ response: mockResponse })),
+    },
+    textModelFallback1: {
+      generateContent: jest.fn(() => Promise.resolve({ response: mockResponse })),
+    },
+    textModelFallback2: {
+      generateContent: jest.fn(() => Promise.resolve({ response: mockResponse })),
+    },
+  };
+});
+
+// Mock flux.ts which recipeGeneration also imports
+jest.mock('../flux', () => ({
+  generateRecipeImage: jest.fn().mockResolvedValue({
+    success: true,
+    imageUrl: 'https://supabase.example.com/image.jpg',
+  }),
+}));
+
 import * as billing from '../billing';
 import * as telemetry from '@utils/telemetry';
 import * as recipeGeneration from '../recipeGeneration';
@@ -15,6 +54,8 @@ jest.mock('@utils/telemetry', () => ({
   logRecipeCost: jest.fn(),
   logQuotaLimitHit: jest.fn(),
   logImageCost: jest.fn(),
+  logImageGeneration: jest.fn(),
+  logImageGenerationSkipped: jest.fn(),
 }));
 
 jest.mock('@constants/config', () => ({
@@ -23,6 +64,21 @@ jest.mock('@constants/config', () => ({
     TEXT_FALLBACK_1: 'gemini-fallback-1',
     TEXT_FALLBACK_2: 'gemini-fallback-2',
   },
+  GEMINI_QUOTA: {
+    MAX_QUOTA_FAILURES: 3,
+    COOLDOWN_MS: 3600000,
+    IMAGE_GENERATION_ENABLED: true,
+  },
+}));
+
+// Mock quotaState which recipeGeneration imports
+jest.mock('../quotaState', () => ({
+  isImageGenerationAllowed: jest.fn().mockResolvedValue({ allowed: true }),
+  recordImageFailure: jest.fn(),
+  recordImageSuccess: jest.fn(),
+  recordTextFailure: jest.fn(),
+  recordTextSuccess: jest.fn(),
+  syncQuotaFromEntitlements: jest.fn(),
 }));
 
 describe('generateRecipeWithQuotaCheck', () => {
@@ -106,10 +162,12 @@ describe('generateRecipeImageWithQuotaCheck', () => {
     (billing.calculateImageCost as jest.Mock).mockReturnValue(0.04);
     (billing.logUsage as jest.Mock).mockResolvedValue({ error: null });
 
-    jest.spyOn(recipeGeneration, 'generateRecipeImageWithFlux').mockResolvedValue({
+    // Mock flux.generateRecipeImage to return success
+    const fluxModule = require('../flux');
+    (fluxModule.generateRecipeImage as jest.Mock).mockResolvedValueOnce({
       success: true,
       imageUrl: mockImageUrl,
-    } as any);
+    });
 
     const result = await recipeGeneration.generateRecipeImageWithQuotaCheck(
       'user-1',
@@ -140,10 +198,12 @@ describe('generateRecipeImageWithQuotaCheck', () => {
   it('does not log billing if image generation fails', async () => {
     (billing.logUsage as jest.Mock).mockResolvedValue({ error: null });
 
-    jest.spyOn(recipeGeneration, 'generateRecipeImageWithFlux').mockResolvedValue({
+    // Mock flux.generateRecipeImage to return failure
+    const fluxModule = require('../flux');
+    (fluxModule.generateRecipeImage as jest.Mock).mockResolvedValueOnce({
       success: false,
       error: 'Generation failed',
-    } as any);
+    });
 
     const result = await recipeGeneration.generateRecipeImageWithQuotaCheck(
       'user-1',

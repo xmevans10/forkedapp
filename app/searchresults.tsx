@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, EmptyState, ErrorState } from '@components/base';
-import { RecipeCard, RecipeModal, RemixModal } from '@components/recipe';
+import { RecipeCard, RecipeModal, RemixModal, GeneratingModal } from '@components/recipe';
 import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores/authStore';
 import { useRecipeStore } from '@stores';
@@ -17,13 +17,16 @@ export default function SearchResultsScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { user } = useAuthStore();
-  const { 
-    savedRecipes, 
-    isRecipeInCookbook, 
-    toggleLikeRecipe, 
+  const {
+    savedRecipes,
+    isRecipeInCookbook,
+    toggleLikeRecipe,
     isRecipeLiked,
     saveRecipeToCookbook,
-    removeRecipeFromCookbook 
+    removeRecipeFromCookbook,
+    isGenerating,
+    currentRecipe,
+    generationProgress
   } = useRecipeStore();
   
   const { query, type } = useLocalSearchParams<{ query: string; type: 'feed' | 'cookbook' }>();
@@ -35,6 +38,17 @@ export default function SearchResultsScreen() {
   const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false);
   const [isRemixModalOpen, setIsRemixModalOpen] = useState(false);
   const [recipeToRemix, setRecipeToRemix] = useState<any>(null);
+
+  // Remix generation tracking
+  const [wasGeneratingRemix, setWasGeneratingRemix] = useState(false);
+
+  // Watch for remix generation completion
+  useEffect(() => {
+    if (wasGeneratingRemix && !isGenerating && currentRecipe) {
+      setWasGeneratingRemix(false);
+      router.push('/(tabs)/cookbook');
+    }
+  }, [isGenerating, currentRecipe, wasGeneratingRemix, router]);
 
   // Perform search based on type
   const performSearch = useCallback(async () => {
@@ -229,7 +243,8 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
     // Close modal
     setIsRemixModalOpen(false);
 
-    // Generate recipe with remix linkage
+    // Start remix generation
+    setWasGeneratingRemix(true);
     const { useRecipeStore } = await import('@stores');
     const { generateRecipeWithImage } = useRecipeStore.getState();
     try {
@@ -242,6 +257,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
       });
     } catch (error) {
       console.error('Remix generation failed:', error);
+      setWasGeneratingRemix(false);
     }
   };
 
@@ -278,6 +294,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
             index={index}
             onPress={() => handleRecipePress(item)}
             onSave={() => handleSaveRecipe(item)}
+            onRemix={() => handleOpenRemix()}
             isSaved={true}
             variant="default"
           />
@@ -311,6 +328,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
             onSave={() => handleSaveRecipe(item)}
             onShare={() => handleShareRecipe(item)}
             onLike={() => handleLikeRecipe(item)}
+            onRemix={() => handleOpenRemix()}
             isLiked={item.is_liked}
             isSaved={item.is_saved}
             variant="default"
@@ -420,6 +438,12 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
         visible={isRemixModalOpen}
         onClose={() => setIsRemixModalOpen(false)}
         onSubmit={handleRemixSubmit}
+      />
+
+      {/* Generating Modal */}
+      <GeneratingModal
+        isVisible={wasGeneratingRemix || isGenerating}
+        progress={generationProgress}
       />
     </SafeAreaView>
   );

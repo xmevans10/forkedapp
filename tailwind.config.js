@@ -19,7 +19,7 @@ module.exports = {
         'text-dark': '#F9F8F6',
         
         // Accent colors
-        'accent-primary': '#00640D',
+        'accent-primary': '#004D0A',
         'accent-secondary': '#008F13',
         
         // Border colors
@@ -28,7 +28,7 @@ module.exports = {
         
         // Status colors
         'error': '#D97979',
-        'success': '#00640D',
+        'success': '#004D0A',
       },
       fontFamily: {
         'dm-sans': ['DM Sans', 'sans-serif'],

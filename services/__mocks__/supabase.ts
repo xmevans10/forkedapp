@@ -67,3 +67,5 @@ export const mockSupabase = {
 };
 
 export const supabase = mockSupabase;
+
+

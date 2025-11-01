@@ -3,7 +3,7 @@ import { View, ScrollView, KeyboardAvoidingView, Platform, Alert, TouchableOpaci
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter, Link } from 'expo-router';
-import { Text } from '@components/base';
+import { Text, Logo } from '@components/base';
 import { GoogleButton, AppleButton, EmailAuthForm } from '@components/auth';
 import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores';
@@ -74,12 +74,12 @@ export default function AuthScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.header}>
-            <Text weight="bold" style={[styles.appName, { color: colors.accentPrimary }]}>
-              forked
-            </Text>
-            <Text weight="semibold" style={[styles.subtitle, { color: colors.accentPrimary }]}>
-              {showEmailForm ? 'sign in or create an account' : 'welcome! let\'s get cooking.'}
-            </Text>
+            <Logo size="xxl" />
+            {showEmailForm && (
+              <Text weight="semibold" style={[styles.subtitle, { color: colors.accentPrimary }]}>
+                sign in or create an account
+              </Text>
+            )}
           </View>
 
           {!showEmailForm ? (

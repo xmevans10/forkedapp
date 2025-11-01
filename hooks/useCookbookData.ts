@@ -17,7 +17,7 @@ export function useCookbookData(userId?: string): UseCookbookDataReturn {
   const [isLoading, setIsLoading] = useState(false);
 
   // Get draft recipes from hook
-  const { drafts: draftRecipes, refetch: refetchDrafts } = useDrafts(userId);
+  const { drafts: draftRecipes, loading: draftsLoading, refetch: refetchDrafts } = useDrafts(userId);
 
   // Get counts from hook
   const { counts } = useRecipeCounts(userId);
@@ -48,10 +48,13 @@ export function useCookbookData(userId?: string): UseCookbookDataReturn {
     ]);
   }, [fetchPublished, refetchDrafts]);
 
+  // Combine loading states
+  const combinedLoading = isLoading || draftsLoading;
+
   return {
     publishedRecipes,
     draftRecipes,
-    isLoading,
+    isLoading: combinedLoading,
     counts: {
       drafts: counts.drafts,
       published: counts.published,
@@ -60,3 +63,4 @@ export function useCookbookData(userId?: string): UseCookbookDataReturn {
     refetch,
   };
 }
+

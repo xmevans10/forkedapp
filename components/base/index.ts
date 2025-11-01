@@ -53,3 +53,10 @@ export { ComboBox } from './ComboBox';
 export type { ComboBoxOption } from './ComboBox';
 
 export { TagInput } from './TagInput';
+
+export { Logo } from './Logo';
+
+export { Checkbox } from './Checkbox';
+
+export { MultiSelect } from './MultiSelect';
+export type { MultiSelectOption } from './MultiSelect';

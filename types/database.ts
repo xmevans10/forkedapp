@@ -409,3 +409,18 @@ export const RecipeSchema = z.object({
 
 export type ValidatedRecipe = z.infer<typeof RecipeSchema>;
 
+// Recipe Session for cooking mode persistence
+export interface RecipeSession {
+  id: UUID;
+  user_id: UUID;
+  recipe_id: UUID;
+  current_step: number;
+  completed_steps: number[]; // JSONB array of completed step indices
+  started_at: Timestamp;
+  completed_at: Timestamp | null;
+  duration: number | null; // Duration in seconds
+  origin: string | null; // Where the session was started from
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+

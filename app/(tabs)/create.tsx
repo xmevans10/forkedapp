@@ -5,7 +5,7 @@ import { useState, useEffect, useRef } from 'react';
 import { View, KeyboardAvoidingView, Platform, Keyboard, StyleSheet } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { Text, BannerNotification } from '@components/base';
+import { BannerNotification } from '@components/base';
 import { GeneratingModal } from '@components/recipe';
 import { AIRecipeForm } from '@components/create';
 import { useTheme } from '@contexts';
@@ -95,13 +95,6 @@ export default function CreateScreen() {
       <StatusBar style="dark" hidden={false} translucent={false} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
         <View style={[styles.content, { paddingTop: 16, paddingBottom: insets.bottom + 16 }]}>
-          {/* Header */}
-          <View style={styles.header}>
-            <Text size="xxl" weight="bold" style={{ color: colors.text }}>
-              create recipe
-            </Text>
-          </View>
-
           {/* AI Recipe Form */}
           <AIRecipeForm
             onGenerate={handleGenerateRecipe}
@@ -144,8 +137,5 @@ const styles = StyleSheet.create({
   content: { 
     flex: 1,
     paddingHorizontal: 24 
-  },
-  header: { 
-    marginBottom: 24 
   },
 });

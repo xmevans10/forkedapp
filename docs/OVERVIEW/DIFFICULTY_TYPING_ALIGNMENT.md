@@ -327,3 +327,5 @@ import { DifficultyDots } from '@components/recipe';
 - [types/database.ts](../../types/database.ts) - Canonical type definitions
 - [components/recipe/RecipeCard.tsx](../../components/recipe/RecipeCard.tsx) - Feed component
 - [components/recipe/DifficultyDots.tsx](../../components/recipe/DifficultyDots.tsx) - Difficulty visual
+
+

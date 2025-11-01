@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { View, TouchableOpacity, RefreshControl, Animated } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Text } from '@components/base';
+import { Text, Avatar } from '@components/base';
 import { RecipeGridItem } from '@components/recipe';
 import { ProfileHeader, ProfileStats, ProfileBio, ProfileTabs, ProfileGrid } from '@components/profile';
 import { useTheme } from '@contexts';
@@ -88,10 +88,20 @@ export default function ProfileScreen() {
       />
 
       {/* Profile Info - Avatar and Stats */}
-      <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 16 }}>
-          {/* Bio and Avatar */}
-          <ProfileBio user={user} isBioExpanded={isBioExpanded} onBioToggle={() => setIsBioExpanded(!isBioExpanded)} />
+      <View style={{ paddingLeft: 8, paddingRight: 20 }}>
+        {/* Avatar and Stats Row */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+          {/* Profile Picture - 15% larger than lg (64px → ~74px) */}
+          {/* Scale factor: 74/64 = 1.15625 */}
+          <View style={{ transform: [{ scale: 1.15625 }] }}>
+            <Avatar
+              size="lg"
+              uri={user?.avatar_url || null}
+              fallbackText={user?.display_name || user?.username || '?'}
+              showShadow
+              showBorder
+            />
+          </View>
 
           {/* Stats Section */}
           <ProfileStats
@@ -107,6 +117,11 @@ export default function ProfileScreen() {
             onStatPressIn={handleStatPressIn}
             onStatPressOut={handleStatPressOut}
           />
+        </View>
+
+        {/* Username Handle and Bio - Flexible container */}
+        <View style={{ marginBottom: user?.bio ? 12 : 0 }}>
+          <ProfileBio user={user} isBioExpanded={isBioExpanded} onBioToggle={() => setIsBioExpanded(!isBioExpanded)} />
         </View>
       </View>
 
@@ -131,6 +146,7 @@ export default function ProfileScreen() {
       <FlashList
         data={currentRecipes}
         numColumns={3}
+        estimatedItemSize={122}
         renderItem={renderRecipeItem}
         keyExtractor={(item, index) => `${activeTab}-${item.id || index}`}
         ListHeaderComponent={renderHeader}

@@ -1,6 +1,6 @@
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Text } from '@components/base';
+import { Text, Logo } from '@components/base';
 import { useTheme } from '@contexts';
 
 interface FeedHeaderProps {
@@ -15,20 +15,21 @@ export function FeedHeader({ onSearchPress }: FeedHeaderProps) {
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: 24,
-        paddingTop: 16,
-        paddingBottom: 8,
+        justifyContent: 'center',
+        paddingHorizontal: 12,
+        paddingTop: 0,
+        paddingBottom: 0,
+        position: 'relative',
       }}
     >
-      <Text size="xxl" weight="bold" style={{ color: colors.text }}>
-        forked
-      </Text>
+      <Logo size="lg" />
 
       <TouchableOpacity
         onPress={onSearchPress}
         style={{
           padding: 8,
+          position: 'absolute',
+          right: 12,
         }}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       >

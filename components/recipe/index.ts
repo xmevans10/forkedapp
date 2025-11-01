@@ -17,3 +17,4 @@ export { DifficultyDots } from './DifficultyDots';
 export { MetadataChip } from './MetadataChip';
 export { ServingsScaler } from './ServingsScaler';
 export { CookingStepperSheet } from './CookingStepperSheet';
+export { CookingModal } from './CookingModal';

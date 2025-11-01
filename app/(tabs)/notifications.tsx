@@ -84,43 +84,9 @@ export default function NotificationsScreen() {
     />
   );
 
-  const renderHeader = () => (
-    <View style={{
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      paddingHorizontal: 20,
-      paddingVertical: 16,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
-    }}>
-      <Text size="xl" weight="bold" style={{ color: colors.text }}>
-        notifications
-      </Text>
-      
-      {unreadCount > 0 && (
-        <TouchableOpacity
-          onPress={handleMarkAllAsRead}
-          style={{
-            paddingHorizontal: 12,
-            paddingVertical: 6,
-            backgroundColor: colors.accentPrimary,
-            borderRadius: 16,
-          }}
-          activeOpacity={0.7}
-        >
-          <Text size="sm" weight="medium" style={{ color: '#FFFFFF' }}>
-            mark all read
-          </Text>
-        </TouchableOpacity>
-      )}
-    </View>
-  );
-
   if (error && notifications.length === 0) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
-        {renderHeader()}
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 20 }}>
           {renderErrorState()}
         </View>
@@ -130,8 +96,6 @@ export default function NotificationsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
-      {renderHeader()}
-      
       <FlashList
         data={notifications}
         estimatedItemSize={120}

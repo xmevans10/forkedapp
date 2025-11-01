@@ -156,3 +156,5 @@ export default function PrivacyScreen() {
     </SafeAreaView>
   );
 }
+
+

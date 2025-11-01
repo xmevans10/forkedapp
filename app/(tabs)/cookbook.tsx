@@ -1,16 +1,17 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { View, Alert, ScrollView, RefreshControl } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, EmptyState, BannerNotification } from '@components/base';
-import { RemixModal } from '@components/recipe';
+import { RemixModal, GeneratingModal } from '@components/recipe';
 import { SearchModal } from '@components/search';
-import { CookbookHeader, CookbookTabs, DraftsSection, PublishedSection } from '@components/cookbook';
+import { CookbookTabs, DraftsSectionEnhanced, PublishedSection } from '@components/cookbook';
 import { useTheme } from '@contexts';
-import { useAuthStore } from '@stores';
-import { publishRecipe, deleteRecipe } from '@services/recipes';
+import { useAuthStore, useRecipeStore } from '@stores';
+import { publishRecipe, deleteRecipe, bulkDeleteRecipes, bulkPublishRecipes } from '@services/recipes';
 import { useCookbookData, useNotification } from '@hooks';
 import { useRouter } from 'expo-router';
+import { spacing } from '@constants';
 import type { Recipe } from '@types';
 
 type Tab = 'published' | 'drafts';
@@ -32,6 +33,23 @@ export default function CookbookScreen() {
 
   // Use unified cookbook data hook
   const { publishedRecipes, draftRecipes, counts, refetch } = useCookbookData(user?.id);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Store helpers for generation tracking
+  const { isGenerating, currentRecipe, generationProgress } = useRecipeStore();
+
+  // Remix generation tracking
+  const [wasGeneratingRemix, setWasGeneratingRemix] = useState(false);
+
+  // Watch for remix generation completion
+  useEffect(() => {
+    if (wasGeneratingRemix && !isGenerating && currentRecipe) {
+      setWasGeneratingRemix(false);
+      // Switch to drafts tab and refresh
+      setActiveTab('drafts');
+      refetch();
+    }
+  }, [isGenerating, currentRecipe, wasGeneratingRemix, refetch]);
 
   const handlePublish = async (recipe: Recipe) => {
     Alert.alert(
@@ -108,7 +126,8 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
     // Close modal
     setIsRemixModalOpen(false);
 
-    // Generate recipe with remix linkage
+    // Start remix generation
+    setWasGeneratingRemix(true);
     const { useRecipeStore } = await import('@stores');
     const { generateRecipeWithImage } = useRecipeStore.getState();
     try {
@@ -121,6 +140,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
       });
     } catch (error) {
       console.error('Remix generation failed:', error);
+      setWasGeneratingRemix(false);
     }
   };
 
@@ -129,16 +149,35 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
   };
 
   const handleRefresh = async () => {
+    setIsRefreshing(true);
     await refetch();
+    setIsRefreshing(false);
+  };
+
+  const handleBulkDelete = async (recipeIds: string[]) => {
+    const result = await bulkDeleteRecipes(recipeIds);
+    if (result.success) {
+      showBanner(`${result.deletedCount} recipe${result.deletedCount > 1 ? 's' : ''} deleted ✨`, 'info');
+      await refetch();
+    } else {
+      showBanner('couldn\'t delete some recipes', 'error');
+    }
+  };
+
+  const handleBulkPublish = async (recipeIds: string[]) => {
+    const result = await bulkPublishRecipes(recipeIds);
+    if (result.success) {
+      showBanner(`${result.publishedCount} recipe${result.publishedCount > 1 ? 's' : ''} published! 🎉`, 'success');
+      await refetch();
+    } else {
+      showBanner('couldn\'t publish some recipes', 'error');
+    }
   };
 
   const currentRecipes = activeTab === 'published' ? publishedRecipes : draftRecipes;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
-      {/* Header */}
-      <CookbookHeader onSearchPress={() => setIsSearchModalOpen(true)} />
-
       {/* Tab Bar */}
       <CookbookTabs
         activeTab={activeTab}
@@ -154,7 +193,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
           contentContainerStyle={{ flexGrow: 1 }}
           refreshControl={
             <RefreshControl
-              refreshing={false}
+              refreshing={isRefreshing}
               onRefresh={handleRefresh}
               tintColor={colors.accentPrimary}
               colors={[colors.accentPrimary]}
@@ -163,7 +202,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
           showsVerticalScrollIndicator={false}
         >
           {activeTab === 'drafts' ? (
-            <DraftsSection
+            <DraftsSectionEnhanced
               recipes={[]}
               onRecipePress={handleRecipePress}
               onPublish={handlePublish}
@@ -172,6 +211,8 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
                 setRecipeToRemix(recipe);
                 setIsRemixModalOpen(true);
               }}
+              onBulkDelete={handleBulkDelete}
+              onBulkPublish={handleBulkPublish}
             />
           ) : (
             <PublishedSection
@@ -185,53 +226,31 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
           )}
         </ScrollView>
       ) : activeTab === 'drafts' ? (
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ paddingBottom: 8 }}
-          refreshControl={
-            <RefreshControl
-              refreshing={false}
-              onRefresh={handleRefresh}
-              tintColor={colors.accentPrimary}
-              colors={[colors.accentPrimary]}
-            />
-          }
-          showsVerticalScrollIndicator={false}
-        >
-          <DraftsSection
-            recipes={draftRecipes}
-            onRecipePress={handleRecipePress}
-            onPublish={handlePublish}
-            onDelete={handleDelete}
-            onRemix={(recipe) => {
-              setRecipeToRemix(recipe);
-              setIsRemixModalOpen(true);
-            }}
-          />
-        </ScrollView>
+        <DraftsSectionEnhanced
+          recipes={draftRecipes}
+          onRecipePress={handleRecipePress}
+          onPublish={handlePublish}
+          onDelete={handleDelete}
+          onRemix={(recipe) => {
+            setRecipeToRemix(recipe);
+            setIsRemixModalOpen(true);
+          }}
+          onBulkDelete={handleBulkDelete}
+          onBulkPublish={handleBulkPublish}
+          onRefresh={handleRefresh}
+          refreshing={isRefreshing}
+        />
       ) : (
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ paddingBottom: 8 }}
-          refreshControl={
-            <RefreshControl
-              refreshing={false}
-              onRefresh={handleRefresh}
-              tintColor={colors.accentPrimary}
-              colors={[colors.accentPrimary]}
-            />
-          }
-          showsVerticalScrollIndicator={false}
-        >
-          <PublishedSection
-            recipes={publishedRecipes}
-            onRecipePress={handleRecipePress}
-            onRemix={(recipe) => {
-              setRecipeToRemix(recipe);
-              setIsRemixModalOpen(true);
-            }}
-          />
-        </ScrollView>
+        <PublishedSection
+          recipes={publishedRecipes}
+          onRecipePress={handleRecipePress}
+          onRemix={(recipe) => {
+            setRecipeToRemix(recipe);
+            setIsRemixModalOpen(true);
+          }}
+          onRefresh={handleRefresh}
+          refreshing={isRefreshing}
+        />
       )}
 
       {/* Banner Notification */}
@@ -256,6 +275,12 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
         onClose={() => setIsRemixModalOpen(false)}
         onSubmit={handleRemix}
         recipe={recipeToRemix}
+      />
+
+      {/* Generating Modal */}
+      <GeneratingModal
+        visible={wasGeneratingRemix || isGenerating}
+        progress={generationProgress}
       />
     </SafeAreaView>
   );

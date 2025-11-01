@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { View, ScrollView, TouchableOpacity, RefreshControl, Alert, Share, Animated } from 'react-native';
+import { View, ScrollView, TouchableOpacity, RefreshControl, Alert, Share, Animated, Platform } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
@@ -16,13 +16,6 @@ import * as Sharing from 'expo-sharing';
 export default function UserProfileScreen() {
   const { username } = useLocalSearchParams<{ username: string }>();
   const { user: currentUser } = useAuthStore();
-
-  // Early return for own profile to prevent hook issues - must be before all other hooks
-  if (currentUser?.username === username) {
-    router.replace('/(tabs)/profile');
-    return null;
-  }
-
   const { colors } = useTheme();
   const { isFollowingUser, follow, unfollow, isLoadingFollow } = useSocialStore();
   const { saveRecipeToCookbook, removeRecipeFromCookbook, isRecipeInCookbook, toggleLikeRecipe, isRecipeLiked } = useRecipeStore();
@@ -45,13 +38,14 @@ export default function UserProfileScreen() {
   const isFollowing = profileUser?.id ? isFollowingUser(profileUser.id) : false;
   const isFollowLoading = profileUser?.id ? isLoadingFollow[profileUser.id] || false : false;
 
+  // Handle redirect to own profile - must be after all hooks
   useEffect(() => {
-    if (username) {
-      fetchUserData();
+    if (currentUser?.username === username) {
+      router.replace('/(tabs)/profile');
     }
-  }, [username]);
+  }, [currentUser?.username, username]);
 
-  const fetchUserData = async () => {
+  const fetchUserData = useCallback(async () => {
     if (!username) {
       setError('Invalid username');
       setIsLoading(false);
@@ -90,7 +84,18 @@ export default function UserProfileScreen() {
       setError('Failed to load profile');
       setIsLoading(false);
     }
-  };
+  }, [username]);
+
+  useEffect(() => {
+    if (username) {
+      fetchUserData();
+    }
+  }, [username, fetchUserData]);
+
+  // Early return after all hooks - safe to do now
+  if (currentUser?.username === username) {
+    return null;
+  }
 
   const handleRefresh = async () => {
     setRefreshing(true);

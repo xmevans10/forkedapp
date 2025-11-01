@@ -1,5 +1,5 @@
 import { View, TouchableOpacity } from 'react-native';
-import { Text, Avatar } from '@components/base';
+import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 
 interface User {
@@ -18,50 +18,30 @@ export function ProfileBio({ user, isBioExpanded, onBioToggle }: ProfileBioProps
   const { colors } = useTheme();
 
   return (
-    <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 16 }}>
-        {/* Profile Picture */}
-        <View accessibilityLabel="Profile photo">
-          <Avatar size="lg" showShadow showBorder />
-        </View>
+    <View style={{ flexShrink: 1 }}>
+      {/* Username Handle */}
+      <Text size="sm" style={{ color: colors.textSecondary, marginBottom: user?.bio ? 4 : 0 }}>
+        @{user?.username || 'username'}
+      </Text>
 
-        {/* Stats Section - Placeholder, actual stats rendered separately */}
-        <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-around', marginLeft: 20 }}>
-          {/* Stats go here via ProfileStats component */}
-        </View>
-      </View>
-
-      {/* Username and Bio Section */}
-      <View style={{ marginBottom: 8 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-          <Text size="lg" weight="bold" style={{ color: colors.text }}>
-            {user?.display_name || 'User'}
+      {/* Bio */}
+      {user?.bio ? (
+        <TouchableOpacity onPress={onBioToggle}>
+          <Text
+            size="sm"
+            style={{ color: colors.text }}
+            numberOfLines={isBioExpanded ? undefined : 3}
+          >
+            {user.bio}
           </Text>
-        </View>
-        {user?.display_name && (
-          <Text size="sm" style={{ color: colors.textSecondary, marginBottom: 4 }}>
-            @{user?.username || 'username'}
-          </Text>
-        )}
-
-        {/* Bio */}
-        {user?.bio && (
-          <TouchableOpacity onPress={onBioToggle} style={{ marginBottom: 4 }}>
-            <Text
-              size="sm"
-              style={{ color: colors.text }}
-              numberOfLines={isBioExpanded ? undefined : 3}
-            >
-              {user.bio}
+          {user.bio.length > 100 && (
+            <Text size="xs" style={{ color: colors.accentPrimary, marginTop: 4 }}>
+              {isBioExpanded ? 'Show less' : 'More'}
             </Text>
-            {user.bio.length > 100 && (
-              <Text size="xs" style={{ color: colors.accentPrimary, marginTop: 4 }}>
-                {isBioExpanded ? 'Show less' : 'More'}
-              </Text>
-            )}
-          </TouchableOpacity>
-        )}
-      </View>
+          )}
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }
+

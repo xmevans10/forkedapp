@@ -6,8 +6,8 @@ import { useFonts, DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@
 import { View, ActivityIndicator } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThemeProvider } from '@contexts';
-import { useAuthStore } from '@stores';
-import { migrateLocalDraftsToDb, useRecipeStore } from '@stores/recipeStore';
+import { useAuthStore, useRecipeStore } from '@stores';
+import { migrateLocalDraftsToDb } from '@stores/recipeStore';
 import { useEffect } from 'react';
 import { initSentry } from '@services/sentry';
 import NetInfo from '@react-native-community/netinfo';
@@ -110,7 +110,7 @@ export default function RootLayout() {
     const inIndex = segments.includes('index');
 
     // Allowed routes for authenticated users outside of tabs
-    const protectedRoutes = ['generating', 'recipe', 'recipe-preview', 'edit-profile', 'user', 'followers-following', 'searchresults'];
+    const protectedRoutes = ['generating', 'recipe', 'recipe-preview', 'edit-profile', 'user', 'followers-following', 'searchresults', 'settings'];
     const inProtectedRoute = segments.some(segment => protectedRoutes.includes(segment));
 
     // Allow access to legal screens (terms/privacy) even when not authenticated

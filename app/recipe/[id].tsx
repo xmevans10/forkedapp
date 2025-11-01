@@ -1,10 +1,10 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { View, ScrollView, TouchableOpacity, StyleSheet, Share, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, Divider, Spinner, Input, TextArea, ComboBox, TagInput } from '@components/base';
-import { CommentList, CommentInput, RemixModal } from '@components/recipe';
+import { CommentList, CommentInput, RemixModal, GeneratingModal } from '@components/recipe';
 import { RecipeHeader, RecipeInfo, RecipeMetadata } from '@components/recipe-detail';
 import { useTheme } from '@contexts';
 import { useRecipeStore, useAuthStore } from '@stores';
@@ -14,6 +14,7 @@ import { getRecipeComments, createComment, deleteComment } from '@services/comme
 import { publishRecipe, updateRecipe, deleteRecipe } from '@services/recipes';
 import { safeArray, formatIngredientDisplay } from '@utils/index';
 import { MEAL_TYPES, SPICE_LEVELS, COURSE_TYPES } from '@types/database';
+import { CookingModal } from '@components/recipe';
 
 type TabType = 'ingredients' | 'steps' | 'comments';
 
@@ -24,19 +25,23 @@ export default function RecipeDetailScreen() {
   const { user } = useAuthStore();
 
   // Use recipe detail hook
-  const { recipe, isLoading, loadRecipe } = useRecipeDetail(id);
+  const { recipe, isLoading, likeCount, loadRecipe } = useRecipeDetail(id);
 
+  // Store helpers for generation tracking
+  const { isGenerating, currentRecipe, generationProgress } = useRecipeStore();
 
   // Local state
   const [activeTab, setActiveTab] = useState<TabType>('ingredients');
-  const [checkedIngredients, setCheckedIngredients] = useState<Set<number>>(new Set());
-  const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [comments, setComments] = useState<any[]>([]);
   const [isLoadingComments, setIsLoadingComments] = useState(false);
   const [isRemixModalOpen, setIsRemixModalOpen] = useState(false);
   const [recipeToRemix, setRecipeToRemix] = useState<any>(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const [showActionMenu, setShowActionMenu] = useState(false);
+  const [showCookingModal, setShowCookingModal] = useState(false);
+
+  // Remix generation tracking
+  const [wasGeneratingRemix, setWasGeneratingRemix] = useState(false);
 
   // Edit state
   const [editTitle, setEditTitle] = useState('');
@@ -57,6 +62,14 @@ export default function RecipeDetailScreen() {
       setIsLoadingComments(false);
     }
   }, [recipe?.id]);
+
+  // Watch for remix generation completion
+  useEffect(() => {
+    if (wasGeneratingRemix && !isGenerating && currentRecipe) {
+      setWasGeneratingRemix(false);
+      router.push('/(tabs)/cookbook');
+    }
+  }, [isGenerating, currentRecipe, wasGeneratingRemix, router]);
 
   if (isLoading) {
     return (
@@ -117,6 +130,10 @@ export default function RecipeDetailScreen() {
         },
       },
     ]);
+  };
+
+  const handleStartCooking = () => {
+    setShowCookingModal(true);
   };
 
   const handleEdit = () => {
@@ -208,39 +225,43 @@ export default function RecipeDetailScreen() {
           {activeTab === 'ingredients' && (
             <View>
               {safeArray(recipe.ingredients).map((ingredient: any, idx: number) => (
-                <TouchableOpacity key={idx} style={styles.ingredientItem} onPress={() => {
-                  const newChecked = new Set(checkedIngredients);
-                  newChecked.has(idx) ? newChecked.delete(idx) : newChecked.add(idx);
-                  setCheckedIngredients(newChecked);
-                }} activeOpacity={0.7}>
-                  <Ionicons name={checkedIngredients.has(idx) ? 'checkbox' : 'square-outline'} size={24} color={checkedIngredients.has(idx) ? colors.accentPrimary : colors.textSecondary} />
-                  <Text size="base" style={{ color: checkedIngredients.has(idx) ? colors.textSecondary : colors.text, marginLeft: 12, flex: 1, textDecorationLine: checkedIngredients.has(idx) ? 'line-through' : 'none' }}>
+                <View key={idx} style={styles.ingredientItem}>
+                  <Ionicons name="ellipse" size={8} color={colors.textSecondary} style={{ marginTop: 8 }} />
+                  <Text size="base" style={{ color: colors.text, marginLeft: 12, flex: 1 }}>
                     {formatIngredientDisplay(ingredient)}
                   </Text>
-                </TouchableOpacity>
+                </View>
               ))}
+              <View style={styles.calloutBox}>
+                <Ionicons name="restaurant-outline" size={20} color={colors.accentPrimary} />
+                <Text size="sm" style={{ color: colors.textSecondary, marginLeft: 8, flex: 1 }}>
+                  Track progress in cooking mode
+                </Text>
+              </View>
             </View>
           )}
 
           {activeTab === 'steps' && (
             <View>
               {safeArray(recipe.steps).map((step: any, idx: number) => (
-                <TouchableOpacity key={idx} style={styles.stepItem} onPress={() => {
-                  const newChecked = new Set(checkedSteps);
-                  newChecked.has(idx) ? newChecked.delete(idx) : newChecked.add(idx);
-                  setCheckedSteps(newChecked);
-                }} activeOpacity={0.7}>
-                  <Ionicons name={checkedSteps.has(idx) ? 'checkbox' : 'square-outline'} size={24} color={checkedSteps.has(idx) ? colors.accentPrimary : colors.textSecondary} />
+                <View key={idx} style={styles.stepItem}>
+                  <Ionicons name="ellipse" size={8} color={colors.textSecondary} style={{ marginTop: 8 }} />
                   <View style={{ flex: 1, marginLeft: 12 }}>
                     <Text size="sm" weight="medium" style={{ color: colors.textSecondary, marginBottom: 4 }}>
                       Step {idx + 1}
                     </Text>
-                    <Text size="base" style={{ color: checkedSteps.has(idx) ? colors.textSecondary : colors.text, textDecorationLine: checkedSteps.has(idx) ? 'line-through' : 'none' }}>
+                    <Text size="base" style={{ color: colors.text }}>
                       {typeof step === 'string' ? step : step?.instruction || 'Step'}
                     </Text>
                   </View>
-                </TouchableOpacity>
+                </View>
               ))}
+              <View style={styles.calloutBox}>
+                <Ionicons name="restaurant-outline" size={20} color={colors.accentPrimary} />
+                <Text size="sm" style={{ color: colors.textSecondary, marginLeft: 8, flex: 1 }}>
+                  Track progress in cooking mode
+                </Text>
+              </View>
             </View>
           )}
 
@@ -271,7 +292,7 @@ export default function RecipeDetailScreen() {
               </Text>
             </TouchableOpacity>
           ) : (
-            <TouchableOpacity onPress={() => Alert.alert('coming soon!', 'cooking mode will be available soon! 🍳')} style={[styles.button, { backgroundColor: colors.accentPrimary }]}>
+            <TouchableOpacity onPress={handleStartCooking} style={[styles.button, { backgroundColor: colors.accentPrimary }]}>
               <Text size="base" weight="semibold" style={{ color: '#FFFFFF' }}>
                 Start Cooking
               </Text>
@@ -352,6 +373,9 @@ export default function RecipeDetailScreen() {
         const { logTelemetry } = await import('@utils/telemetry');
         logTelemetry('remix_started', { original_recipe_id: recipeToRemix.id });
         setIsRemixModalOpen(false);
+
+        // Start remix generation
+        setWasGeneratingRemix(true);
         const { generateRecipeWithImage } = useRecipeStore.getState();
         try {
           await generateRecipeWithImage({
@@ -363,8 +387,24 @@ export default function RecipeDetailScreen() {
           });
         } catch (error) {
           console.error('Remix generation failed:', error);
+          setWasGeneratingRemix(false);
         }
       }} recipe={recipeToRemix} />
+
+      {/* Cooking Modal */}
+      <CookingModal
+        visible={showCookingModal}
+        onClose={() => setShowCookingModal(false)}
+        title={recipe.title || 'Cook This Recipe'}
+        ingredients={recipe.ingredients || []}
+        steps={recipe.steps || []}
+      />
+
+      {/* Generating Modal */}
+      <GeneratingModal
+        isVisible={wasGeneratingRemix || isGenerating}
+        progress={generationProgress}
+      />
     </SafeAreaView>
   );
 }
@@ -377,8 +417,9 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#E5E4E2' },
   tab: { flex: 1, paddingVertical: 12, alignItems: 'center' },
   tabContent: { paddingTop: 16 },
-  ingredientItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
-  stepItem: { flexDirection: 'row', paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: '#E5E4E2' },
+  ingredientItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingLeft: 8 },
+  stepItem: { flexDirection: 'row', paddingVertical: 16, paddingLeft: 8 },
+  calloutBox: { flexDirection: 'row', alignItems: 'center', padding: 16, backgroundColor: '#F8F8F7', borderRadius: 8, marginTop: 16 },
   bottomActions: { marginTop: 32, marginBottom: 16, paddingHorizontal: 24 },
   button: { paddingVertical: 16, borderRadius: 8, alignItems: 'center' },
   actionMenuOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'flex-start', alignItems: 'flex-end', paddingTop: 56, paddingRight: 12 },

@@ -1,6 +1,7 @@
-import { View, TouchableOpacity } from 'react-native';
+import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
+import { spacing } from '@constants';
 
 type Tab = 'published' | 'drafts';
 
@@ -20,55 +21,70 @@ export function CookbookTabs({
   const { colors } = useTheme();
 
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        paddingHorizontal: 24,
-        marginBottom: 16,
-        gap: 12,
-      }}
-    >
+    <View style={styles.container}>
       <TouchableOpacity
-        style={{
-          flex: 1,
-          paddingVertical: 12,
-          borderRadius: 8,
-          backgroundColor: activeTab === 'drafts' ? colors.accentPrimary : colors.backgroundSecondary,
-        }}
+        style={[
+          styles.tab,
+          {
+            backgroundColor: activeTab === 'drafts' ? colors.accentPrimary : 'transparent',
+            borderColor: activeTab === 'drafts' ? colors.accentPrimary : colors.border,
+          },
+        ]}
         onPress={() => onTabChange('drafts')}
+        activeOpacity={0.7}
       >
         <Text
-          size="sm"
-          weight="semibold"
+          size="base"
+          weight={activeTab === 'drafts' ? 'semibold' : 'medium'}
           style={{
             color: activeTab === 'drafts' ? '#FFFFFF' : colors.textSecondary,
             textAlign: 'center',
           }}
         >
-          drafts ({draftCount})
+          drafts
         </Text>
       </TouchableOpacity>
 
       <TouchableOpacity
-        style={{
-          flex: 1,
-          paddingVertical: 12,
-          borderRadius: 8,
-          backgroundColor: activeTab === 'published' ? colors.accentPrimary : colors.backgroundSecondary,
-        }}
+        style={[
+          styles.tab,
+          {
+            backgroundColor: activeTab === 'published' ? colors.accentPrimary : 'transparent',
+            borderColor: activeTab === 'published' ? colors.accentPrimary : colors.border,
+          },
+        ]}
         onPress={() => onTabChange('published')}
+        activeOpacity={0.7}
       >
         <Text
-          size="sm"
-          weight="semibold"
+          size="base"
+          weight={activeTab === 'published' ? 'semibold' : 'medium'}
           style={{
             color: activeTab === 'published' ? '#FFFFFF' : colors.textSecondary,
             textAlign: 'center',
           }}
         >
-          published ({publishedCount})
+          published
         </Text>
       </TouchableOpacity>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+    gap: spacing.sm,
+  },
+  tab: {
+    flex: 1,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
+

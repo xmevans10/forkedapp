@@ -39,7 +39,7 @@ export function ProfileStats({
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-around', marginLeft: 20 }}>
+      <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between' }}>
         <View style={{ alignItems: 'center' }}>
           <View style={{ marginBottom: 2 }}>
             <Skeleton width={24} height={16} />
@@ -69,7 +69,7 @@ export function ProfileStats({
   }
 
   return (
-    <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-around', marginLeft: 20 }}>
+    <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between' }}>
       <Animated.View style={{ transform: [{ scale: recipesScale }] }}>
         <TouchableOpacity
           style={{ alignItems: 'center', minHeight: 44, minWidth: 44, justifyContent: 'center' }}
@@ -126,3 +126,4 @@ export function ProfileStats({
     </View>
   );
 }
+

@@ -19,6 +19,22 @@ export interface RecipeActionEvent extends RecipeInteractionEvent {
   metadata?: Record<string, any>;
 }
 
+export interface DraftsManagementEvent {
+  action: 'filter_applied' | 'search_used' | 'sort_changed' | 'selection_mode_enabled' | 'bulk_delete' | 'bulk_publish';
+  user_id?: string;
+  timestamp: number;
+  metadata?: {
+    filters_count?: number;
+    selected_count?: number;
+    total_drafts?: number;
+    sort_by?: string;
+    search_query?: string;
+    dietary_tags?: string[];
+    difficulty?: string[];
+    style?: string[];
+  };
+}
+
 export interface RecipeSearchEvent {
   query: string;
   results_count: number;
@@ -37,6 +53,48 @@ export interface RecipeGenerationEvent {
   generation_time_ms?: number;
   success: boolean;
   error_message?: string;
+}
+
+export interface CookingSessionStartEvent {
+  recipe_id: string;
+  origin: string;
+  total_steps: number;
+  user_id?: string;
+  timestamp: number;
+}
+
+export interface CookingStepChangeEvent {
+  recipe_id: string;
+  step_number: number;
+  direction: 'forward' | 'backward';
+  user_id?: string;
+  timestamp: number;
+}
+
+export interface CookingStepCompleteEvent {
+  recipe_id: string;
+  step_number: number;
+  time_spent_ms: number;
+  user_id?: string;
+  timestamp: number;
+}
+
+export interface CookingSessionCompleteEvent {
+  recipe_id: string;
+  duration_ms: number;
+  steps_completed: number;
+  total_steps: number;
+  user_id?: string;
+  timestamp: number;
+}
+
+export interface CookingSessionExitEvent {
+  recipe_id: string;
+  completion_percentage: number;
+  steps_completed: number;
+  total_steps: number;
+  user_id?: string;
+  timestamp: number;
 }
 
 /**
@@ -279,10 +337,94 @@ export class RecipeAnalytics {
   }
 
   /**
+   * Track cooking session start
+   */
+  static trackCookingSessionStart(event: CookingSessionStartEvent): void {
+    logTelemetry('cook_session_start', {
+      recipe_id: event.recipe_id,
+      origin: event.origin,
+      total_steps: event.total_steps,
+      user_id: event.user_id,
+      session_id: this.sessionId,
+      timestamp: event.timestamp,
+    });
+  }
+
+  /**
+   * Track cooking step change
+   */
+  static trackCookingStepChange(event: CookingStepChangeEvent): void {
+    logTelemetry('cook_step_changed', {
+      recipe_id: event.recipe_id,
+      step_number: event.step_number,
+      direction: event.direction,
+      user_id: event.user_id,
+      session_id: this.sessionId,
+      timestamp: event.timestamp,
+    });
+  }
+
+  /**
+   * Track cooking step completion
+   */
+  static trackCookingStepComplete(event: CookingStepCompleteEvent): void {
+    logTelemetry('cook_step_completed', {
+      recipe_id: event.recipe_id,
+      step_number: event.step_number,
+      time_spent_ms: event.time_spent_ms,
+      user_id: event.user_id,
+      session_id: this.sessionId,
+      timestamp: event.timestamp,
+    });
+  }
+
+  /**
+   * Track cooking session completion
+   */
+  static trackCookingSessionComplete(event: CookingSessionCompleteEvent): void {
+    logTelemetry('cook_session_complete', {
+      recipe_id: event.recipe_id,
+      duration_ms: event.duration_ms,
+      steps_completed: event.steps_completed,
+      total_steps: event.total_steps,
+      user_id: event.user_id,
+      session_id: this.sessionId,
+      timestamp: event.timestamp,
+    });
+  }
+
+  /**
+   * Track cooking session exit
+   */
+  static trackCookingSessionExit(event: CookingSessionExitEvent): void {
+    logTelemetry('cook_session_exit', {
+      recipe_id: event.recipe_id,
+      completion_percentage: event.completion_percentage,
+      steps_completed: event.steps_completed,
+      total_steps: event.total_steps,
+      user_id: event.user_id,
+      session_id: this.sessionId,
+      timestamp: event.timestamp,
+    });
+  }
+
+  /**
    * Get current session ID
    */
   static getSessionId(): string {
     return this.sessionId;
+  }
+
+  /**
+   * Track drafts management actions
+   */
+  static trackDraftsManagement(event: DraftsManagementEvent) {
+    logTelemetry(`drafts_${event.action}`, {
+      user_id: event.user_id,
+      session_id: this.sessionId,
+      timestamp: event.timestamp,
+      ...event.metadata,
+    });
   }
 }
 
@@ -297,6 +439,11 @@ export function useRecipeAnalytics() {
     trackGeneration: RecipeAnalytics.trackGeneration,
     trackCookingStart: RecipeAnalytics.trackCookingStart,
     trackCookingComplete: RecipeAnalytics.trackCookingComplete,
+    trackCookingSessionStart: RecipeAnalytics.trackCookingSessionStart,
+    trackCookingStepChange: RecipeAnalytics.trackCookingStepChange,
+    trackCookingStepComplete: RecipeAnalytics.trackCookingStepComplete,
+    trackCookingSessionComplete: RecipeAnalytics.trackCookingSessionComplete,
+    trackCookingSessionExit: RecipeAnalytics.trackCookingSessionExit,
     trackLike: RecipeAnalytics.trackLike,
     trackSave: RecipeAnalytics.trackSave,
     trackShare: RecipeAnalytics.trackShare,
@@ -307,6 +454,7 @@ export function useRecipeAnalytics() {
     trackProfileFollow: RecipeAnalytics.trackProfileFollow,
     trackTabChange: RecipeAnalytics.trackTabChange,
     trackShareProfile: RecipeAnalytics.trackShareProfile,
+    trackDraftsManagement: RecipeAnalytics.trackDraftsManagement,
     clearImpressionTracking: RecipeAnalytics.clearImpressionTracking,
     getSessionId: RecipeAnalytics.getSessionId,
   };

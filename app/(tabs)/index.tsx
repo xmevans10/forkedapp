@@ -6,7 +6,7 @@ import { useRecipeStore } from '@stores';
 import { useAuthStore } from '@stores/authStore';
 import { useSocialStore } from '@stores/socialStore';
 import { useRouter } from 'expo-router';
-import { RemixModal, SearchModal } from '@components/recipe';
+import { RemixModal, SearchModal, GeneratingModal } from '@components/recipe';
 import { SearchModal as SearchModalBase } from '@components/search';
 import { FeedHeader, FeedTabs, FeedList } from '@components/feed';
 import { useFeedData, useImpressionTracking, useRecipeActions } from '@hooks';
@@ -35,7 +35,10 @@ export default function FeedScreen() {
   const { handleLikeRecipe, handleSaveRecipe, handleShareRecipe } = useRecipeActions();
 
   // Store helpers
-  const { isRecipeLiked, isRecipeInCookbook } = useRecipeStore();
+  const { isRecipeLiked, isRecipeInCookbook, isGenerating, currentRecipe, generationProgress } = useRecipeStore();
+
+  // Remix generation tracking
+  const [wasGeneratingRemix, setWasGeneratingRemix] = useState(false);
 
   // Load following data when user changes
   useEffect(() => {
@@ -44,8 +47,20 @@ export default function FeedScreen() {
     }
   }, [user?.id]);
 
+  // Watch for remix generation completion
+  useEffect(() => {
+    if (wasGeneratingRemix && !isGenerating && currentRecipe) {
+      setWasGeneratingRemix(false);
+      router.push('/(tabs)/cookbook');
+    }
+  }, [isGenerating, currentRecipe, wasGeneratingRemix, router]);
+
   const handleRecipePress = (recipe: any) => {
     router.push(`/recipe/${recipe.id}`);
+  };
+
+  const handleRefresh = async () => {
+    await loadFeedData(true);
   };
 
   const handleRemix = async (changes: string) => {
@@ -87,7 +102,8 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
     // Close modal
     setIsRemixModalOpen(false);
 
-    // Generate recipe with remix linkage
+    // Start remix generation
+    setWasGeneratingRemix(true);
     const { generateRecipeWithImage } = useRecipeStore.getState();
     try {
       await generateRecipeWithImage({
@@ -99,6 +115,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
       });
     } catch (error) {
       console.error('Remix generation failed:', error);
+      setWasGeneratingRemix(false);
     }
   };
 
@@ -127,6 +144,8 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
         }}
         onViewableItemsChanged={handleViewableItemsChanged}
         onEndReached={loadMoreRecipes}
+        onRefresh={handleRefresh}
+        refreshing={isLoadingFeed}
         isRecipeLiked={isRecipeLiked}
         isRecipeInCookbook={isRecipeInCookbook}
       />
@@ -145,6 +164,12 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
         onClose={() => setIsSearchModalOpen(false)}
         placeholder="Search recipes..."
         searchType="feed"
+      />
+
+      {/* Generating Modal */}
+      <GeneratingModal
+        isVisible={wasGeneratingRemix || isGenerating}
+        progress={generationProgress}
       />
     </SafeAreaView>
   );

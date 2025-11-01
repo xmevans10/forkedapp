@@ -14,7 +14,7 @@ export const Badge: React.FC<BadgeProps> = ({
   count,
   max = 99,
   color = '#FFFFFF',
-  backgroundColor = '#00640D',
+  backgroundColor = '#004D0A',
   size = 'sm',
   style,
 }) => {

@@ -157,6 +157,89 @@ export async function deleteRecipe(recipeId: string): Promise<boolean> {
 }
 
 /**
+ * Bulk delete multiple recipes
+ * Efficient batch deletion for drafts management
+ */
+export async function bulkDeleteRecipes(recipeIds: string[]): Promise<{ success: boolean; deletedCount: number; errors: string[] }> {
+  try {
+    if (recipeIds.length === 0) {
+      return { success: true, deletedCount: 0, errors: [] };
+    }
+
+    // Validate all IDs are UUIDs
+    const validIds = recipeIds.filter(id => isValidUUID(id));
+    if (validIds.length !== recipeIds.length) {
+      console.warn('[bulkDeleteRecipes] Some IDs are not valid UUIDs, filtering them out');
+    }
+
+    const { error, count } = await supabase
+      .from('recipes')
+      .delete({ count: 'exact' })
+      .in('id', validIds);
+
+    if (error) {
+      console.error('Error bulk deleting recipes:', error);
+      return { success: false, deletedCount: 0, errors: [error.message] };
+    }
+
+    return { 
+      success: true, 
+      deletedCount: count || validIds.length,
+      errors: []
+    };
+  } catch (error) {
+    console.error('bulkDeleteRecipes failed:', error);
+    return { 
+      success: false, 
+      deletedCount: 0, 
+      errors: [error instanceof Error ? error.message : 'Unknown error']
+    };
+  }
+}
+
+/**
+ * Bulk publish multiple recipes
+ * Efficient batch publishing for drafts management
+ */
+export async function bulkPublishRecipes(recipeIds: string[]): Promise<{ success: boolean; publishedCount: number; errors: string[] }> {
+  try {
+    if (recipeIds.length === 0) {
+      return { success: true, publishedCount: 0, errors: [] };
+    }
+
+    // Validate all IDs are UUIDs
+    const validIds = recipeIds.filter(id => isValidUUID(id));
+    if (validIds.length !== recipeIds.length) {
+      console.warn('[bulkPublishRecipes] Some IDs are not valid UUIDs, filtering them out');
+    }
+
+    const { error, count } = await supabase
+      .from('recipes')
+      .update({ is_public: true })
+      .in('id', validIds)
+      .eq('is_public', false); // Only update drafts
+
+    if (error) {
+      console.error('Error bulk publishing recipes:', error);
+      return { success: false, publishedCount: 0, errors: [error.message] };
+    }
+
+    return { 
+      success: true, 
+      publishedCount: count || 0,
+      errors: []
+    };
+  } catch (error) {
+    console.error('bulkPublishRecipes failed:', error);
+    return { 
+      success: false, 
+      publishedCount: 0, 
+      errors: [error instanceof Error ? error.message : 'Unknown error']
+    };
+  }
+}
+
+/**
  * Like a recipe
  */
 export async function likeRecipe(recipeId: string, userId: string): Promise<boolean> {

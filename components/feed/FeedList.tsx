@@ -1,4 +1,4 @@
-import { View } from 'react-native';
+import { View, RefreshControl } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { Text, EmptyState } from '@components/base';
 import { RecipeCard } from '@components/recipe';
@@ -43,6 +43,8 @@ interface FeedListProps {
   onRemix: (recipe: Recipe) => void;
   onViewableItemsChanged: (viewableItems: any) => void;
   onEndReached: () => void;
+  onRefresh?: () => void;
+  refreshing?: boolean;
   isRecipeLiked: (recipeId: string) => boolean;
   isRecipeInCookbook: (recipeId: string) => boolean;
 }
@@ -60,6 +62,8 @@ export function FeedList({
   onRemix,
   onViewableItemsChanged,
   onEndReached,
+  onRefresh,
+  refreshing = false,
   isRecipeLiked,
   isRecipeInCookbook,
 }: FeedListProps) {
@@ -101,6 +105,16 @@ export function FeedList({
         itemVisiblePercentThreshold: 50,
         minimumViewTime: 500,
       }}
+      refreshControl={
+        onRefresh ? (
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.accentPrimary}
+            colors={[colors.accentPrimary]}
+          />
+        ) : undefined
+      }
       renderItem={({ item, index }) => {
         // Map database fields to RecipeCard expected format
         const mappedRecipe = {
@@ -171,3 +185,4 @@ export function FeedList({
     />
   );
 }
+

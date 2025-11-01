@@ -1,6 +1,6 @@
 import { View, ScrollView, TouchableOpacity, StyleSheet, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Text } from '@components/base';
+import { Text, Logo } from '@components/base';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -48,7 +48,7 @@ export default function AboutScreen() {
                     marginBottom: 16,
                   }}
                 >
-                  <Ionicons name="restaurant" size={40} color={colors.background} />
+                  <Logo size="xl" />
                 </View>
                 <Text size="xl" weight="bold" style={{ color: colors.text, marginBottom: 4 }}>
                   Forked

@@ -5,7 +5,7 @@
 
 export const recipeTokens = {
   color: {
-    primary: '#00640D',
+    primary: '#004D0A',
     primaryDark: '#004A09',
     text: '#2F3131',
     subtext: '#6C6F70',

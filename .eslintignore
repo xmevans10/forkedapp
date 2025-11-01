@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+.expo/
+
+# Platform specific
+ios/
+android/
+
+# Test outputs
+coverage/
+
+# Config files
+*.config.js
+*.config.ts
+
+# Generated files
+*.d.ts
+
+

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, SafeAreaView, Dimensions, FlatList, Pressable, Image, Animated, ScrollView } from 'react-native';
+import { View, StyleSheet, SafeAreaView, Dimensions, FlatList, Pressable, Animated, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,7 +8,7 @@ import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores';
 import { spacing } from '@constants';
 import { colors } from '@constants/colors';
-import { Text } from '@components/base';
+import { Text, Logo } from '@components/base';
 import { RecipeCard, RecipeCardSkeleton, type Recipe } from '@components/recipe';
 import { getRecipeById, getUserRecipes as getUserRecipesService } from '@services/recipes';
 import { getUserByUsername } from '@services/user';
@@ -156,7 +156,7 @@ export default function OnboardingScreen() {
         return (
           <View style={styles.slide}>
             <View style={styles.hero}>
-              <Image source={require('../assets/icon.png')} style={styles.brandIcon} resizeMode="contain" />
+              <Logo size="xl" />
             </View>
             <View style={styles.content}>
               <Text size="xxl" weight="bold" lowercase style={[styles.title, { color: theme.accentPrimary }]}>

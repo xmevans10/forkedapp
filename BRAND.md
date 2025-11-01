@@ -9,6 +9,29 @@ Complete branding and styling information for the Forked app.
 - **Bundle Identifier**: `com.forked.app`
 - **Scheme**: `forked`
 
+## Logo & Visual Identity
+
+### Logo Design
+- **Asset Location**: `assets/logo.png`
+- **Component**: `Logo` component in `components/base/Logo.tsx`
+- **Primary Usage**: App header, navigation, branding elements
+- **Style**: Circular design with green serif lowercase "f"
+- **Color**: Deep forest green (#004D0A)
+- **Background**: Transparent - adapts seamlessly to any background
+
+### Logo Sizing Guidelines
+- **Small (sm)**: 48px - Use in sidebars, small headers
+- **Medium (md)**: 64px - Default for main headers, primary navigation
+- **Large (lg)**: 96px - Feature sections, prominent placement
+- **Extra Large (xl)**: 128px - Splash screens, onboarding, hero sections
+
+### Logo Placement
+- **Feed Header**: Primary navigation (md size)
+- **Auth Screen**: Welcome/login header (md size)
+- **Onboarding**: Welcome slide (lg size)
+- **Profile Screen**: Consider adding to header for branding
+- **Settings**: Include in about section
+
 ## Color Palette
 
 ### Light Theme
@@ -24,9 +47,9 @@ Complete branding and styling information for the Forked app.
 - **Text Tertiary**: `#999999` - Light gray for tertiary text
 
 #### Brand Colors
-- **Brand Primary Dark**: `#00640D` - Deep forest green (primary brand color)
+- **Brand Primary Dark**: `#004D0A` - Deep forest green (primary brand color)
 - **Brand Primary Light**: `#008F13` - Medium green
-- **Accent Primary**: `#00640D` - Same as brand primary dark
+- **Accent Primary**: `#004D0A` - Same as brand primary dark
 - **Accent Secondary**: `#008F13` - Same as brand primary light
 - **Focus Border**: `#004A09` - Darker green for focus states
 
@@ -36,7 +59,7 @@ Complete branding and styling information for the Forked app.
 - **Divider**: `#EAEAEA` - Light divider
 
 #### Status Colors
-- **Success**: `#00640D` - Deep green (same as brand primary)
+- **Success**: `#004D0A` - Deep green (same as brand primary)
 - **Error**: `#D97979` - Soft red/pink
 - **Warning**: `#E8B563` - Warm amber/yellow
 - **Info**: `#7AB8D8` - Light blue
@@ -59,9 +82,9 @@ Complete branding and styling information for the Forked app.
 - **Text Tertiary**: `#999999` - Medium gray
 
 #### Brand Colors
-- **Brand Primary Dark**: `#00640D` - Deep forest green (same as light theme)
+- **Brand Primary Dark**: `#004D0A` - Deep forest green (same as light theme)
 - **Brand Primary Light**: `#008F13` - Medium green (same as light theme)
-- **Accent Primary**: `#00640D`
+- **Accent Primary**: `#004D0A`
 - **Accent Secondary**: `#008F13`
 - **Focus Border**: `#004A09`
 
@@ -71,7 +94,7 @@ Complete branding and styling information for the Forked app.
 - **Divider**: `#2A2A2A` - Same as border
 
 #### Status Colors
-- **Success**: `#00640D` - Deep green
+- **Success**: `#004D0A` - Deep green
 - **Error**: `#D97979` - Soft red/pink
 - **Warning**: `#E8B563` - Warm amber/yellow
 - **Info**: `#7AB8D8` - Light blue
@@ -215,7 +238,7 @@ Recipe components use a slightly different spacing scale:
 ### Buttons
 
 #### Variants
-- **Primary**: Dark green background (`#00640D`), white text, with shadow
+- **Primary**: Dark green background (`#004D0A`), white text, with shadow
 - **Secondary**: White/light background, bordered, colored text
 - **Ghost**: Transparent background, bordered, colored text
 - **Danger**: Error color background, white text
@@ -258,7 +281,7 @@ Always use the `Text` component from `components/base/Text` for consistent typog
 **Current Implementation**: Italicized "F" in a circle
 - **Typography**: DM Sans, italic style
 - **Background**: Circular with warm off-white (#F9F8F6) background
-- **Foreground**: Deep forest green (#00640D)
+- **Foreground**: Deep forest green (#004D0A)
 - **Purpose**: Temporary placeholder while final branding assets are developed
 
 #### App Icons & Branding (Placeholder Implementation)
@@ -460,7 +483,7 @@ Always use the `Text` component from `components/base/Text` for consistent typog
 - **Illustrations**: 300-500px width, scalable vector preferred
 
 #### Style Guidelines
-- **Color Palette**: Warm greens (#00640D, #008F13), cream backgrounds (#F9F5EC)
+- **Color Palette**: Warm greens (#004D0A, #008F13), cream backgrounds (#F9F5EC)
 - **Typography**: DM Sans font family, lowercase brand voice
 - **Theme**: Cooking/kitchen focused, approachable, warm, modern
 - **Consistency**: Use consistent icon style, line weights, and proportions

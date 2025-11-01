@@ -104,3 +104,5 @@ useEffect(() => {
 
 - `app/onboarding.tsx` - Main onboarding component
 - `docs/OVERVIEW/sections/component-library.md` - Component documentation
+
+

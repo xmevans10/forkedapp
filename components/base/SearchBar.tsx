@@ -38,6 +38,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: colors.backgroundSecondary,
+        opacity: 0.7,
         borderRadius: 12,
         paddingHorizontal: 16,
         paddingVertical: 12,
@@ -68,6 +69,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           fontSize: 16,
           color: colors.text,
           paddingVertical: 0, // Remove default padding
+          textAlign: 'left',
         }}
         autoFocus={autoFocus}
         returnKeyType="search"

@@ -19,8 +19,9 @@ import { cleanupUserRecipes } from '@services/cleanup';
 import { resetQuotaState, forceEnableImageGeneration, syncQuotaFromEntitlements } from '@services/quotaState';
 import { GEMINI_QUOTA } from '@constants/config';
 import Constants from 'expo-constants';
-import { testConnection, checkSchemaColumns, checkQuotaFunctions, type DetailedSchemaCheck, type QuotaFunctionsCheck } from '@services/supabase';
+import { testConnection, checkSchemaColumns, checkQuotaFunctions, type DetailedSchemaCheck, type QuotaFunctionsCheck, supabase } from '@services/supabase';
 import * as SecureStore from 'expo-secure-store';
+import { scheduleLocalNotification } from '@services/pushNotifications';
 
 export default function DiagnosticsScreen() {
   const { colors } = useTheme();
@@ -75,6 +76,11 @@ export default function DiagnosticsScreen() {
     reasonCode?: string;
     errors: string[];
   }>>([]);
+
+  // Notification testing state
+  const [inAppNotificationLoading, setInAppNotificationLoading] = useState(false);
+  const [pushNotificationLoading, setPushNotificationLoading] = useState(false);
+  const [notificationTestError, setNotificationTestError] = useState<string | null>(null);
 
   useEffect(() => {
     // Load recent validation issues from telemetry buffer
@@ -393,6 +399,145 @@ export default function DiagnosticsScreen() {
         },
       ]
     );
+  };
+
+  const handleTestInAppNotification = async () => {
+    if (!user?.id) {
+      Alert.alert('Error', 'You must be logged in to test notifications');
+      return;
+    }
+
+    setInAppNotificationLoading(true);
+    setNotificationTestError(null);
+
+    try {
+      // Step 1: Find xmevans10 user directly from database
+      const { data: targetUserData, error: userError } = await supabase
+        .from('users')
+        .select('id, username, display_name')
+        .eq('username', 'xmevans10')
+        .single();
+
+      if (userError || !targetUserData) {
+        throw new Error(`Could not find user xmevans10: ${userError?.message || 'User not found'}`);
+      }
+
+      const targetUserId = targetUserData.id;
+
+      // Don't test if trying to like own recipes (notification won't be created)
+      if (targetUserId === user.id) {
+        throw new Error('Cannot test notifications by liking your own recipes (no notification is created for your own content)');
+      }
+
+      // Step 2: Get one of their published recipes
+      const { data: recipes, error: recipesError } = await supabase
+        .from('recipes')
+        .select('id, title')
+        .eq('user_id', targetUserId)
+        .eq('is_public', true)
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      if (recipesError || !recipes || recipes.length === 0) {
+        throw new Error(`xmevans10 has no published recipes: ${recipesError?.message || 'No recipes found'}`);
+      }
+
+      const recipeToLike = recipes[0];
+
+      // Step 3: Delete any existing like first (to ensure we trigger a new notification)
+      await supabase
+        .from('likes')
+        .delete()
+        .eq('recipe_id', recipeToLike.id)
+        .eq('user_id', user.id);
+
+      // Small delay to ensure database consistency
+      await new Promise(resolve => setTimeout(resolve, 100));
+
+      // Step 4: Directly INSERT a like record - this will trigger the notification system
+      const { error: likeError } = await supabase
+        .from('likes')
+        .insert([{
+          recipe_id: recipeToLike.id,
+          user_id: user.id,
+        }]);
+
+      if (likeError) {
+        throw new Error(`Failed to insert like: ${likeError.message}`);
+      }
+
+      // Step 5: Manually create notification since we bypassed likeRecipe function
+      const { error: notificationError } = await supabase.rpc('create_notification_for_like', {
+        p_recipe_id: recipeToLike.id,
+        p_actor_id: user.id,
+        p_user_id: targetUserId,
+      }).catch(() => {
+        // If the RPC doesn't exist, manually insert notification
+        return { error: 'RPC_NOT_FOUND' };
+      });
+
+      // If RPC failed or doesn't exist, manually create notification
+      if (notificationError) {
+        const { error: manualNotificationError } = await supabase
+          .from('notifications')
+          .insert([{
+            user_id: targetUserId,
+            type: 'like',
+            actor_id: user.id,
+            recipe_id: recipeToLike.id,
+            is_read: false,
+          }]);
+
+        if (manualNotificationError) {
+          console.warn('Could not create notification automatically:', manualNotificationError);
+          // This is okay - the notification might already exist or be created by triggers
+        }
+      }
+
+      Alert.alert(
+        'Success',
+        `Created a like on recipe "${recipeToLike.title}" by xmevans10. Check your notifications tab (as xmevans10) to see the in-app notification!`,
+        [{ text: 'OK' }]
+      );
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      setNotificationTestError(errorMessage);
+      Alert.alert('Error', `Failed to test in-app notification: ${errorMessage}`);
+      console.error('[Diagnostics] In-app notification test error:', error);
+    } finally {
+      setInAppNotificationLoading(false);
+    }
+  };
+
+  const handleTestPushNotification = async () => {
+    setPushNotificationLoading(true);
+    setNotificationTestError(null);
+
+    try {
+      // Schedule a local notification that appears in 2 seconds
+      const identifier = await scheduleLocalNotification(
+        'Test Push Notification',
+        'This is a test push notification from the diagnostics screen!',
+        2
+      );
+
+      if (!identifier) {
+        throw new Error('Failed to schedule notification. Make sure push notifications are enabled.');
+      }
+
+      Alert.alert(
+        'Success',
+        'Test push notification scheduled! It should appear in 2 seconds.',
+        [{ text: 'OK' }]
+      );
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      setNotificationTestError(errorMessage);
+      Alert.alert('Error', `Failed to test push notification: ${errorMessage}`);
+      console.error('[Diagnostics] Push notification test error:', error);
+    } finally {
+      setPushNotificationLoading(false);
+    }
   };
 
   return (
@@ -877,6 +1022,49 @@ export default function DiagnosticsScreen() {
               ))}
             </>
           )}
+        </Card>
+
+        {/* Notification Testing */}
+        <Card style={{ marginBottom: 20 }}>
+          <Text size="lg" weight="bold" style={{ color: colors.text, marginBottom: 16 }}>
+            Notification Testing
+          </Text>
+
+          {notificationTestError && (
+            <View style={[styles.warningBox, { borderColor: colors.error, marginBottom: 12 }]}>
+              <Text size="xs" style={{ color: colors.error }}>
+                {notificationTestError}
+              </Text>
+            </View>
+          )}
+
+          <Button
+            variant="primary"
+            size="md"
+            onPress={handleTestInAppNotification}
+            style={{ marginBottom: 12 }}
+            disabled={inAppNotificationLoading || !user?.id}
+          >
+            {inAppNotificationLoading ? 'Testing...' : 'Test In-App Notification'}
+          </Button>
+
+          <Text size="xs" style={{ color: colors.textSecondary, marginBottom: 16 }}>
+            Likes a recipe from @xmevans10 to trigger an in-app notification. Check the notifications tab after running.
+          </Text>
+
+          <Button
+            variant="primary"
+            size="md"
+            onPress={handleTestPushNotification}
+            style={{ marginBottom: 12 }}
+            disabled={pushNotificationLoading}
+          >
+            {pushNotificationLoading ? 'Scheduling...' : 'Test Push Notification'}
+          </Button>
+
+          <Text size="xs" style={{ color: colors.textSecondary }}>
+            Schedules a local push notification that appears in 2 seconds.
+          </Text>
         </Card>
 
         {/* Actions */}

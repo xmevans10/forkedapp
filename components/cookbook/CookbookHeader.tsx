@@ -1,36 +1,35 @@
-import { View, TouchableOpacity } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { View, StyleSheet } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
+import { spacing } from '@constants';
 
 interface CookbookHeaderProps {
-  onSearchPress: () => void;
+  onSearchPress?: () => void;
 }
 
-export function CookbookHeader({ onSearchPress }: CookbookHeaderProps) {
+export function CookbookHeader(_props: CookbookHeaderProps) {
   const { colors } = useTheme();
 
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: 24,
-        paddingTop: 16,
-        paddingBottom: 8,
-      }}
-    >
+    <View style={styles.container}>
       <Text size="xxl" weight="bold" style={{ color: colors.text }}>
         my cookbook
       </Text>
-      <TouchableOpacity
-        onPress={onSearchPress}
-        style={{ padding: 8 }}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-      >
-        <Ionicons name="search" size={24} color={colors.text} />
-      </TouchableOpacity>
+      <View style={[styles.divider, { backgroundColor: colors.border }]} />
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
+  },
+  divider: {
+    height: 1,
+    marginTop: spacing.sm,
+    opacity: 0.3,
+  },
+});
+
