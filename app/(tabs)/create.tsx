@@ -71,10 +71,10 @@ export default function CreateScreen() {
 
     try {
       setWasGenerating(true);
-      
+
       // Dismiss keyboard
       Keyboard.dismiss();
-      
+
       await generateRecipeWithImage({
         prompt: prompt,
         imageStyle: imageStyle,

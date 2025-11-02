@@ -36,7 +36,7 @@ forkedapp2/
 
 - **`app/`** – All screens organised by Expo Router segments: `(tabs)` for main navigation, nested stacks for settings, standalone modals for preview/generating/search.
 - **`components/`** – Reusable UI. `base/` houses primitives; `recipe/`, `create/`, `auth/`, `notifications/`, etc. encapsulate feature widgets (including skeleton loaders).
-- **`services/`** – Network and platform logic: Supabase RPCs, AI integrations (Gemini, Flux), billing/Stripe interactions, Superwall abstraction, cleanup helpers.
+- **`services/`** – Network and platform logic: Supabase RPCs, AI integrations (Gemini, Flux), billing/Stripe interactions, cleanup helpers.
 - **`stores/`** – Zustand stores for auth, recipes/quota, notifications, social graph with persistence configuration.
 - **`hooks/`** – Helpers to combine store/service data and animation utilities for UI polish.
 - **`constants/`** – App configuration, feature flags, random prompt lists, design tokens.

@@ -15,7 +15,8 @@ Although written in TypeScript, the app leans on several native-facing modules v
 | `expo-file-system` | Download Flux-generated images before upload. | Required for storing AI-generated imagery in Supabase buckets. |
 | `expo-sharing` | Share profile URLs or images. | Used in `user/[username].tsx`. |
 | `expo-haptics`, `expo-linear-gradient`, `expo-blur` | UI polish (haptics, gradients, blur). | Optional enhancements in buttons/cards. |
-| `expo-linking`, `expo-web-browser` | Deep link helpers and opening external URLs (Stripe checkout). | Paywall flows open Stripe Hosted Checkout via WebBrowser. |
+| `expo-linking`, `expo-web-browser` | Deep link helpers and opening external URLs. | Used for OAuth flows and external links. |
+| `expo-build-properties` | Configure native build properties. | Sets minimum iOS 14.0 / Android SDK 26 required for various native features. |
 
 ## Community Packages
 
@@ -39,7 +40,6 @@ Although written in TypeScript, the app leans on several native-facing modules v
 
 ## Outstanding Considerations
 
-- **Superwall Integration**: Current implementation is a stub that proxies to Stripe checkout. When adopting the official SDK, ensure native setup (entitlements, method swizzling) is configured.
 - **Push Notifications**: Feature flag exists (`ENABLE_PUSH_NOTIFICATIONS`) but no Expo Notifications setup yet—plan for permission requests and device token handling before toggling.
 - **Expo Sharing**: Requires native share sheet support; confirm platform-specific limitations (Android < 11 restrictions).
 - **Google Sign-In**: Validate release keystore fingerprints and ensure config files are checked in for production builds.

@@ -74,7 +74,21 @@ export default () => ({
   web: {
     favicon: './assets/favicon.png',
   },
-  plugins: ['expo-router', 'expo-notifications'],
+  plugins: [
+    'expo-router',
+    'expo-notifications',
+    [
+      'expo-build-properties',
+      {
+        android: {
+          minSdkVersion: 26,
+        },
+        ios: {
+          deploymentTarget: '15.1',
+        },
+      },
+    ],
+  ],
   extra: {
     GEMINI_API_KEY: readEnv('GEMINI_API_KEY'),
     BFL_API_KEY: readEnv('BFL_API_KEY'),

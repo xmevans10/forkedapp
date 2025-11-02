@@ -21,7 +21,7 @@ The repository ships one Expo-managed React Native app. Startup flow:
 
 | Config | Highlights |
 | --- | --- |
-| [`app.config.ts`](../../app.config.ts) | Names and icons, new architecture enabled, deep link schemes (`forked`, `com.forked.app`), and runtime config via `extra` (Supabase URL/key, Gemini/Flux keys, Google OAuth IDs, Superwall key). |
+| [`app.config.ts`](../../app.config.ts) | Names and icons, new architecture enabled, deep link schemes (`forked`, `com.forked.app`), and runtime config via `extra` (Supabase URL/key, Gemini/Flux keys, Google OAuth IDs). |
 | [`metro.config.js`](../../metro.config.js) | Wraps Expo defaults with `withNativeWind`, sets resolver aliases mirroring TS paths. |
 | [`babel.config.js`](../../babel.config.js) | `babel-preset-expo` plus `module-resolver` for alias matching. |
 | [`tsconfig.json`](../../tsconfig.json) | Strict TypeScript setup, `moduleResolution: bundler`, path aliases for `@components`, `@services`, etc. Scripts use a separate CommonJS tsconfig. |

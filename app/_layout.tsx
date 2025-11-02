@@ -154,33 +154,37 @@ export default function RootLayout() {
     );
   }
 
+  const renderRoot = () => (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ThemeProvider>
+        <SafeAreaProvider>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+            }}
+          >
+            <Stack.Screen name="auth" options={{ headerShown: false }} />
+            <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+            <Stack.Screen name="generating" options={{ headerShown: false }} />
+            <Stack.Screen name="recipe-preview" options={{ headerShown: false }} />
+            <Stack.Screen name="recipe/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="settings" options={{ headerShown: false }} />
+            <Stack.Screen name="searchresults" options={{ headerShown: false }} />
+            <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
+            <Stack.Screen name="user/[username]" options={{ headerShown: false }} />
+            <Stack.Screen name="followers-following/[userId]" options={{ headerShown: false }} />
+            <Stack.Screen name="diagnostics" options={{ headerShown: false }} />
+            <Stack.Screen name="reset-password" options={{ headerShown: false }} />
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+          </Stack>
+        </SafeAreaProvider>
+      </ThemeProvider>
+    </GestureHandlerRootView>
+  );
+
   return (
     <ErrorBoundary>
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <ThemeProvider>
-          <SafeAreaProvider>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-              }}
-            >
-              <Stack.Screen name="auth" options={{ headerShown: false }} />
-              <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-              <Stack.Screen name="generating" options={{ headerShown: false }} />
-              <Stack.Screen name="recipe-preview" options={{ headerShown: false }} />
-              <Stack.Screen name="recipe/[id]" options={{ headerShown: false }} />
-              <Stack.Screen name="settings" options={{ headerShown: false }} />
-              <Stack.Screen name="searchresults" options={{ headerShown: false }} />
-              <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
-              <Stack.Screen name="user/[username]" options={{ headerShown: false }} />
-              <Stack.Screen name="followers-following/[userId]" options={{ headerShown: false }} />
-              <Stack.Screen name="diagnostics" options={{ headerShown: false }} />
-              <Stack.Screen name="reset-password" options={{ headerShown: false }} />
-              <Stack.Screen name="index" options={{ headerShown: false }} />
-            </Stack>
-          </SafeAreaProvider>
-        </ThemeProvider>
-      </GestureHandlerRootView>
+      {renderRoot()}
     </ErrorBoundary>
   );
 }

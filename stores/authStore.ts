@@ -115,7 +115,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // 6. Persist session (trimmed to fit SecureStore 2KB limit)
         const trimmedSession = trimSessionForStorage(session);
         const sessionStr = JSON.stringify(trimmedSession);
-        const sessionSizeKB = new Blob([sessionStr]).size / 1024;
+        const sessionSizeKB = new TextEncoder().encode(sessionStr).length / 1024;
         
         if (sessionSizeKB > 1.5) {
           console.warn(`[Auth Store] Trimmed session payload is ${sessionSizeKB.toFixed(2)} KB (approaching 2 KB SecureStore limit)`);
@@ -187,7 +187,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             // Persist session (trimmed to fit SecureStore 2KB limit)
             const trimmedSession = trimSessionForStorage(session);
             const sessionStr = JSON.stringify(trimmedSession);
-            const sessionSizeKB = new Blob([sessionStr]).size / 1024;
+            const sessionSizeKB = new TextEncoder().encode(sessionStr).length / 1024;
             
             if (sessionSizeKB > 1.5) {
               console.warn(`[Auth Store] Trimmed session payload is ${sessionSizeKB.toFixed(2)} KB (approaching 2 KB SecureStore limit)`);

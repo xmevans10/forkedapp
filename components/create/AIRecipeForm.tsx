@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Text, TextArea } from '@components/base';
-import { TrendingRecipes, ImageStyleSelector } from './';
+import { TrendingRecipes } from './TrendingRecipes';
+import { ImageStyleSelector } from './ImageStyleSelector';
 import { useTheme } from '@contexts';
 import { RANDOM_PROMPTS } from '@constants';
 

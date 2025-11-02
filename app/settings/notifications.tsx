@@ -19,6 +19,7 @@ import {
 } from '@services/pushNotifications';
 import { supabase } from '@services/supabase';
 import { Button } from '@components/base';
+import { BOT_USER_ID } from '@constants/config';
 
 export default function NotificationSettingsScreen() {
   const { colors } = useTheme();
@@ -154,9 +155,32 @@ export default function NotificationSettingsScreen() {
 
       const targetUserId = targetUserData.id;
 
-      // Don't test if trying to like own recipes (notification won't be created)
+      // Step 1.5: If current user IS xmevans10, find another user to act as the "liker"
+      let actorUserId = user.id;
       if (targetUserId === user.id) {
-        throw new Error('Cannot test notifications by liking your own recipes (no notification is created for your own content)');
+        // Try to find bot user first
+        const { data: botUser } = await supabase
+          .from('users')
+          .select('id')
+          .eq('id', BOT_USER_ID)
+          .single();
+        
+        if (botUser) {
+          actorUserId = botUser.id;
+        } else {
+          // If bot user doesn't exist, find any other user
+          const { data: otherUsers } = await supabase
+            .from('users')
+            .select('id')
+            .neq('id', targetUserId)
+            .limit(1);
+          
+          if (!otherUsers || otherUsers.length === 0) {
+            throw new Error('Cannot test: Need at least one other user in the system to act as the liker');
+          }
+          
+          actorUserId = otherUsers[0].id;
+        }
       }
 
       // Step 2: Get one of their published recipes
@@ -174,38 +198,35 @@ export default function NotificationSettingsScreen() {
 
       const recipeToLike = recipes[0];
 
-      // Step 3: Delete any existing like first (to ensure we trigger a new notification)
+      // Step 3: Delete any existing like from the actor user first
       await supabase
         .from('likes')
         .delete()
         .eq('recipe_id', recipeToLike.id)
-        .eq('user_id', user.id);
+        .eq('user_id', actorUserId);
 
       // Small delay to ensure database consistency
       await new Promise(resolve => setTimeout(resolve, 100));
 
-      // Step 4: Directly INSERT a like record - this will trigger the notification system
+      // Step 4: Directly INSERT a like record as the actor user
       const { error: likeError } = await supabase
         .from('likes')
         .insert([{
           recipe_id: recipeToLike.id,
-          user_id: user.id,
+          user_id: actorUserId,
         }]);
 
       if (likeError) {
         throw new Error(`Failed to insert like: ${likeError.message}`);
       }
 
-      // Step 5: The notification should be created automatically by database triggers or the likeRecipe function logic
-      // But let's manually trigger notification creation to be sure
+      // Step 5: Manually create notification for xmevans10
       const { error: notificationError } = await supabase.rpc('create_notification_for_like', {
         p_recipe_id: recipeToLike.id,
-        p_actor_id: user.id,
+        p_actor_id: actorUserId,
         p_user_id: targetUserId,
       }).catch(() => {
-        // If the RPC doesn't exist, that's okay - the notification will be created by app logic
-        // or we can manually insert it
-        return { error: null };
+        return { error: 'RPC_NOT_FOUND' };
       });
 
       // If RPC failed, manually create notification
@@ -213,22 +234,21 @@ export default function NotificationSettingsScreen() {
         const { error: manualNotificationError } = await supabase
           .from('notifications')
           .insert([{
-            user_id: targetUserId,
+            user_id: targetUserId, // xmevans10 will receive this
             type: 'like',
-            actor_id: user.id,
+            actor_id: actorUserId, // The bot/other user who "liked" it
             recipe_id: recipeToLike.id,
             is_read: false,
           }]);
 
         if (manualNotificationError) {
           console.warn('Could not create notification automatically:', manualNotificationError);
-          // This is okay - the notification might already exist or be created by triggers
         }
       }
 
       Alert.alert(
         'Success',
-        `Created a like on recipe "${recipeToLike.title}" by xmevans10. Check your notifications tab (as xmevans10) to see the in-app notification!`,
+        `Created a like on recipe "${recipeToLike.title}" by xmevans10 (as ${targetUserId === user.id ? 'another user' : 'you'}). Check your notifications tab to see the in-app notification!`,
         [{ text: 'OK' }]
       );
     } catch (error) {

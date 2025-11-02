@@ -90,10 +90,9 @@ export default function ProfileScreen() {
       {/* Profile Info - Avatar and Stats */}
       <View style={{ paddingLeft: 8, paddingRight: 20 }}>
         {/* Avatar and Stats Row */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-          {/* Profile Picture - 15% larger than lg (64px → ~74px) */}
-          {/* Scale factor: 74/64 = 1.15625 */}
-          <View style={{ transform: [{ scale: 1.15625 }] }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12, paddingLeft: 12 }}>
+          {/* Profile Picture - 15% larger than lg (64px → 73.6px) */}
+          <View style={{ transform: [{ scale: 1.15 }] }}>
             <Avatar
               size="lg"
               uri={user?.avatar_url || null}
@@ -104,7 +103,8 @@ export default function ProfileScreen() {
           </View>
 
           {/* Stats Section */}
-          <ProfileStats
+          <View style={{ marginLeft: 12 }}>
+            <ProfileStats
             isLoading={isLoadingStats}
             stats={stats}
             recipesCount={counts.total}
@@ -117,6 +117,7 @@ export default function ProfileScreen() {
             onStatPressIn={handleStatPressIn}
             onStatPressOut={handleStatPressOut}
           />
+          </View>
         </View>
 
         {/* Username Handle and Bio - Flexible container */}
