@@ -4,6 +4,7 @@ import { Text, TextArea } from '@components/base';
 import { TrendingRecipes } from './TrendingRecipes';
 import { ImageStyleSelector } from './ImageStyleSelector';
 import { useTheme } from '@contexts';
+import { useAuthStore } from '@stores';
 import { RANDOM_PROMPTS } from '@constants';
 
 const MAX_PROMPT_LENGTH = 500;
@@ -40,8 +41,9 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
     try {
       await onGenerate(prompt.trim(), selectedImageStyle);
       setPrompt(''); // Clear on success
-    } catch (err) {
+    } catch (err: any) {
       console.error('Generation error:', err);
+      setValidationError('Failed to create recipe. Please try again.');
     }
   };
 

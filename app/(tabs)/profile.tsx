@@ -10,6 +10,7 @@ import { useAuthStore } from '@stores';
 import { router } from 'expo-router';
 import { useProfileData } from '@hooks';
 import { useRecipeAnalytics } from '@utils/analytics';
+import { Ionicons } from '@expo/vector-icons';
 
 export default function ProfileScreen() {
   const { colors } = useTheme();
@@ -80,17 +81,27 @@ export default function ProfileScreen() {
 
   const renderHeader = () => (
     <View>
-      {/* Profile Header */}
+      {/* Settings Button - Top Right */}
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 16, paddingRight: 12 }}>
+        <TouchableOpacity
+          onPress={() => router.push('/settings')}
+          style={{ padding: 12, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}
+        >
+          <Ionicons name="settings-outline" size={24} color={colors.textSecondary} />
+        </TouchableOpacity>
+      </View>
+
+      {/* Profile Header - Username Banner Only */}
       <ProfileHeader
         user={user}
         onSettingsPress={() => router.push('/settings')}
         onSetUsernamePress={() => router.push('/edit-profile')}
       />
 
-      {/* Profile Info - Avatar and Stats */}
-      <View style={{ paddingLeft: 8, paddingRight: 20 }}>
-        {/* Avatar and Stats Row */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12, paddingLeft: 12 }}>
+      {/* Profile Info - Vertical Hierarchy */}
+      <View style={{ paddingLeft: 8, paddingRight: 12 }}>
+        {/* Row 1: Profile Pic (left) + Handle (right) */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
           {/* Profile Picture - 15% larger than lg (64px → 73.6px) */}
           <View style={{ transform: [{ scale: 1.15 }] }}>
             <Avatar
@@ -102,9 +113,15 @@ export default function ProfileScreen() {
             />
           </View>
 
-          {/* Stats Section */}
-          <View style={{ marginLeft: 12 }}>
-            <ProfileStats
+          {/* Handle */}
+          <Text size="sm" style={{ color: colors.textSecondary }}>
+            @{user?.username || 'username'}
+          </Text>
+        </View>
+
+        {/* Row 2: Follower Counts */}
+        <View style={{ marginBottom: 12 }}>
+          <ProfileStats
             isLoading={isLoadingStats}
             stats={stats}
             recipesCount={counts.total}
@@ -117,16 +134,30 @@ export default function ProfileScreen() {
             onStatPressIn={handleStatPressIn}
             onStatPressOut={handleStatPressOut}
           />
-          </View>
         </View>
 
-        {/* Username Handle and Bio - Flexible container */}
+        {/* Row 3: Bio */}
         <View style={{ marginBottom: user?.bio ? 12 : 0 }}>
-          <ProfileBio user={user} isBioExpanded={isBioExpanded} onBioToggle={() => setIsBioExpanded(!isBioExpanded)} />
+          {user?.bio ? (
+            <TouchableOpacity onPress={() => setIsBioExpanded(!isBioExpanded)}>
+              <Text
+                size="sm"
+                style={{ color: colors.text }}
+                numberOfLines={isBioExpanded ? undefined : 3}
+              >
+                {user.bio}
+              </Text>
+              {user.bio.length > 100 && (
+                <Text size="xs" style={{ color: colors.accentPrimary, marginTop: 4 }}>
+                  {isBioExpanded ? 'Show less' : 'More'}
+                </Text>
+              )}
+            </TouchableOpacity>
+          ) : null}
         </View>
       </View>
 
-      {/* Profile Tabs */}
+      {/* Row 4: Profile Tabs */}
       <ProfileTabs
         activeTab={activeTab}
         onTabChange={(tab) => {

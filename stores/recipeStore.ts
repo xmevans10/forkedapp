@@ -11,6 +11,7 @@ import {
 } from '@services/recipeGeneration';
 import { insertDraftRecipe } from '@services/recipes';
 import { useAuthStore } from '@stores/authStore';
+import { deduplicateSavedRecipes, convertToRecipeInsert } from '@utils/recipe';
 import type { RecipeInsert } from '../types/database';
 
 // Sync queue types
@@ -35,60 +36,8 @@ interface QuarantinedRecipe {
   temp_id?: string;
 }
 
-/**
- * Deduplicates saved recipes by db_id and temp_id
- * Keeps the most recent entry when duplicates are found
- * Returns cleaned array with duplicates removed
- */
-function deduplicateSavedRecipes(recipes: any[]): { cleaned: any[]; duplicatesRemoved: number } {
-  const seenByDbId = new Map<string, { index: number; recipe: any }>();
-  const seenByTempId = new Map<string, { index: number; recipe: any }>();
-  let duplicatesRemoved = 0;
-
-  // Build maps tracking first occurrence
-  recipes.forEach((recipe, index) => {
-    const dbId = (recipe as any).db_id;
-    const tempId = (recipe as any).temp_id;
-
-    if (dbId) {
-      if (seenByDbId.has(dbId)) {
-        // Duplicate found - keep the most recent one (later index wins)
-        duplicatesRemoved++;
-      }
-      seenByDbId.set(dbId, { index, recipe });
-    }
-
-    if (tempId) {
-      if (seenByTempId.has(tempId)) {
-        // Duplicate found - keep the most recent one (later index wins)
-        duplicatesRemoved++;
-      }
-      seenByTempId.set(tempId, { index, recipe });
-    }
-  });
-
-  // Build cleaned array using the maps (each map keeps latest entry for its key)
-  const cleaned: any[] = [];
-  const seenKeys = new Set<string>();
-
-  seenByDbId.forEach((value) => {
-    const key = `db_${value.recipe.db_id}`;
-    if (!seenKeys.has(key)) {
-      cleaned.push(value.recipe);
-      seenKeys.add(key);
-    }
-  });
-
-  seenByTempId.forEach((value) => {
-    const key = `temp_${value.recipe.temp_id}`;
-    if (!seenKeys.has(key)) {
-      cleaned.push(value.recipe);
-      seenKeys.add(key);
-    }
-  });
-
-  return { cleaned, duplicatesRemoved };
-}
+// deduplicateSavedRecipes is now imported from @utils/recipe
+// Removed duplicate function - using import instead
 
 interface RecipeState {
   // Recipe data
@@ -149,48 +98,6 @@ const GENERATION_STEPS = [
   'Generating infographic with Gemini 2.5 Image...',
   'Finalizing recipe details...',
 ];
-
-// Helper function to convert GeneratedRecipe to RecipeInsert
-const convertToRecipeInsert = (recipe: GeneratedRecipe, userId: string): RecipeInsert => {
-  // Validate and normalize difficulty field
-  const validDifficulties = ['easy', 'medium', 'hard'] as const;
-  let difficulty: 'easy' | 'medium' | 'hard' | null = null;
-  if (recipe.difficulty && validDifficulties.includes(recipe.difficulty as any)) {
-    difficulty = recipe.difficulty as 'easy' | 'medium' | 'hard';
-  }
-
-  return {
-    user_id: userId,
-    title: recipe.title,
-    prompt: recipe.prompt || recipe.title,
-    description: recipe.description,
-    caption: recipe.caption || null,
-    image_url: recipe.imageUrl || null,
-    // Transform ingredients: already in correct {name, amount, unit?} format
-    ingredients: recipe.ingredients.map((ing) => ({
-      name: ing.name,
-      amount: ing.amount,
-      unit: ing.unit,
-    })),
-    // Transform steps: string[] → {step, instruction, duration}
-    steps: recipe.steps.map((step, idx) => ({
-      step: idx + 1,
-      instruction: step,
-      duration: undefined,
-    })),
-    style: recipe.style || null,
-    dietary_tags: recipe.dietaryTags || [],
-    difficulty,
-    prep_time: recipe.prepTime || null,
-    cook_time: recipe.cookTime || null,
-    servings: recipe.servings || null,
-    meal_type: recipe.mealType || null,
-    spice_level: recipe.spiceLevel || null,
-    course_type: recipe.courseType || null,
-    custom_tags: recipe.customTags || [],
-    is_public: false, // Save as draft by default - user can publish later
-  };
-};
 
 export const useRecipeStore = create<RecipeState>()(
   persist(

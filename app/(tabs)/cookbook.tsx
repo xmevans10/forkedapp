@@ -279,7 +279,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
 
       {/* Generating Modal */}
       <GeneratingModal
-        visible={wasGeneratingRemix || isGenerating}
+        isVisible={wasGeneratingRemix || isGenerating}
         progress={generationProgress}
       />
     </SafeAreaView>

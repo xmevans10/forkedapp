@@ -2,7 +2,6 @@
 export * from './RecipeModal';
 export * from './RemixModal';
 export * from './GeneratingModal';
-export { RecipeSkeletonLoader } from './RecipeSkeletonLoader';
 export { RecipeCard } from './RecipeCard';
 export { RecipeCardSkeleton } from './RecipeCardSkeleton';
 export { RecipeGridItem } from './RecipeGridItem';
@@ -18,3 +17,9 @@ export { MetadataChip } from './MetadataChip';
 export { ServingsScaler } from './ServingsScaler';
 export { CookingStepperSheet } from './CookingStepperSheet';
 export { CookingModal } from './CookingModal';
+export { LottieCheckbox } from './LottieCheckbox';
+export { RecipeIngredientsList } from './RecipeIngredientsList';
+export { RecipeStepsList } from './RecipeStepsList';
+export { RecipeCommentsSection } from './RecipeCommentsSection';
+export { RecipeActions } from './RecipeActions';
+export { RecipeModalLayout } from './RecipeModalLayout';

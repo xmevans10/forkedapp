@@ -59,6 +59,14 @@ jest.mock('@utils/telemetry', () => ({
 import { supabase } from '../supabase';
 import { FEATURES } from '@constants/config';
 import { logPushNotificationPermission, logPushNotificationDelivery } from '@utils/telemetry';
+import {
+  requestNotificationPermissions,
+  registerForPushNotifications,
+  sendPushNotificationToUser,
+  getNotificationCategoryForType,
+  getNotificationChannelForType,
+  initializePushNotifications,
+} from '../pushNotifications';
 
 const mockSupabase = supabase as jest.Mocked<typeof supabase>;
 const mockLogPermission = logPushNotificationPermission as jest.MockedFunction<typeof logPushNotificationPermission>;
@@ -74,7 +82,6 @@ describe('Push Notifications Service', () => {
       // Temporarily disable push notifications
       (FEATURES as any).ENABLE_PUSH_NOTIFICATIONS = false;
 
-      const { requestNotificationPermissions } = await import('../pushNotifications');
       const result = await requestNotificationPermissions();
 
       expect(result).toBe('denied');
@@ -90,7 +97,6 @@ describe('Push Notifications Service', () => {
       >;
       mockGetPermissions.mockResolvedValue({ status: 'granted' });
 
-      const { requestNotificationPermissions } = await import('../pushNotifications');
       const result = await requestNotificationPermissions();
 
       expect(result).toBe('granted');
@@ -108,7 +114,6 @@ describe('Push Notifications Service', () => {
       mockGetPermissions.mockResolvedValue({ status: 'denied' });
       mockRequestPermissions.mockResolvedValue({ status: 'granted' });
 
-      const { requestNotificationPermissions } = await import('../pushNotifications');
       const result = await requestNotificationPermissions();
 
       expect(result).toBe('granted');
@@ -138,7 +143,6 @@ describe('Push Notifications Service', () => {
       mockGetPermissions.mockResolvedValue({ status: 'denied' });
       mockRequestPermissions.mockResolvedValue({ status: 'denied' });
 
-      const { requestNotificationPermissions } = await import('../pushNotifications');
       const result = await requestNotificationPermissions();
 
       expect(result).toBe('denied');
@@ -152,7 +156,6 @@ describe('Push Notifications Service', () => {
       >;
       mockGetPermissions.mockRejectedValue(new Error('Permission error'));
 
-      const { requestNotificationPermissions } = await import('../pushNotifications');
       const result = await requestNotificationPermissions();
 
       expect(result).toBe('denied');
@@ -167,7 +170,6 @@ describe('Push Notifications Service', () => {
       >;
       mockGetPermissions.mockResolvedValue({ status: 'denied' });
 
-      const { registerForPushNotifications } = await import('../pushNotifications');
       const result = await registerForPushNotifications();
 
       expect(result).toBeNull();
@@ -184,7 +186,6 @@ describe('Push Notifications Service', () => {
       mockGetPermissions.mockResolvedValue({ status: 'granted' });
       mockGetExpoPushToken.mockResolvedValue({ data: 'test-token' });
 
-      const { registerForPushNotifications } = await import('../pushNotifications');
       const result = await registerForPushNotifications();
 
       expect(result).toBe('test-token');
@@ -198,7 +199,6 @@ describe('Push Notifications Service', () => {
     it('should return false when push notifications are disabled', async () => {
       (FEATURES as any).ENABLE_PUSH_NOTIFICATIONS = false;
 
-      const { sendPushNotificationToUser } = await import('../pushNotifications');
       const result = await sendPushNotificationToUser('user-id', {
         title: 'Test',
         body: 'Test body',
@@ -218,7 +218,6 @@ describe('Push Notifications Service', () => {
         error: null,
       });
 
-      const { sendPushNotificationToUser } = await import('../pushNotifications');
       const result = await sendPushNotificationToUser('user-id', {
         title: 'New Like',
         body: 'Someone liked your recipe',
@@ -245,7 +244,6 @@ describe('Push Notifications Service', () => {
         error: { message: 'Function error' },
       });
 
-      const { sendPushNotificationToUser } = await import('../pushNotifications');
       const result = await sendPushNotificationToUser('user-id', {
         title: 'Test',
         body: 'Test body',
@@ -257,9 +255,7 @@ describe('Push Notifications Service', () => {
   });
 
   describe('getNotificationCategoryForType', () => {
-    it('should return correct categories for different notification types', async () => {
-      const { getNotificationCategoryForType } = await import('../pushNotifications');
-
+    it('should return correct categories for different notification types', () => {
       expect(getNotificationCategoryForType('like')).toBe('social_interaction');
       expect(getNotificationCategoryForType('comment')).toBe('social_interaction');
       expect(getNotificationCategoryForType('follow')).toBe('social_interaction');
@@ -270,9 +266,7 @@ describe('Push Notifications Service', () => {
   });
 
   describe('getNotificationChannelForType', () => {
-    it('should return correct channels for different notification types', async () => {
-      const { getNotificationChannelForType } = await import('../pushNotifications');
-
+    it('should return correct channels for different notification types', () => {
       expect(getNotificationChannelForType('like')).toBe('social');
       expect(getNotificationChannelForType('comment')).toBe('social');
       expect(getNotificationChannelForType('follow')).toBe('social');
@@ -294,7 +288,6 @@ describe('Push Notifications Service', () => {
       mockSetCategory.mockResolvedValue();
       mockSetChannel.mockResolvedValue();
 
-      const { initializePushNotifications } = await import('../pushNotifications');
       await initializePushNotifications();
 
       // Should set up categories for iOS

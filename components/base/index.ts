@@ -42,8 +42,6 @@ export type { ErrorStateProps } from './ErrorState';
 
 export { SkeletonLoader, RecipeCardSkeleton, GeneratingSkeleton } from './SkeletonLoader';
 
-export { ProgressiveRecipeSkeleton } from './ProgressiveRecipeSkeleton';
-
 export { SearchBar } from './SearchBar';
 export type { SearchBarProps } from './SearchBar';
 
@@ -60,3 +58,4 @@ export { Checkbox } from './Checkbox';
 
 export { MultiSelect } from './MultiSelect';
 export type { MultiSelectOption } from './MultiSelect';
+

@@ -1,3 +1,5 @@
 export { useAuthStore } from './authStore';
-export { useRecipeStore, RECIPE_STYLES, DIETARY_TAGS } from './recipeStore';
+export { useRecipeStore } from './recipe';
 export { useSocialStore } from './socialStore';
+// Re-export recipe generation constants for backward compatibility
+export { RECIPE_STYLES, DIETARY_TAGS } from '@services/recipeGeneration';

@@ -1,7 +1,30 @@
-import { View, Modal, Text, Animated, Easing } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, Modal, Text, StyleSheet, Dimensions } from 'react-native';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@contexts';
-import { useEffect, useRef } from 'react';
+import { useTimedProgress } from '@hooks';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  withSpring,
+  withRepeat,
+  interpolate,
+  Easing,
+  useAnimatedProps,
+} from 'react-native-reanimated';
+import Svg, { Circle } from 'react-native-svg';
+import { useRecipeStore } from '@stores';
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const CIRCLE_SIZE = 120;
+const CIRCLE_STROKE_WIDTH = 8;
+const CIRCLE_RADIUS = (CIRCLE_SIZE - CIRCLE_STROKE_WIDTH) / 2;
+const CIRCUMFERENCE = 2 * Math.PI * CIRCLE_RADIUS;
 
 interface GeneratingModalProps {
   isVisible: boolean;
@@ -11,192 +34,257 @@ interface GeneratingModalProps {
   imageRetryTime?: number | null;
 }
 
-export const GeneratingModal = ({ isVisible, progress, imageSkipped = false, imageSkipReason, imageRetryTime }: GeneratingModalProps) => {
+export const GeneratingModal = ({
+  isVisible,
+  progress,
+  imageSkipped = false,
+  imageSkipReason,
+  imageRetryTime,
+}: GeneratingModalProps) => {
   const { colors } = useTheme();
-  const rotateValue = useRef(new Animated.Value(0)).current;
-  const scaleValue = useRef(new Animated.Value(1)).current;
-  const steamValue = useRef(new Animated.Value(0)).current;
+  const { generationStep } = useRecipeStore();
+
+  // Use timed progress hook to count 0-100 over 12 seconds
+  const displayProgress = useTimedProgress({
+    realProgress: progress,
+    duration: 12000, // 12 seconds
+  });
+
+  // Modal entrance animation
+  const opacity = useSharedValue(0);
+  const scale = useSharedValue(0.9);
+  const rotation = useSharedValue(0);
+
+  // Progress animation
+  const progressValue = useSharedValue(0);
 
   useEffect(() => {
-    // Chef hat rotation
-    const rotateAnimation = Animated.loop(
-      Animated.timing(rotateValue, {
-        toValue: 1,
-        duration: 2000,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      })
-    );
+    if (isVisible) {
+      opacity.value = withTiming(1, { duration: 300, easing: Easing.out(Easing.ease) });
+      scale.value = withSpring(1, { damping: 15, stiffness: 200 });
+    } else {
+      opacity.value = withTiming(0, { duration: 200 });
+      scale.value = withTiming(0.9, { duration: 200 });
+    }
+  }, [isVisible]);
 
-    // Pulse animation
-    const scaleAnimation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(scaleValue, {
-          toValue: 1.1,
-          duration: 1000,
-          easing: Easing.easeInOut,
-          useNativeDriver: true,
+  // Continuous rotation animation
+  useEffect(() => {
+    if (isVisible) {
+      rotation.value = withRepeat(
+        withTiming(360, {
+          duration: 3000,
+          easing: Easing.linear,
         }),
-        Animated.timing(scaleValue, {
-          toValue: 1,
-          duration: 1000,
-          easing: Easing.easeInOut,
-          useNativeDriver: true,
-        }),
-      ])
-    );
+        -1,
+        false
+      );
+    }
+  }, [isVisible]);
 
-    // Steam animation
-    const steamAnimation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(steamValue, {
-          toValue: 1,
-          duration: 1500,
-          easing: Easing.easeInOut,
-          useNativeDriver: true,
-        }),
-        Animated.timing(steamValue, {
-          toValue: 0,
-          duration: 1500,
-          easing: Easing.easeInOut,
-          useNativeDriver: true,
-        }),
-      ])
-    );
+  // Animate progress value
+  useEffect(() => {
+    progressValue.value = withTiming(displayProgress / 100, {
+      duration: 300,
+      easing: Easing.out(Easing.ease),
+    });
+  }, [displayProgress]);
 
-    rotateAnimation.start();
-    scaleAnimation.start();
-    steamAnimation.start();
+  const backdropAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+  }));
 
-    return () => {
-      rotateAnimation.stop();
-      scaleAnimation.stop();
-      steamAnimation.stop();
+  const modalAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ scale: scale.value }],
+  }));
+
+  const iconAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rotation.value}deg` }],
+  }));
+
+  const progressAnimatedProps = useAnimatedProps(() => {
+    const strokeDashoffset = CIRCUMFERENCE * (1 - progressValue.value);
+    return {
+      strokeDashoffset,
     };
-  }, []);
-
-  const rotate = rotateValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
   });
 
-  const steamOpacity = steamValue.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [0.3, 1, 0.3],
-  });
+  const progressPercentage = Math.floor(displayProgress);
 
   if (!isVisible) return null;
 
   return (
-    <Modal
-      visible={isVisible}
-      transparent={true}
-      animationType="fade"
-    >
-      <View style={{
-        flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.8)',
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 24,
-      }}>
-        <View style={{
-          backgroundColor: colors.background,
-          borderRadius: 24,
-          padding: 40,
-          alignItems: 'center',
-          maxWidth: 320,
-          width: '100%',
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 10 },
-          shadowOpacity: 0.25,
-          shadowRadius: 20,
-          elevation: 15,
-        }}>
-          {/* Animated Chef Character */}
-          <View style={{ position: 'relative', marginBottom: 24 }}>
-            {/* Chef Hat */}
-            <Animated.View style={{
-              transform: [{ rotate }, { scale: scaleValue }],
-              alignItems: 'center',
-            }}>
-              <View style={{
-                width: 80,
-                height: 80,
-                backgroundColor: colors.accentPrimary + '20',
-                borderRadius: 40,
-                justifyContent: 'center',
-                alignItems: 'center',
-                marginBottom: 8,
-              }}>
-                <Ionicons name="restaurant" size={40} color={colors.accentPrimary} />
+    <Modal visible={isVisible} transparent animationType="none">
+      <Animated.View style={[styles.backdrop, backdropAnimatedStyle]}>
+        <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
+        <View style={styles.container}>
+          <Animated.View style={[styles.modal, modalAnimatedStyle]}>
+            <LinearGradient
+              colors={[colors.background, colors.backgroundSecondary]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.modalGradient}
+            >
+              {/* Circular Progress Ring */}
+              <View style={styles.progressContainer}>
+                <Svg width={CIRCLE_SIZE} height={CIRCLE_SIZE} style={styles.progressSvg}>
+                  {/* Background Circle */}
+                  <Circle
+                    cx={CIRCLE_SIZE / 2}
+                    cy={CIRCLE_SIZE / 2}
+                    r={CIRCLE_RADIUS}
+                    stroke={colors.backgroundSecondary}
+                    strokeWidth={CIRCLE_STROKE_WIDTH}
+                    fill="transparent"
+                  />
+                  {/* Progress Circle */}
+                  <AnimatedCircle
+                    cx={CIRCLE_SIZE / 2}
+                    cy={CIRCLE_SIZE / 2}
+                    r={CIRCLE_RADIUS}
+                    stroke={colors.accentPrimary}
+                    strokeWidth={CIRCLE_STROKE_WIDTH}
+                    fill="transparent"
+                    strokeDasharray={CIRCUMFERENCE}
+                    strokeLinecap="round"
+                    animatedProps={progressAnimatedProps}
+                  />
+                </Svg>
+
+                {/* Icon in center */}
+                <Animated.View style={[styles.iconContainer, iconAnimatedStyle]}>
+                  <LinearGradient
+                    colors={[colors.accentPrimary, colors.accentPrimary + '80']}
+                    style={styles.iconGradient}
+                  >
+                    <Ionicons name="restaurant" size={40} color="#FFFFFF" />
+                  </LinearGradient>
+                </Animated.View>
+
+                {/* Percentage Text */}
+                <View style={styles.percentageContainer}>
+                  <Text style={[styles.percentageText, { color: colors.text }]}>
+                    {progressPercentage}%
+                  </Text>
+                </View>
               </View>
-            </Animated.View>
 
-            {/* Steam Effects */}
-            <Animated.View style={{
-              position: 'absolute',
-              top: -20,
-              left: 20,
-              opacity: steamOpacity,
-            }}>
-              <Text style={{ fontSize: 24 }}>💨</Text>
-            </Animated.View>
-            <Animated.View style={{
-              position: 'absolute',
-              top: -15,
-              right: 15,
-              opacity: steamOpacity,
-            }}>
-              <Text style={{ fontSize: 20 }}>💨</Text>
-            </Animated.View>
-            <Animated.View style={{
-              position: 'absolute',
-              top: -25,
-              left: 35,
-              opacity: steamOpacity,
-            }}>
-              <Text style={{ fontSize: 18 }}>💨</Text>
-            </Animated.View>
-          </View>
+              {/* Title */}
+              <Text style={[styles.title, { color: colors.text }]}>Creating Your Recipe</Text>
 
-          {/* Progress Bar */}
-          <View style={{
-            width: '100%',
-            height: 6,
-            backgroundColor: colors.backgroundSecondary,
-            borderRadius: 3,
-            overflow: 'hidden',
-            marginBottom: 12,
-          }}>
-            <View style={{
-              height: '100%',
-              width: `${progress}%`,
-              backgroundColor: colors.accentPrimary,
-              borderRadius: 3,
-            }} />
-          </View>
+              {/* Step Description */}
+              {generationStep && (
+                <Text style={[styles.stepText, { color: colors.textSecondary }]} numberOfLines={2}>
+                  {generationStep}
+                </Text>
+              )}
 
-          {/* Progress Text */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <View style={{
-              width: 8,
-              height: 8,
-              backgroundColor: colors.accentPrimary,
-              borderRadius: 4,
-            }} />
-            <Text style={{
-              color: colors.text,
-              fontSize: 16,
-              fontWeight: '600',
-            }}>
-              {Math.round(progress)}% done
-            </Text>
-          </View>
+              {/* Image Skip Notice */}
+              {imageSkipped && (
+                <View style={[styles.noticeContainer, { backgroundColor: colors.backgroundSecondary + '80' }]}>
+                  <Ionicons name="information-circle" size={20} color={colors.textSecondary} />
+                  <Text style={[styles.noticeText, { color: colors.textSecondary }]}>
+                    {imageSkipReason === 'quota-cooldown' && imageRetryTime
+                      ? `Image generation temporarily unavailable. Will retry in ${Math.ceil((imageRetryTime - Date.now()) / 60000)} minutes.`
+                      : imageSkipReason === 'manually-disabled'
+                      ? 'Image generation is currently disabled.'
+                      : 'Image generation temporarily unavailable - your recipe will still be created!'}
+                  </Text>
+                </View>
+              )}
+            </LinearGradient>
+          </Animated.View>
         </View>
-      </View>
+      </Animated.View>
     </Modal>
   );
 };
 
-
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  container: {
+    width: '100%',
+    paddingHorizontal: 24,
+    alignItems: 'center',
+  },
+  modal: {
+    width: '100%',
+    maxWidth: 340,
+    borderRadius: 24,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    elevation: 15,
+  },
+  modalGradient: {
+    padding: 32,
+    alignItems: 'center',
+  },
+  progressContainer: {
+    width: CIRCLE_SIZE,
+    height: CIRCLE_SIZE,
+    marginBottom: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  progressSvg: {
+    position: 'absolute',
+  },
+  iconContainer: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconGradient: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  percentageContainer: {
+    position: 'absolute',
+    bottom: -8,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  percentageText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: '700',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  stepText: {
+    fontSize: 15,
+    textAlign: 'center',
+    marginTop: 4,
+    lineHeight: 22,
+  },
+  noticeContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 12,
+    marginTop: 16,
+    gap: 8,
+  },
+  noticeText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+});

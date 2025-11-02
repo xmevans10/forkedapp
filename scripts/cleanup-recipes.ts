@@ -95,17 +95,12 @@ async function main() {
     console.log('\n🗑️  Deleting all recipes...');
 
     try {
-      // Temporarily disable RLS for recipes table
-      await supabase.rpc('exec_sql', { sql: 'ALTER TABLE recipes DISABLE ROW LEVEL SECURITY;' });
-      
       // Delete all recipes (cascade will handle related tables)
+      // Note: If using service role key, RLS is bypassed automatically
       const { error } = await supabase
         .from('recipes')
         .delete()
         .not('id', 'is', null);
-      
-      // Re-enable RLS
-      await supabase.rpc('exec_sql', { sql: 'ALTER TABLE recipes ENABLE ROW LEVEL SECURITY;' });
 
       if (error) {
         console.error('❌ Error deleting recipes:', error.message);

@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { View, TouchableOpacity, Animated, Dimensions } from 'react-native';
+import React, { useEffect, useCallback } from 'react';
+import { View, TouchableOpacity, Animated, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
 import { useTheme } from '@contexts';
@@ -14,8 +14,6 @@ export interface BannerNotificationProps {
   visible: boolean;
 }
 
-const { width } = Dimensions.get('window');
-
 export function BannerNotification({
   message,
   type = 'info',
@@ -25,6 +23,16 @@ export function BannerNotification({
 }: BannerNotificationProps) {
   const { colors } = useTheme();
   const slideAnim = React.useRef(new Animated.Value(-100)).current;
+
+  const handleDismiss = useCallback(() => {
+    Animated.timing(slideAnim, {
+      toValue: -100,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      onDismiss?.();
+    });
+  }, [slideAnim, onDismiss]);
 
   useEffect(() => {
     if (visible) {
@@ -52,17 +60,7 @@ export function BannerNotification({
         useNativeDriver: true,
       }).start();
     }
-  }, [visible, duration]);
-
-  const handleDismiss = () => {
-    Animated.timing(slideAnim, {
-      toValue: -100,
-      duration: 200,
-      useNativeDriver: true,
-    }).start(() => {
-      onDismiss?.();
-    });
-  };
+  }, [visible, duration, type, slideAnim, handleDismiss]);
 
   const getBackgroundColor = () => {
     switch (type) {
@@ -96,51 +94,34 @@ export function BannerNotification({
 
   return (
     <Animated.View
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        zIndex: 9999,
-        transform: [{ translateY: slideAnim }],
-      }}
+      style={[
+        styles.container,
+        {
+          transform: [{ translateY: slideAnim }],
+        },
+      ]}
     >
       <View
-        style={{
-          marginTop: 50, // Account for status bar
-          marginHorizontal: 16,
-          backgroundColor: getBackgroundColor(),
-          borderRadius: 12,
-          padding: 16,
-          flexDirection: 'row',
-          alignItems: 'center',
-          shadowColor: '#000',
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.3,
-          shadowRadius: 8,
-          elevation: 8,
-        }}
+        style={[
+          styles.banner,
+          {
+            backgroundColor: getBackgroundColor(),
+          },
+        ]}
       >
         <Ionicons name={getIcon()} size={24} color="#FFFFFF" />
         
         <Text
           size="sm"
           weight="medium"
-          style={{
-            flex: 1,
-            color: '#FFFFFF',
-            marginLeft: 12,
-          }}
+          style={styles.text}
         >
           {message}
         </Text>
 
         <TouchableOpacity
           onPress={handleDismiss}
-          style={{
-            padding: 4,
-            marginLeft: 8,
-          }}
+          style={styles.closeButton}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="close" size={20} color="#FFFFFF" />
@@ -149,4 +130,36 @@ export function BannerNotification({
     </Animated.View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 9999,
+  },
+  banner: {
+    marginTop: 50, // Account for status bar
+    marginHorizontal: 16,
+    borderRadius: 12,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  text: {
+    flex: 1,
+    color: '#FFFFFF',
+    marginLeft: 12,
+  },
+  closeButton: {
+    padding: 4,
+    marginLeft: 8,
+  },
+});
 

@@ -6,7 +6,10 @@
 // Mock dependencies
 jest.mock('@services/supabase', () => {
   const { mockSupabase } = require('../../__mocks__/supabase');
-  return { supabase: mockSupabase };
+  return { 
+    supabase: mockSupabase,
+    validateSchemaHealth: jest.fn().mockResolvedValue({ valid: true }),
+  };
 });
 
 import { act } from 'react-test-renderer';
@@ -21,10 +24,6 @@ jest.mock('@services/auth', () => ({
   signInWithGoogle: jest.fn(),
   signInWithApple: jest.fn(),
   signOut: jest.fn(),
-}));
-
-jest.mock('@services/entitlements', () => ({
-  validateSchemaHealth: jest.fn(),
 }));
 
 const mockAsyncStorage = createAsyncStorageMock();
@@ -47,7 +46,7 @@ describe('AuthStore', () => {
       });
 
       // Mock schema health check
-      const { validateSchemaHealth } = require('@services/entitlements');
+      const { validateSchemaHealth } = require('@services/supabase');
       validateSchemaHealth.mockResolvedValue({ valid: true });
 
       await act(async () => {
@@ -83,7 +82,7 @@ describe('AuthStore', () => {
       });
 
       // Mock schema health check
-      const { validateSchemaHealth } = require('@services/entitlements');
+      const { validateSchemaHealth } = require('@services/supabase');
       validateSchemaHealth.mockResolvedValue({ valid: true });
 
       // Mock getCurrentUser
@@ -109,7 +108,7 @@ describe('AuthStore', () => {
       });
 
       // Mock schema health check failure
-      const { validateSchemaHealth } = require('@services/entitlements');
+      const { validateSchemaHealth } = require('@services/supabase');
       validateSchemaHealth.mockResolvedValue({ 
         valid: false, 
         error: 'Schema validation failed' 
@@ -133,7 +132,7 @@ describe('AuthStore', () => {
       });
 
       // Mock schema health check
-      const { validateSchemaHealth } = require('@services/entitlements');
+      const { validateSchemaHealth } = require('@services/supabase');
       validateSchemaHealth.mockResolvedValue({ valid: true });
 
       await act(async () => {
@@ -158,7 +157,7 @@ describe('AuthStore', () => {
       };
 
       // Mock schema health check
-      const { validateSchemaHealth } = require('@services/entitlements');
+      const { validateSchemaHealth } = require('@services/supabase');
       validateSchemaHealth.mockResolvedValue({ valid: true });
 
       // Mock auth service
@@ -207,7 +206,7 @@ describe('AuthStore', () => {
       const signUpError = new Error('Sign up failed');
 
       // Mock schema health check
-      const { validateSchemaHealth } = require('@services/entitlements');
+      const { validateSchemaHealth } = require('@services/supabase');
       validateSchemaHealth.mockResolvedValue({ valid: true });
 
       // Mock auth service error
@@ -239,7 +238,7 @@ describe('AuthStore', () => {
       };
 
       // Mock schema health check
-      const { validateSchemaHealth } = require('@services/entitlements');
+      const { validateSchemaHealth } = require('@services/supabase');
       validateSchemaHealth.mockResolvedValue({ valid: true });
 
       // Mock auth service
@@ -284,7 +283,7 @@ describe('AuthStore', () => {
       const signInError = new Error('Invalid credentials');
 
       // Mock schema health check
-      const { validateSchemaHealth } = require('@services/entitlements');
+      const { validateSchemaHealth } = require('@services/supabase');
       validateSchemaHealth.mockResolvedValue({ valid: true });
 
       // Mock auth service error
@@ -315,7 +314,7 @@ describe('AuthStore', () => {
       };
 
       // Mock schema health check
-      const { validateSchemaHealth } = require('@services/entitlements');
+      const { validateSchemaHealth } = require('@services/supabase');
       validateSchemaHealth.mockResolvedValue({ valid: true });
 
       // Mock auth service
@@ -361,7 +360,7 @@ describe('AuthStore', () => {
       };
 
       // Mock schema health check
-      const { validateSchemaHealth } = require('@services/entitlements');
+      const { validateSchemaHealth } = require('@services/supabase');
       validateSchemaHealth.mockResolvedValue({ valid: true });
 
       // Mock auth service

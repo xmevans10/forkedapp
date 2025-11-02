@@ -110,52 +110,12 @@ export const validateSchemaHealth = async (): Promise<SchemaHealthResult> => {
 };
 
 /**
- * Detailed schema verification using information_schema
+ * Detailed schema verification by querying each column individually
  * Returns exact column presence for diagnostics display
  */
 export const checkSchemaColumns = async (): Promise<DetailedSchemaCheck> => {
-  try {
-    const { data, error } = await supabase
-      .rpc('exec_sql', { 
-        query: `
-          SELECT column_name 
-          FROM information_schema.columns 
-          WHERE table_schema = 'public' 
-            AND table_name = 'recipes' 
-            AND column_name IN ('meal_type', 'spice_level', 'course_type', 'custom_tags', 'caption')
-        `
-      });
-
-    if (error) {
-      console.error('[Schema Check] Error querying information_schema:', error);
-      // Fall back to direct query method
-      return await checkSchemaColumnsFallback();
-    }
-
-    const presentColumns = new Set(data?.map((row: any) => row.column_name) || []);
-    
-    const columns = {
-      meal_type: presentColumns.has('meal_type'),
-      spice_level: presentColumns.has('spice_level'),
-      course_type: presentColumns.has('course_type'),
-      custom_tags: presentColumns.has('custom_tags'),
-      caption: presentColumns.has('caption'),
-    };
-    
-    const missingColumns = Object.entries(columns)
-      .filter(([_, present]) => !present)
-      .map(([col, _]) => col);
-    
-    return {
-      columns,
-      allPresent: missingColumns.length === 0,
-      missingColumns,
-    };
-  } catch (err) {
-    console.error('[Schema Check] Unexpected error:', err);
-    // Fall back to direct query method
-    return await checkSchemaColumnsFallback();
-  }
+  // Directly use fallback method since exec_sql RPC doesn't exist
+  return await checkSchemaColumnsFallback();
 };
 
 /**
@@ -194,6 +154,36 @@ async function checkSchemaColumnsFallback(): Promise<DetailedSchemaCheck> {
     missingColumns,
   };
 }
+
+/**
+ * Check if subscriptions table exists
+ */
+export const checkSubscriptionsTable = async (): Promise<{
+  exists: boolean;
+  error?: string;
+}> => {
+  try {
+    const { error } = await supabase
+      .from('subscriptions')
+      .select('id')
+      .limit(1);
+
+    // 42P01 = table doesn't exist
+    // PGRST202 = resource not found
+    if (error && (error.code === '42P01' || error.code === 'PGRST202')) {
+      return { exists: false, error: 'Subscriptions table not found. Run migration 20251102000001_create_subscriptions_table.sql' };
+    }
+
+    if (error && error.code !== 'PGRST116') {
+      // PGRST116 = no rows returned (table exists but is empty)
+      return { exists: false, error: error.message };
+    }
+
+    return { exists: true };
+  } catch (err) {
+    return { exists: false, error: err instanceof Error ? err.message : String(err) };
+  }
+};
 
 /**
  * Check for presence of billing quota functions

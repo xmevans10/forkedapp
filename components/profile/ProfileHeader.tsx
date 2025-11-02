@@ -47,34 +47,6 @@ export function ProfileHeader({
           </View>
         </View>
       )}
-
-      {/* Header - Instagram Style */}
-      <View
-        style={{
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          paddingHorizontal: 20,
-          paddingTop: 16,
-          paddingBottom: 16,
-        }}
-      >
-        <View style={{ width: 44 }} />
-        <Text
-          size="lg"
-          weight="semibold"
-          style={{ color: colors.text, textAlign: 'center' }}
-          accessibilityRole="header"
-        >
-          {user?.display_name || user?.username || 'Profile'}
-        </Text>
-        <TouchableOpacity
-          onPress={onSettingsPress}
-          style={{ padding: 12, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}
-        >
-          <Ionicons name="settings-outline" size={24} color={colors.textSecondary} />
-        </TouchableOpacity>
-      </View>
     </View>
   );
 }

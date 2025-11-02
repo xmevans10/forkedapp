@@ -35,6 +35,8 @@ interface AuthState {
   isInitialized: boolean;
   schemaHealthError: string | null;
   hasCompletedOnboarding: boolean;
+  isPro: boolean;
+  subscriptionExpiry: Date | null;
 
   // Actions
   initialize: () => Promise<void>;
@@ -49,6 +51,8 @@ interface AuthState {
   setSession: (session: Session | null) => void;
   setLoading: (isLoading: boolean) => void;
   setHasCompletedOnboarding: (completed: boolean) => void;
+  setProStatus: (isPro: boolean, expiry?: Date | null) => void;
+  updateSubscriptionStatus: (isPro: boolean, expiry?: Date | null) => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -60,6 +64,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isInitialized: false,
   schemaHealthError: null,
   hasCompletedOnboarding: false,
+  isPro: false,
+  subscriptionExpiry: null,
 
   // Initialize: Load session and set up auth listener
   initialize: async () => {
@@ -106,6 +112,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           isInitialized: true,
           hasCompletedOnboarding: user?.has_completed_onboarding ?? false,
         });
+
+        // 4a. Sync subscription status from database
+        if (user) {
+          try {
+            const { syncSubscriptionStatus } = await import('@services/subscriptionState');
+            await syncSubscriptionStatus(user.id);
+          } catch (error) {
+            console.error('[Auth Store] Error syncing subscription status during init:', error);
+            // Don't block initialization on subscription sync failure
+          }
+        }
 
         // 5. Set Sentry user context for error tracking
         if (user && session) {
@@ -160,6 +177,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                   });
                   // Clear local storage since it's now in database
                   await AsyncStorage.removeItem('hasCompletedOnboarding');
+                  
+                  // Sync subscription status after onboarding sync
+                  try {
+                    const { syncSubscriptionStatus } = await import('@services/subscriptionState');
+                    await syncSubscriptionStatus(updatedUser.id);
+                  } catch (error) {
+                    console.error('[Auth Store] Error syncing subscription status after onboarding sync:', error);
+                    // Don't block on subscription sync failure
+                  }
                 }
               } catch (syncError) {
                 console.error('Error syncing onboarding to database:', syncError);
@@ -180,6 +206,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 isLoading: false,
                 hasCompletedOnboarding: user.has_completed_onboarding ?? false,
               });
+            }
+            
+            // Sync subscription status after sign-in
+            if (user) {
+              try {
+                const { syncSubscriptionStatus } = await import('@services/subscriptionState');
+                await syncSubscriptionStatus(user.id);
+              } catch (error) {
+                console.error('[Auth Store] Error syncing subscription status on sign-in:', error);
+                // Don't block sign-in on subscription sync failure
+              }
             }
             
             setSentryUser(user.id, session.user.email, user.username);
@@ -209,6 +246,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
               hasCompletedOnboarding: user.has_completed_onboarding ?? false,
             });
             setSentryUser(user.id, session.user.email, user.username);
+            
+            // Sync subscription status when user is updated
+            try {
+              const { syncSubscriptionStatus } = await import('@services/subscriptionState');
+              await syncSubscriptionStatus(user.id);
+            } catch (error) {
+              console.error('[Auth Store] Error syncing subscription status on user update:', error);
+              // Don't block user update on subscription sync failure
+            }
           }
         }
       });
@@ -425,12 +471,48 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   // Direct setters (for external use if needed)
-  setUser: (user) => set({ 
-    user, 
+  setUser: (user) => set({
+    user,
     isAuthenticated: !!user,
     hasCompletedOnboarding: user?.has_completed_onboarding ?? false,
   }),
   setSession: (session) => set({ session }),
   setLoading: (isLoading) => set({ isLoading }),
   setHasCompletedOnboarding: (completed) => set({ hasCompletedOnboarding: completed }),
+  setProStatus: (isPro, expiry) => set({
+    isPro,
+    subscriptionExpiry: expiry ?? null,
+  }),
+
+  // Update subscription status (syncs with client state and logs telemetry)
+  updateSubscriptionStatus: async (isPro, expiry) => {
+    const userId = get().user?.id;
+    if (!userId) return;
+
+    try {
+      const wasPro = get().isPro;
+      set({ isPro, subscriptionExpiry: expiry ?? null });
+
+      // Unlock premium quota if user just became Pro
+      if (isPro && !wasPro) {
+        const { unlockPremiumQuota } = await import('@services/userQuota');
+        await unlockPremiumQuota(userId);
+      }
+
+      logTelemetry('subscription_status_updated', {
+        isPro,
+        expiry: expiry?.toISOString(),
+        user_id: userId,
+        was_pro: wasPro,
+      });
+    } catch (error) {
+      console.error('[AuthStore] Error updating subscription status:', error);
+      logTelemetry('subscription_status_update_error', {
+        isPro,
+        expiry: expiry?.toISOString(),
+        error: error instanceof Error ? error.message : String(error),
+        user_id: userId,
+      });
+    }
+  },
 }));

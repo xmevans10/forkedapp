@@ -310,15 +310,24 @@ export async function deleteNotification(notificationId: string): Promise<boolea
  */
 export async function getNotificationPreferences(userId: string): Promise<NotificationPreferences | null> {
   try {
+    // First try the RPC function if it exists
     const { data, error } = await supabase
-      .rpc('get_notification_preferences', { p_user_id: userId });
+      .rpc('get_notification_preferences', { p_user_id: userId })
+      .catch(() => {
+        // If RPC fails, fall back to direct table query
+        return supabase
+          .from('notification_preferences')
+          .select('*')
+          .eq('user_id', userId)
+          .single();
+      });
 
     if (error) {
       console.error('Error getting notification preferences:', error);
       return null;
     }
 
-    if (!data || data.length === 0) {
+    if (!data || (Array.isArray(data) && data.length === 0)) {
       // Return defaults if no preferences set
       return {
         push_enabled: true,
@@ -331,7 +340,20 @@ export async function getNotificationPreferences(userId: string): Promise<Notifi
       };
     }
 
-    return data[0];
+    // Handle both RPC return format (array) and direct query format (object)
+    const preferences = Array.isArray(data) ? data[0] : data;
+
+    return {
+      push_enabled: preferences?.push_enabled ?? true,
+      likes_enabled: preferences?.likes_enabled ?? true,
+      comments_enabled: preferences?.comments_enabled ?? true,
+      follows_enabled: preferences?.follows_enabled ?? true,
+      remixes_enabled: preferences?.remixes_enabled ?? true,
+      recipe_ready_enabled: preferences?.recipe_ready_enabled ?? true,
+      weekly_digest_enabled: preferences?.weekly_digest_enabled ?? false,
+      quiet_hours_start: preferences?.quiet_hours_start,
+      quiet_hours_end: preferences?.quiet_hours_end,
+    };
   } catch (error) {
     console.error('getNotificationPreferences failed:', error);
     return null;

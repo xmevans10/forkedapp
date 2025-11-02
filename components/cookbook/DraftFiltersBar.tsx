@@ -248,36 +248,6 @@ const styles = StyleSheet.create({
   container: {
     marginBottom: spacing.xs,
   },
-  toggleBar: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginHorizontal: spacing.md,
-  },
-  toggleContent: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  toggleLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  toggleRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  badge: {
-    marginLeft: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-    minWidth: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   filtersPanel: {
     overflow: 'hidden',
   },

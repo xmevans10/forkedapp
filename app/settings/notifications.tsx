@@ -198,57 +198,48 @@ export default function NotificationSettingsScreen() {
 
       const recipeToLike = recipes[0];
 
-      // Step 3: Delete any existing like from the actor user first
-      await supabase
-        .from('likes')
-        .delete()
-        .eq('recipe_id', recipeToLike.id)
-        .eq('user_id', actorUserId);
+      // Step 3: Use the proper likeRecipe function which handles RLS correctly
+      // This will create a like from the current authenticated user to the recipe
+      const likeSuccess = await import('@services/recipes').then(({ likeRecipe }) =>
+        likeRecipe(recipeToLike.id, user.id)
+      );
 
-      // Small delay to ensure database consistency
-      await new Promise(resolve => setTimeout(resolve, 100));
-
-      // Step 4: Directly INSERT a like record as the actor user
-      const { error: likeError } = await supabase
-        .from('likes')
-        .insert([{
-          recipe_id: recipeToLike.id,
-          user_id: actorUserId,
-        }]);
-
-      if (likeError) {
-        throw new Error(`Failed to insert like: ${likeError.message}`);
+      if (!likeSuccess) {
+        throw new Error('Failed to create like using proper service function');
       }
 
-      // Step 5: Manually create notification for xmevans10
-      const { error: notificationError } = await supabase.rpc('create_notification_for_like', {
-        p_recipe_id: recipeToLike.id,
-        p_actor_id: actorUserId,
-        p_user_id: targetUserId,
-      }).catch(() => {
-        return { error: 'RPC_NOT_FOUND' };
-      });
+      // Step 4: Create notification for the recipe owner (if different from current user)
+      // The likeRecipe function should have already created the notification, but let's ensure it
+      if (targetUserId !== user.id) {
+        const { error: notificationError } = await supabase.rpc('create_notification_for_like', {
+          p_recipe_id: recipeToLike.id,
+          p_actor_id: user.id,
+          p_user_id: targetUserId,
+        }).catch(() => {
+          return { error: 'RPC_NOT_FOUND' };
+        });
 
-      // If RPC failed, manually create notification
-      if (notificationError) {
-        const { error: manualNotificationError } = await supabase
-          .from('notifications')
-          .insert([{
-            user_id: targetUserId, // xmevans10 will receive this
-            type: 'like',
-            actor_id: actorUserId, // The bot/other user who "liked" it
-            recipe_id: recipeToLike.id,
-            is_read: false,
-          }]);
+        // If RPC failed, manually create notification
+        if (notificationError) {
+          const { error: manualNotificationError } = await supabase
+            .from('notifications')
+            .insert([{
+              user_id: targetUserId, // Recipe owner will receive this
+              type: 'like',
+              actor_id: user.id, // Current user who liked it
+              recipe_id: recipeToLike.id,
+              is_read: false,
+            }]);
 
-        if (manualNotificationError) {
-          console.warn('Could not create notification automatically:', manualNotificationError);
+          if (manualNotificationError) {
+            console.warn('Could not create notification automatically:', manualNotificationError);
+          }
         }
       }
 
       Alert.alert(
         'Success',
-        `Created a like on recipe "${recipeToLike.title}" by xmevans10 (as ${targetUserId === user.id ? 'another user' : 'you'}). Check your notifications tab to see the in-app notification!`,
+        `Created a like on recipe "${recipeToLike.title}"${targetUserId !== user.id ? ` (notification sent to @xmevans10)` : ''}. Check your notifications tab to see the in-app notification!`,
         [{ text: 'OK' }]
       );
     } catch (error) {
@@ -509,7 +500,7 @@ export default function NotificationSettingsScreen() {
               </Button>
 
               <Text size="xs" style={{ color: colors.textSecondary, marginBottom: 16 }}>
-                Likes a recipe from @xmevans10 to trigger an in-app notification. Check the notifications tab after running.
+                Likes a recipe from @xmevans10 using your account to trigger an in-app notification. Check the notifications tab after running.
               </Text>
 
               <Button

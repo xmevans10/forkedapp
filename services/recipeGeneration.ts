@@ -5,6 +5,7 @@ import {
 } from './gemini';
 import { generateRecipeImage as generateFluxRecipeImage } from './flux';
 import { GEMINI_MODELS } from '@constants/config';
+import { RECIPE_GENERATION_PROMPT } from '@constants/recipePrompts';
 import {
   isImageGenerationAllowed,
   recordImageFailure,
@@ -81,56 +82,6 @@ export const DIETARY_TAGS: DietaryTag[] = [
   { id: 'nut-free', name: 'Nut-Free', description: 'No tree nuts or peanuts' },
   { id: 'low-carb', name: 'Low-Carb', description: 'Reduced carbohydrates' },
 ];
-
-// Comprehensive recipe generation prompt template
-const RECIPE_GENERATION_PROMPT = `
-You are a professional chef and recipe developer. Generate a complete recipe based on the user's request.
-
-IMPORTANT: Return ONLY valid JSON in this exact format:
-{
-  "title": "Recipe Title",
-  "description": "Brief description of the dish",
-  "ingredients": [
-    {"name": "ingredient name", "amount": "1 cup", "unit": "cup"},
-    {"name": "another ingredient", "amount": "2", "unit": "tbsp"}
-  ],
-  "steps": [
-    "First cooking step",
-    "Second cooking step",
-    "Final step"
-  ],
-  "prepTime": 15,
-  "cookTime": 30,
-  "servings": 4,
-  "style": "style name",
-  "dietaryTags": ["tag1", "tag2"],
-  "difficulty": "medium",
-  "imagePrompt": "Detailed prompt for food photography"
-}
-
-User Request: {USER_PROMPT}
-Style: {STYLE}
-Dietary Restrictions: {DIETARY_TAGS}
-
-Guidelines:
-- Create a delicious, well-balanced recipe
-- Use appropriate cooking techniques for the style
-- Include exact measurements and clear instructions
-- Make the imagePrompt descriptive for food photography
-- Ensure all ingredients are commonly available
-- Consider prep and cook times realistically
-- Make it accessible for home cooks
-- Assign difficulty level: "easy" (simple ingredients, basic techniques), "medium" (moderate complexity), or "hard" (advanced techniques, many steps)
-- INTELLIGENT SERVING SIZE: Determine appropriate servings based on the recipe type and context:
-  * Individual items (ice cream sundae, midnight snack, single dessert) → 1 serving
-  * Romantic/intimate meals (dinner for two, date night) → 2 servings  
-  * Family meals (standard dinner, lunch) → 4 servings
-  * Large gatherings (turkey roast, holiday feast, party food) → 6-8 servings
-  * Appetizers/small plates → 4-6 servings
-  * Consider the dish type, meal context, and typical portion expectations
-
-Return ONLY the JSON object, no other text.
-`;
 
 /**
  * Retry mechanism with exponential backoff
@@ -256,8 +207,29 @@ export async function generateRecipeWithQuotaCheck(
   userId: string,
   options: RecipeGenerationOptions
 ): Promise<GeneratedRecipe> {
-  // Generate recipe (quota checks removed)
+  // 1. Check user recipe quota
+  const { checkRecipeQuota, recordRecipeGeneration } = await import('./userQuota');
+  const quotaCheck = await checkRecipeQuota(userId);
+
+  if (!quotaCheck.canGenerate && quotaCheck.reason === 'quota_exceeded') {
+    // Show paywall instead of throwing error
+    const { getPaywallManager } = await import('@contexts/PaywallProvider');
+
+    getPaywallManager().openPaywall({
+      reason: 'recipe_limit_hit',
+      onSuccessResume: () => {
+        // Retry the generation after successful upgrade
+        return generateRecipeWithQuotaCheck(userId, options);
+      },
+    });
+    return; // Exit early, paywall will handle the flow
+  }
+
+  // Generate recipe
   const recipe = await generateRecipe(options);
+
+  // Record the generation for quota tracking (only for free users)
+  await recordRecipeGeneration(userId);
   
   // Audit log (dev only): Verify Gemini emits 'name' field in ingredients
   // Removed for production

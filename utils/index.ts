@@ -29,6 +29,20 @@ export type {
 export { OfflineStorage, useOfflineStorage } from './offlineStorage';
 export type { OfflineRecipe, OfflineAction } from './offlineStorage';
 
+// Export recipe utilities (transformation, deduplication, payloads)
+export {
+  ensureString,
+  parseJsonArraySafe,
+  coerceNumber,
+  normalizeIngredient,
+  normalizeStep,
+  calculateSimilarity,
+  deduplicateSavedRecipes,
+  isDuplicateTitle,
+  convertToRecipeInsert,
+  sanitizeForInsert,
+} from './recipe';
+
 /**
  * Validate if a string is a valid UUID (v4)
  */

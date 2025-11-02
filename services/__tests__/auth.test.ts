@@ -3,6 +3,58 @@
  * Covers sign-up, sign-in, OAuth, and session management
  */
 
+// Mock native modules first - before importing auth service
+jest.mock('@react-native-google-signin/google-signin', () => ({
+  GoogleSignin: {
+    signIn: jest.fn().mockResolvedValue({
+      idToken: 'google-id-token',
+      user: { name: 'Test User', email: 'test@example.com' },
+    }),
+    signOut: jest.fn(),
+    isSignedIn: jest.fn(),
+    hasPlayServices: jest.fn().mockResolvedValue(true),
+  },
+}));
+
+jest.mock('expo-apple-authentication', () => {
+  const mockSignIn = jest.fn().mockResolvedValue({
+    identityToken: 'apple-identity-token',
+    nonce: 'apple-nonce',
+    fullName: { givenName: 'Test', familyName: 'User' },
+  });
+  
+  return {
+    // Export at module level for import * as AppleAuthentication
+    AppleAuthenticationScope: {
+      FULL_NAME: 0,
+      EMAIL: 1,
+    },
+    AppleAuthenticationOperation: {
+      LOGIN: 0,
+      IMPLICIT: 1,
+      REFRESH: 2,
+      LOGOUT: 3,
+    },
+    signInAsync: mockSignIn,
+    isAvailableAsync: jest.fn().mockResolvedValue(true),
+    // Also export as AppleAuthentication for consistency
+    AppleAuthentication: {
+      signInAsync: mockSignIn,
+      isAvailableAsync: jest.fn().mockResolvedValue(true),
+      AppleAuthenticationScope: {
+        FULL_NAME: 0,
+        EMAIL: 1,
+      },
+      AppleAuthenticationOperation: {
+        LOGIN: 0,
+        IMPLICIT: 1,
+        REFRESH: 2,
+        LOGOUT: 3,
+      },
+    },
+  };
+});
+
 // Mock the auth service dependencies - must be before imports
 jest.mock('../supabase', () => {
   const { mockSupabase } = require('../../__mocks__/supabase');

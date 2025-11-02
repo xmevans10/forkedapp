@@ -13,3 +13,4 @@ export const checkImageGenerationEntitlement = jest.fn().mockResolvedValue(true)
 export const checkRecipeGenerationEntitlement = jest.fn().mockResolvedValue(true);
 
 
+

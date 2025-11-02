@@ -1,19 +1,12 @@
 import { jest } from '@jest/globals';
 
-// Mock the supabase client
-jest.mock('../supabase', () => ({
-  supabase: {
-    rpc: jest.fn(),
-    from: jest.fn(() => ({
-      select: jest.fn().mockReturnThis(),
-      eq: jest.fn().mockReturnThis(),
-      single: jest.fn().mockResolvedValue({ data: null, error: null }),
-      upsert: jest.fn().mockResolvedValue({ error: null }),
-    })),
-  },
-}));
+// Mock the supabase client using the central mock
+jest.mock('@services/supabase', () => {
+  const { mockSupabase } = require('../../__mocks__/supabase');
+  return { supabase: mockSupabase };
+});
 
-import { supabase } from '../supabase';
+import { supabase } from '@services/supabase';
 import {
   getNotificationPreferences,
   updateNotificationPreferences,
@@ -65,7 +58,10 @@ describe('Notification Preferences', () => {
     });
 
     it('should handle database errors', async () => {
-      (mockSupabase.rpc as jest.Mock).mockRejectedValue(new Error('Database error'));
+      (mockSupabase.rpc as jest.Mock).mockResolvedValue({ 
+        data: null, 
+        error: new Error('Database error') 
+      });
 
       const result = await getNotificationPreferences('user-123');
 

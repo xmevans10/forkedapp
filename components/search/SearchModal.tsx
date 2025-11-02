@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { View, Modal, TouchableOpacity, Keyboard } from 'react-native';
+import { View, Modal, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, SearchBar } from '@components/base';
@@ -80,19 +80,11 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       onRequestClose={handleClose}
     >
       <SafeAreaView 
-        style={{ flex: 1, backgroundColor: colors.background }}
+        style={[styles.container, { backgroundColor: colors.background }]}
       >
         {/* Header */}
-        <View style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingHorizontal: 20,
-          paddingVertical: 16,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
-        }}>
-          <Text size="lg" weight="semibold" style={{ color: colors.text }}>
+        <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <Text size="lg" weight="semibold" style={[styles.headerText, { color: colors.text }]}>
             Search {searchType === 'feed' ? 'Recipes' : 'Cookbook'}
           </Text>
           
@@ -101,9 +93,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Close search"
-            style={{
-              padding: 8,
-            }}
+            style={styles.closeButton}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             testID="search-modal-close-button"
           >
@@ -112,7 +102,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         </View>
 
         {/* Search Bar */}
-        <View style={{ paddingHorizontal: 20, paddingVertical: 16 }}>
+        <View style={styles.searchBarContainer}>
           <SearchBar
             value={searchQuery}
             onChangeText={handleSearchChange}
@@ -123,25 +113,28 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         </View>
 
         {/* Search Button */}
-        <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}>
+        <View style={styles.searchButtonContainer}>
           <TouchableOpacity
             onPress={handleSearchSubmit}
             disabled={!searchQuery.trim()}
-            style={{
-              backgroundColor: searchQuery.trim() ? colors.accentPrimary : colors.backgroundSecondary,
-              paddingVertical: 16,
-              borderRadius: 12,
-              alignItems: 'center',
-              opacity: searchQuery.trim() ? 1 : 0.5,
-            }}
+            style={[
+              styles.searchButton,
+              {
+                backgroundColor: searchQuery.trim() ? colors.accentPrimary : colors.backgroundSecondary,
+                opacity: searchQuery.trim() ? 1 : 0.5,
+              },
+            ]}
             activeOpacity={0.7}
           >
             <Text
               size="base"
               weight="semibold"
-              style={{
-                color: searchQuery.trim() ? colors.white : colors.textSecondary,
-              }}
+              style={[
+                styles.searchButtonText,
+                {
+                  color: searchQuery.trim() ? colors.white : colors.textSecondary,
+                },
+              ]}
             >
               Search
             </Text>
@@ -149,18 +142,18 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         </View>
 
         {/* Search Tips */}
-        <View style={{ paddingHorizontal: 20, paddingTop: 20 }}>
-          <Text size="sm" weight="medium" style={{ color: colors.text, marginBottom: 12 }}>
+        <View style={styles.tipsContainer}>
+          <Text size="sm" weight="medium" style={[styles.tipsTitle, { color: colors.text }]}>
             Search Tips:
           </Text>
-          <View style={{ gap: 8 }}>
-            <Text size="sm" style={{ color: colors.textSecondary }}>
+          <View style={styles.tipsList}>
+            <Text size="sm" style={[styles.tipText, { color: colors.textSecondary }]}>
               • Try recipe names, ingredients, or cuisines
             </Text>
-            <Text size="sm" style={{ color: colors.textSecondary }}>
+            <Text size="sm" style={[styles.tipText, { color: colors.textSecondary }]}>
               • Use keywords like "chicken", "pasta", or "vegan"
             </Text>
-            <Text size="sm" style={{ color: colors.textSecondary }}>
+            <Text size="sm" style={[styles.tipText, { color: colors.textSecondary }]}>
               • Search by cooking style like "Italian" or "Asian"
             </Text>
           </View>
@@ -169,3 +162,52 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     </Modal>
   );
 };
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+  },
+  headerText: {
+    flex: 1,
+  },
+  closeButton: {
+    padding: 8,
+  },
+  searchBarContainer: {
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+  },
+  searchButtonContainer: {
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+  },
+  searchButton: {
+    paddingVertical: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  searchButtonText: {
+    // Text color set inline based on state
+  },
+  tipsContainer: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+  },
+  tipsTitle: {
+    marginBottom: 12,
+  },
+  tipsList: {
+    gap: 8,
+  },
+  tipText: {
+    // Color set inline based on theme
+  },
+});
