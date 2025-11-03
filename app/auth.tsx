@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useRouter, Link } from 'expo-router';
 import { Text, Logo } from '@components/base';
 import { GoogleButton, AppleButton, EmailAuthForm } from '@components/auth';
+import { AuthBackground } from '@components/auth/auth-background';
 import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores';
 
@@ -55,100 +56,102 @@ export default function AuthScreen() {
   };
 
   return (
-    <SafeAreaView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      edges={['top', 'bottom']}
-    >
-      <StatusBar style="dark" hidden={false} translucent={false} />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboardView}
+    <AuthBackground>
+      <SafeAreaView
+        style={styles.container}
+        edges={['top', 'bottom']}
       >
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={[
-            styles.scrollContent,
-            { paddingTop: 96 }, // Increased for better visual breathing room
-          ]}
-          contentInsetAdjustmentBehavior="automatic"
-          keyboardShouldPersistTaps="handled"
+        <StatusBar style="dark" hidden={false} translucent={false} />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.keyboardView}
         >
-          <View style={styles.header}>
-            <Logo size="xxl" />
-            {showEmailForm && (
-              <Text weight="semibold" style={[styles.subtitle, { color: colors.accentPrimary }]}>
-                sign in or create an account
-              </Text>
+          <ScrollView
+            style={styles.scrollView}
+            contentContainerStyle={[
+              styles.scrollContent,
+              { paddingTop: 96 }, // Increased for better visual breathing room
+            ]}
+            contentInsetAdjustmentBehavior="automatic"
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={styles.header}>
+              <Logo size="xxl" />
+              {showEmailForm && (
+                <Text weight="semibold" style={[styles.subtitle, { color: colors.accentPrimary }]}>
+                  sign in or create an account
+                </Text>
+              )}
+            </View>
+
+            {!showEmailForm ? (
+              <>
+                {/* Social Auth Buttons */}
+                <View style={styles.socialButtons}>
+                  <GoogleButton onPress={handleGoogleSignIn} disabled={isLoading} />
+                  <View style={styles.buttonSpacer} />
+                  <AppleButton onPress={handleAppleSignIn} disabled={isLoading} />
+                </View>
+
+                {/* Divider */}
+                <View style={styles.dividerContainer}>
+                  <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+                  <Text style={[styles.dividerText, { color: colors.textSecondary }]}>or</Text>
+                  <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+                </View>
+
+                {/* Email Option Button */}
+                <TouchableOpacity
+                  onPress={() => setShowEmailForm(true)}
+                  style={[styles.emailButton, { backgroundColor: 'transparent', borderColor: colors.accentPrimary }]}
+                  activeOpacity={0.7}
+                >
+                  <Text weight="semibold" style={[styles.emailButtonText, { color: colors.accentPrimary }]}>
+                    continue with email
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <EmailAuthForm onSuccess={handleEmailSuccess} />
+                <TouchableOpacity onPress={() => setShowEmailForm(false)} style={styles.backButton} activeOpacity={0.7}>
+                  <Text style={[styles.backButtonText, { color: colors.accentPrimary }]}>
+                    ← back to social options
+                  </Text>
+                </TouchableOpacity>
+              </>
             )}
-          </View>
 
-          {!showEmailForm ? (
-            <>
-              {/* Social Auth Buttons */}
-              <View style={styles.socialButtons}>
-                <GoogleButton onPress={handleGoogleSignIn} disabled={isLoading} />
-                <View style={styles.buttonSpacer} />
-                <AppleButton onPress={handleAppleSignIn} disabled={isLoading} />
-              </View>
+            {/* Terms at end of ScrollView */}
+            <View style={styles.termsContainer}>
+              <Text size="sm" style={[styles.termsText, { color: colors.textTertiary }]}>
+                By continuing, you agree to our{' '}
+              </Text>
+              <Link href="/settings/terms" asChild>
+                <TouchableOpacity activeOpacity={0.7}>
+                  <Text size="sm" style={[styles.termsLink, { color: colors.accentPrimary }]}>
+                    Terms of Service
+                  </Text>
+                </TouchableOpacity>
+              </Link>
+              <Text size="sm" style={[styles.termsText, { color: colors.textTertiary }]}>
+                {' '}and{' '}
+              </Text>
+              <Link href="/settings/privacy" asChild>
+                <TouchableOpacity activeOpacity={0.7}>
+                  <Text size="sm" style={[styles.termsLink, { color: colors.accentPrimary }]}>
+                    Privacy Policy
+                  </Text>
+                </TouchableOpacity>
+              </Link>
+            </View>
 
-              {/* Divider */}
-              <View style={styles.dividerContainer}>
-                <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-                <Text style={[styles.dividerText, { color: colors.textSecondary }]}>or</Text>
-                <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-              </View>
-
-              {/* Email Option Button */}
-              <TouchableOpacity
-                onPress={() => setShowEmailForm(true)}
-                style={[styles.emailButton, { backgroundColor: 'transparent', borderColor: colors.accentPrimary }]}
-                activeOpacity={0.7}
-              >
-                <Text weight="semibold" style={[styles.emailButtonText, { color: colors.accentPrimary }]}>
-                  continue with email
-                </Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <>
-              <EmailAuthForm onSuccess={handleEmailSuccess} />
-              <TouchableOpacity onPress={() => setShowEmailForm(false)} style={styles.backButton} activeOpacity={0.7}>
-                <Text style={[styles.backButtonText, { color: colors.accentPrimary }]}>
-                  ← back to social options
-                </Text>
-              </TouchableOpacity>
-            </>
-          )}
-
-          {/* Terms at end of ScrollView */}
-          <View style={styles.termsContainer}>
-            <Text size="sm" style={[styles.termsText, { color: colors.textTertiary }]}>
-              By continuing, you agree to our{' '}
-            </Text>
-            <Link href="/settings/terms" asChild>
-              <TouchableOpacity activeOpacity={0.7}>
-                <Text size="sm" style={[styles.termsLink, { color: colors.accentPrimary }]}>
-                  Terms of Service
-                </Text>
-              </TouchableOpacity>
-            </Link>
-            <Text size="sm" style={[styles.termsText, { color: colors.textTertiary }]}>
-              {' '}and{' '}
-            </Text>
-            <Link href="/settings/privacy" asChild>
-              <TouchableOpacity activeOpacity={0.7}>
-                <Text size="sm" style={[styles.termsLink, { color: colors.accentPrimary }]}>
-                  Privacy Policy
-                </Text>
-              </TouchableOpacity>
-            </Link>
-          </View>
-
-          {/* Bottom spacer for home indicator */}
-          <View style={{ height: insets.bottom + 32 }} />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+            {/* Bottom spacer for home indicator */}
+            <View style={{ height: insets.bottom + 32 }} />
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </AuthBackground>
   );
 }
 

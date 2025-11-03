@@ -3,20 +3,20 @@ import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { spacing } from '@constants';
 
-type Tab = 'published' | 'drafts';
+type Tab = 'drafts' | 'saved';
 
 interface CookbookTabsProps {
   activeTab: Tab;
   onTabChange: (tab: Tab) => void;
   draftCount: number;
-  publishedCount: number;
+  savedCount: number;
 }
 
 export function CookbookTabs({
   activeTab,
   onTabChange,
   draftCount,
-  publishedCount,
+  savedCount,
 }: CookbookTabsProps) {
   const { colors } = useTheme();
 
@@ -49,22 +49,22 @@ export function CookbookTabs({
         style={[
           styles.tab,
           {
-            backgroundColor: activeTab === 'published' ? colors.accentPrimary : 'transparent',
-            borderColor: activeTab === 'published' ? colors.accentPrimary : colors.border,
+            backgroundColor: activeTab === 'saved' ? colors.accentPrimary : 'transparent',
+            borderColor: activeTab === 'saved' ? colors.accentPrimary : colors.border,
           },
         ]}
-        onPress={() => onTabChange('published')}
+        onPress={() => onTabChange('saved')}
         activeOpacity={0.7}
       >
         <Text
           size="base"
-          weight={activeTab === 'published' ? 'semibold' : 'medium'}
+          weight={activeTab === 'saved' ? 'semibold' : 'medium'}
           style={{
-            color: activeTab === 'published' ? '#FFFFFF' : colors.textSecondary,
+            color: activeTab === 'saved' ? '#FFFFFF' : colors.textSecondary,
             textAlign: 'center',
           }}
         >
-          published
+          saved
         </Text>
       </TouchableOpacity>
     </View>

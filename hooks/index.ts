@@ -10,6 +10,7 @@ export { useRecipeActions } from './useRecipeActions';
 export { useProfileData } from './useProfileData';
 export { useRecipeDetail } from './useRecipeDetail';
 export { useTimedProgress } from './useTimedProgress';
+export { useUserProfileScreen } from './useUserProfileScreen';
 export type { RecipeCounts } from './useRecipeCounts';
 
 // Animation hooks

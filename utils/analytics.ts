@@ -97,6 +97,43 @@ export interface CookingSessionExitEvent {
   timestamp: number;
 }
 
+// NEW: Feed-specific engagement signals for personalized ranking
+export interface FeedDwellEvent {
+  recipe_id: string;
+  tab: 'following' | 'foryou' | 'search' | 'cookbook';
+  position: number;
+  dwell_time_ms: number;
+  interaction: 'view' | 'scroll_past' | 'open' | 'close';
+  user_id?: string;
+  timestamp: number;
+}
+
+export interface PreferenceControlEvent {
+  action: 'hide_recipe' | 'report_recipe' | 'mute_ingredient' | 'mute_cuisine' | 'show_more';
+  target_type: 'recipe' | 'ingredient' | 'cuisine' | 'creator';
+  target_id: string;
+  target_name?: string;
+  user_id?: string;
+  timestamp: number;
+}
+
+export interface SatisfactionFeedbackEvent {
+  recipe_id: string;
+  rating: 1 | 2 | 3 | 4 | 5; // 1-5 satisfaction rating
+  reason?: string; // e.g., "too hard", "not appetizing", "unclear steps"
+  would_cook_again: boolean;
+  user_id?: string;
+  timestamp: number;
+}
+
+export interface CartOrGroceryListEvent {
+  recipe_id: string;
+  action: 'add_ingredients_to_cart' | 'add_ingredients_to_list';
+  ingredient_count: number;
+  user_id?: string;
+  timestamp: number;
+}
+
 /**
  * Track recipe impressions with debouncing to avoid duplicate events
  */
@@ -104,6 +141,7 @@ export class RecipeAnalytics {
   private static impressionTimeouts = new Map<string, NodeJS.Timeout>();
   private static viewedItems = new Set<string>();
   private static sessionId = Date.now().toString();
+  private static feedDwellTimers = new Map<string, { startTime: number; lastInteraction: number }>();
 
   /**
    * Track recipe impression with debouncing
@@ -409,6 +447,95 @@ export class RecipeAnalytics {
   }
 
   /**
+   * Track dwell time on recipe card in feed (for ranking signals)
+   */
+  static trackFeedDwell(event: FeedDwellEvent): void {
+    const key = `${event.recipe_id}-${event.tab}-${event.position}`;
+    
+    logTelemetry('feed_dwell', {
+      recipe_id: event.recipe_id,
+      tab: event.tab,
+      position: event.position,
+      dwell_time_ms: event.dwell_time_ms,
+      interaction: event.interaction,
+      user_id: event.user_id,
+      session_id: this.sessionId,
+      timestamp: event.timestamp,
+    });
+  }
+
+  /**
+   * Start tracking dwell time for a recipe card
+   */
+  static startFeedCardTimer(recipeId: string, tab: string, position: number): () => void {
+    const key = `${recipeId}-${tab}-${position}`;
+    const now = Date.now();
+    
+    this.feedDwellTimers.set(key, { startTime: now, lastInteraction: now });
+    
+    // Return function to stop tracking and log
+    return (interaction: 'view' | 'scroll_past' | 'open' | 'close' = 'scroll_past') => {
+      const timer = this.feedDwellTimers.get(key);
+      if (timer) {
+        const dwellTime = Date.now() - timer.startTime;
+        this.trackFeedDwell({
+          recipe_id: recipeId,
+          tab: tab as 'following' | 'foryou' | 'search' | 'cookbook',
+          position,
+          dwell_time_ms: dwellTime,
+          interaction,
+          timestamp: Date.now(),
+        });
+        this.feedDwellTimers.delete(key);
+      }
+    };
+  }
+
+  /**
+   * Track user preference control actions (hide, report, mute)
+   */
+  static trackPreferenceControl(event: PreferenceControlEvent): void {
+    logTelemetry('preference_control', {
+      action: event.action,
+      target_type: event.target_type,
+      target_id: event.target_id,
+      target_name: event.target_name,
+      user_id: event.user_id,
+      session_id: this.sessionId,
+      timestamp: event.timestamp,
+    });
+  }
+
+  /**
+   * Track satisfaction feedback (e.g., post-cook survey)
+   */
+  static trackSatisfactionFeedback(event: SatisfactionFeedbackEvent): void {
+    logTelemetry('satisfaction_feedback', {
+      recipe_id: event.recipe_id,
+      rating: event.rating,
+      reason: event.reason,
+      would_cook_again: event.would_cook_again,
+      user_id: event.user_id,
+      session_id: this.sessionId,
+      timestamp: event.timestamp,
+    });
+  }
+
+  /**
+   * Track ingredients added to cart or grocery list
+   */
+  static trackCartOrGroceryList(event: CartOrGroceryListEvent): void {
+    logTelemetry('cart_or_grocery_list', {
+      recipe_id: event.recipe_id,
+      action: event.action,
+      ingredient_count: event.ingredient_count,
+      user_id: event.user_id,
+      session_id: this.sessionId,
+      timestamp: event.timestamp,
+    });
+  }
+
+  /**
    * Get current session ID
    */
   static getSessionId(): string {
@@ -455,6 +582,12 @@ export function useRecipeAnalytics() {
     trackTabChange: RecipeAnalytics.trackTabChange,
     trackShareProfile: RecipeAnalytics.trackShareProfile,
     trackDraftsManagement: RecipeAnalytics.trackDraftsManagement,
+    // NEW FYP signals
+    trackFeedDwell: RecipeAnalytics.trackFeedDwell,
+    startFeedCardTimer: RecipeAnalytics.startFeedCardTimer,
+    trackPreferenceControl: RecipeAnalytics.trackPreferenceControl,
+    trackSatisfactionFeedback: RecipeAnalytics.trackSatisfactionFeedback,
+    trackCartOrGroceryList: RecipeAnalytics.trackCartOrGroceryList,
     clearImpressionTracking: RecipeAnalytics.clearImpressionTracking,
     getSessionId: RecipeAnalytics.getSessionId,
   };

@@ -493,8 +493,8 @@ From `services/__tests__/test.ts`:
 
 - `jest.config.js` - Full Jest configuration
 - `jest.setup.ts` - Global test setup and mocks
-- `CONTINUE_TEST_FIX_PROMPT.md` - Previous test fix work documentation
-- `JEST_EXPO54_FIX.md` - Expo 54 Winter architecture fixes
+- `./CONTINUE_TEST_FIX_PROMPT.md` - Previous test fix work documentation
+- `./JEST_EXPO54_FIX.md` - Expo 54 Winter architecture fixes
 
 
 

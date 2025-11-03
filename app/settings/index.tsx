@@ -4,12 +4,20 @@ import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { usePlacement } from 'expo-superwall';
+import { useAuthStore } from '@stores/authStore';
 
 export default function SettingsIndexScreen() {
   const { colors } = useTheme();
+  const { isPro } = useAuthStore();
+  const { registerPlacement } = usePlacement();
 
   const handleBack = () => {
     router.back();
+  };
+
+  const handleUpgradePress = async () => {
+    await registerPlacement({ placement: 'upgrade_pro' });
   };
 
   return (
@@ -27,6 +35,28 @@ export default function SettingsIndexScreen() {
 
         <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
           <View style={{ paddingHorizontal: 20 }}>
+            {/* Premium Section */}
+            {!isPro && (
+              <>
+                <Text size="sm" weight="bold" style={{ color: colors.textSecondary, marginBottom: 8, marginTop: 8, textTransform: 'uppercase' }}>
+                  premium
+                </Text>
+                
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.brandPrimaryLight, borderRadius: 8, marginBottom: 12 }}
+                  onPress={handleUpgradePress}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Ionicons name="star" size={20} color={colors.brandPrimaryDark} style={{ marginRight: 12 }} />
+                    <Text size="sm" weight="bold" style={{ color: colors.brandPrimaryDark }}>
+                      upgrade to pro
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.brandPrimaryDark} />
+                </TouchableOpacity>
+              </>
+            )}
+
             {/* Profile Section */}
             <Text size="sm" weight="bold" style={{ color: colors.textSecondary, marginBottom: 8, marginTop: 8, textTransform: 'uppercase' }}>
               profile

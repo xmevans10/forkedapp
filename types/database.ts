@@ -8,16 +8,24 @@ import { z } from 'zod';
 export type UUID = string;
 export type Timestamp = string;
 
-// User profile
+// User profile with FYP personalization fields
 export interface User {
   id: UUID;
   username: string;
   display_name: string | null;
   avatar_url: string | null;
+  cover_url: string | null;
   bio: string | null;
   has_completed_onboarding: boolean;
   dietary_preferences: string[];
   interests: string[];
+  // FYP personalization
+  allergens: string[];
+  skill_level: 'beginner' | 'intermediate' | 'advanced';
+  price_sensitivity: 'budget' | 'moderate' | 'premium';
+  home_locale: string | null;
+  preferred_time_of_day: string[];
+  portion_size_preference: string | null;
   created_at: Timestamp;
   updated_at: Timestamp;
 }
@@ -422,5 +430,75 @@ export interface RecipeSession {
   origin: string | null; // Where the session was started from
   created_at: Timestamp;
   updated_at: Timestamp;
+}
+
+// NEW: Creator quality metrics
+export interface CreatorQuality {
+  id: UUID;
+  creator_id: UUID;
+  avg_save_rate: number;
+  avg_remix_rate: number;
+  avg_engagement_rate: number;
+  report_rate: number;
+  average_report_resolution_days: number | null;
+  originality_score: number;
+  repost_count: number;
+  recipes_count: number;
+  followers_count: number;
+  retention_rate: number;
+  is_verified: boolean;
+  banned_until: Timestamp | null;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+// NEW: Engagement events for FYP training
+export interface EngagementEvent {
+  id: UUID;
+  user_id: UUID | null;
+  recipe_id: UUID | null;
+  event_type: 'impression' | 'dwell' | 'save' | 'like' | 'cook' | 'cart' | 'feedback' | 'hide' | 'report';
+  event_data: Record<string, any> | null;
+  dwell_time_ms: number | null;
+  feed_position: number | null;
+  feed_tab: string | null;
+  satisfaction_rating: 1 | 2 | 3 | 4 | 5 | null;
+  cook_completed_at: Timestamp | null;
+  created_at: Timestamp;
+}
+
+export interface EngagementEventInsert extends Omit<EngagementEvent, 'id' | 'created_at'> {}
+
+// NEW: User preferences and controls
+export interface UserPreferences {
+  id: UUID;
+  user_id: UUID;
+  muted_ingredients: string[];
+  muted_cuisines: string[];
+  muted_creators: UUID[];
+  blocked_recipes: UUID[];
+  exploration_mode_enabled: boolean;
+  diversity_preference: 'high' | 'balanced' | 'low';
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface UserPreferencesInsert extends Omit<UserPreferences, 'id' | 'created_at' | 'updated_at'> {}
+export interface UserPreferencesUpdate extends Partial<Omit<UserPreferences, 'id' | 'user_id' | 'created_at' | 'updated_at'>> {}
+
+// Extended Recipe type with quality signals
+export interface RecipeWithQuality extends Recipe {
+  health_score: number;
+  seasonality: string | null;
+  ingredient_count: number | null;
+  required_equipment: string[];
+  claimed_cook_time: number | null;
+  cached_likes_count: number;
+  cached_remixes_count: number;
+  cached_saves_count: number;
+  cached_views_count: number;
+  report_count: number;
+  safety_flags: string[];
+  originality_score: number;
 }
 

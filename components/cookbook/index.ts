@@ -2,7 +2,7 @@ export { CookbookHeader } from './CookbookHeader';
 export { CookbookTabs } from './CookbookTabs';
 export { DraftsSection } from './DraftsSection';
 export { DraftsSectionEnhanced } from './DraftsSectionEnhanced';
-export { PublishedSection } from './PublishedSection';
+export { SavedSection } from './SavedSection';
 export { DraftFiltersBar } from './DraftFiltersBar';
 export type { DraftFilters } from './DraftFiltersBar';
 export { BulkActionsBar } from './BulkActionsBar';

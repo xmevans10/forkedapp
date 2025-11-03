@@ -1,156 +1,214 @@
-# Custom Paywall & Stripe Integration Plan – Phase 1
+# Superwall + Stripe Integration Plan (React Native / Expo)
 
-**Status**: 🚧 Planned  
-**Focus**: In-app paywall modal + Stripe subscriptions (`$9.99/month`)  
-**Key Touchpoints**: `app/_layout.tsx`, `components/paywall/PaywallModal.tsx`, `contexts/PaywallProvider.tsx`, `services/{billing,subscriptionState,userQuota}.ts`, `stores/authStore.ts`
-
-> Note: This document supersedes the earlier Superwall concept. All implementation guidance now targets a homegrown paywall experience backed by Stripe.
+Copy-paste friendly end-to-end checklist with Expo setup, dashboard steps, and QA. Works for **Expo-managed** workflow.
 
 ---
 
-## 1. Objectives & Scope
-- Launch **Forked Pro** with a single recurring plan: **$9.99/month**.
-- Replace third-party paywall tooling with a custom modal experience that feels native to Forked.
-- Support secure purchase flows using Stripe Checkout/PaymentSheet triggered from the modal CTA.
-- Track subscription status in Supabase and expose a client-side `isPro` flag to gate premium features.
-- Enforce free-tier recipe limits (3/day) while giving Pro members unlimited access.
+## 0) Prereqs
 
-Defers: annual pricing, gifting, Apple/Google in-app purchases, and web checkout.
-
----
-
-## 2. Prerequisites
-- **Stripe setup**
-  - Create product “Forked Pro” with recurring price `$9.99` billed monthly.
-  - Enable customer portal (optional but recommended) and configure success/cancel URLs (deep link capable).
-  - Generate restricted API keys for backend (Supabase Edge Function) and publishable key for the app.
-- **Supabase**
-  - Apply `supabase/migrations/20251102000001_create_subscriptions_table.sql`.
-  - Configure Edge Function `stripe-checkout` (new) with the Stripe secret key, Fireproof by storing as Supabase secret.
-  - Set up Stripe webhook → Supabase Edge Function `stripe-webhook` to upsert subscription records.
-- **Env management**
-  - Add to `app.config.ts` → `extra.stripe.publishableKey`, `extra.stripe.returnUrl`, plus `extra.paywall.freeRecipeLimit`.
-  - Update CI/preview secrets accordingly.
-- **Expo/React Native dependencies**
-  - `expo install @stripe/stripe-react-native` (requires Expo SDK ≥ 49; verify current version).
-  - `@react-native-async-storage/async-storage` already present for quota tracking.
+- Node 18+, Xcode (latest), Android Studio (if Android)
+- Expo SDK 53+ (recommended)
+- A **Superwall** account (dashboard access)
+- A **Stripe** account (test mode OK)
+- **Important**: Use a Dev Build (NOT Expo Go) for Superwall/Stripe native modules.
 
 ---
 
-## 3. Architecture Overview
-1. **Paywall Presentation**
-   - `PaywallProvider` (context) manages modal visibility and pending actions.
-   - `PaywallModal` renders upgrade UI and calls `startProCheckout`.
-2. **Checkout Flow**
-   - `startProCheckout` (in `services/billing.ts`) calls Supabase Edge Function `stripe-checkout` to create a Stripe Checkout Session and retrieves a hosted URL or PaymentSheet config.
-   - App opens the URL with `Linking.openURL` (or `Stripe.presentPaymentSheet` if using PaymentSheet).
-3. **Post-Purchase**
-   - Stripe calls webhook → Edge Function updates `subscriptions` table.
-   - Client polls/receives update via `syncSubscriptionStatus` on next app foreground or webhook-triggered push.
-   - `unlockPremiumQuota` clears local quota, `useAuthStore.updateSubscriptionStatus` flips `isPro`.
-4. **Quota Enforcement**
-   - `checkRecipeQuota` gate in `services/userQuota.ts`.
-   - If limit hit, trigger `PaywallProvider.openPaywall` before recipe generation API call.
+## 1) Setup Completed
+
+✅ Installed `expo-superwall` package
+✅ Extended `app.config.ts` with Superwall and Stripe configuration keys
+✅ App scheme is set to `forked://` for deep linking
 
 ---
 
-## 4. UX & Product Decisions
-- **Paywall entry points**
-  - Hard gate after 3rd recipe within 24 hours (`recipe_limit_hit` reason).
-  - Optional soft gate for premium-only features (meal plans, grocery export) using `feature_locked`.
-- **Modal content**
-  - Product value stack (unlimited recipes, faster queue, premium planning).
-  - Pricing row ($9.99/month) and CTA “Upgrade to Pro”.
-  - FAQ / support link routed to `app/settings/support.tsx`.
-- **Failure handling**
-  - If checkout fails or user cancels, keep modal open and show toast/banner.
-  - Provide “Restore access” entry in Settings once customer portal is ready.
-- **Localization**
-  - Initial release in English; plan for future translation by setting up copy constants.
+## 2) Environment Configuration
+
+Add these to your `.env.local` or CI/CD secrets:
+
+```bash
+EXPO_PUBLIC_SUPERWALL_API_KEY_IOS=<your-ios-public-key>
+EXPO_PUBLIC_SUPERWALL_API_KEY_ANDROID=<your-android-public-key>
+EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=<your-stripe-publishable-key>
+STRIPE_SECRET_KEY=<your-stripe-secret-key>
+STRIPE_WEBHOOK_SECRET=<your-webhook-signing-secret>
+```
 
 ---
 
-## 5. Client Implementation Steps
-1. **Providers**
-   - Wrap app tree in `app/_layout.tsx` with `<PaywallProvider>` and mount `<PaywallModal />` near root.
-   - Wrap app with `<StripeProvider publishableKey={…} urlScheme="forked">`.
-2. **Hooks & Services**
-   - `services/billing.ts`
-     - Implement `startProCheckout()` to call Supabase function `/functions/v1/stripe-checkout`.
-     - Handle success (return deep link), failure (log, telemetry).
-   - `services/subscriptionState.ts`
-     - Ensure `syncSubscriptionStatus` invoked on auth init/signup and after paywall resume.
-   - `services/userQuota.ts`
-     - Use `checkRecipeQuota` prior to `generateRecipeWithQuotaCheck`.
-3. **Recipe generation gating**
-   - Update `services/recipeGeneration.ts:255` to:
-     ```ts
-     const { openPaywall } = getPaywallManager();
-     if (!quota.canGenerate) {
-       openPaywall({ reason: 'recipe_limit_hit', onSuccessResume: () => retryGeneration() });
-       return;
-     }
-     ```
-   - Add UI indicator in `components/create/AIRecipeForm.tsx` showing remaining recipes for free users.
-4. **State sync**
-   - Extend `stores/authStore.ts` with `isPro` boolean + expiry, exposed via selectors.
-   - Implement `updateSubscriptionStatus(isPro: boolean, expiry?: Date)` used by subscription service.
-5. **Navigation/deep link**
-   - Handle Stripe return URL (e.g., `forked://paywall-success`) in `app/_layout.tsx` using `Linking.addEventListener`.
-   - On success, call `syncSubscriptionStatus` and `resumePendingAction`.
+## 3) Root Provider Setup
+
+✅ Wrapped app with `SuperwallProvider` in `app/_layout.tsx`
+✅ Created `SuperwallIdentityBridge` component that:
+  - Calls `identify(userId)` after login
+  - Calls `reset()` on logout
+  - Syncs subscription status after paywall success
 
 ---
 
-## 6. Supabase Edge Functions & Webhooks
-- **`stripe-checkout`**
-  - Input: authenticated user ID, selected plan (`forked_pro_monthly`).
-  - Action: create Stripe Checkout Session with metadata `{ userId }`, success/cancel URLs pointing to deep links.
-  - Response: session URL (hosted) or PaymentSheet secrets.
-- **`stripe-webhook`**
-  - Handle events: `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`.
-  - Upsert into `subscriptions` table (status, current period end, product id).
-  - Optionally enqueue email receipt / analytics event.
-- **Security**
-  - Verify webhook signatures.
-  - Ensure only authenticated users invoke checkout function.
+## 4) Superwall Dashboard Configuration
+
+1. **Create App** (iOS & Android)
+   - Copy Public API Keys for both platforms
+   - Add to environment variables (see section 2)
+
+2. **Create Products**
+   - Either import from Stripe, or create Superwall products
+   - Link to Stripe prices for Web Checkout
+
+3. **Create Paywall**
+   - Use a template or build custom UI in Superwall dashboard
+   - Design with upgrade messaging, pricing, feature list
+
+4. **Create Campaign**
+   - Set Audience (who should see the paywall)
+   - Set Placement: `upgrade_pro`
+   - Attach Paywall from step 3
+   - Link to Stripe Products/Prices
+
+5. **Configure Stripe Web Checkout** (in Superwall Integrations)
+   - Connect Stripe test keys
+   - Link Stripe products to paywall
+   - Return URL: `forked://paywall-success`
 
 ---
 
-## 7. Telemetry & Analytics
-- Emit events via `logTelemetry`:
-  - `paywall_opened`, `paywall_closed`, `paywall_cta_clicked` with `reason`.
-  - `checkout_started`, `checkout_succeeded`, `checkout_failed` with Stripe session id.
-  - `subscription_synced` (already in `subscriptionState.ts`).
-- Extend analytics dashboards to show free → Pro conversion, daily quota hits, and churn (status changes).
+## 5) Client-Side Paywall Triggers
+
+### Recipe Generation (Free User Limit)
+
+Location: `app/(tabs)/create.tsx`
+
+When a free user hits their daily recipe limit (default: 3), the app:
+1. Calls `checkRecipeQuota(userId)`
+2. Detects `quota_exceeded`
+3. Triggers `registerPlacement({ placement: 'upgrade_pro' })`
+4. Superwall presents the paywall based on your Campaign configuration
+
+### Settings Upgrade Button
+
+Location: `app/settings/index.tsx`
+
+Free users see an "Upgrade to Pro" button that triggers the same `upgrade_pro` placement.
 
 ---
 
-## 8. Testing Strategy
-- **Unit**
-  - Mock `startProCheckout` to ensure paywall flow handles success/failure.
-  - Test quota functions (`checkRecipeQuota`, `recordRecipeGeneration`).
-- **Integration**
-  - Simulate deep link return path ensuring `resumePendingAction` fires.
-  - Supabase Edge Function tests for checkout + webhook payloads.
-- **Manual QA**
-  - Sandbox Stripe customer end-to-end on iOS/Android.
-  - Validate quota reset after 24h and after upgrade.
-- **Monitoring**
-  - Add alert if webhook processing fails or subscription sync telemetry spikes errors.
+## 6) Entitlement Source of Truth (Webhooks)
+
+### Stripe Webhook Handler
+
+Location: `supabase/functions/stripe-webhook/index.ts`
+
+Processes these events:
+- `customer.subscription.created` → Set user as Pro
+- `customer.subscription.updated` → Update Pro status
+- `customer.subscription.deleted` → Downgrade to free
+- `invoice.payment_succeeded` → Log renewal
+- `invoice.payment_failed` → Mark past_due
+
+### Client Entitlement Sync
+
+The app automatically syncs subscription status:
+1. On app launch (`stores/authStore.ts` initialization)
+2. After sign-in (via `onAuthStateChange` listener)
+3. After paywall success (via `SuperwallIdentityBridge`)
 
 ---
 
-## 9. Rollout Sequence
-1. Backend: deploy subscriptions migration, Stripe functions, webhooks.
-2. Client: merge paywall provider/modal + quota hooks behind feature flag `paywall_enabled`.
-3. Internal testing with Stripe test keys and deep link flow.
-4. Beta rollout: enable flag for 5% of users; monitor telemetry & support tickets.
-5. Full launch once conversion, stability, and billing reconciliation checks pass.
+## 7) Build & Deploy
+
+### Build Dev Build (First Time)
+
+```bash
+npx expo prebuild              # Generates ios/ android/ directories
+npx expo run:ios               # iOS Simulator
+# OR
+npx expo run:android           # Android Emulator
+```
+
+### Standard Dev Loop
+
+```bash
+npx expo start --ios           # Bundle with Expo CLI
+# Then use the dev build app to load the bundle
+```
 
 ---
 
-## 10. Future Enhancements
-- Add annual pricing tier and trial periods.
-- Integrate Stripe Customer Portal link into Settings for self-serve cancellation.
-- Implement gifting/referral discounts.
-- Consider migrating to native IAP (App Store / Play Billing) if revenue share optimization required.
+## 8) QA & Testing Checklist
+
+- [ ] **Dev build installed** (NOT Expo Go)
+- [ ] **Superwall SDK initialized** with correct public API keys
+- [ ] **Placement names** match between code and Superwall dashboard
+- [ ] **Campaign exists** and is linked to Paywall + Products
+- [ ] **Free user quota check** triggers paywall when limit exceeded
+  - [ ] Create 3 recipes as free user
+  - [ ] Attempt 4th recipe
+  - [ ] Superwall paywall appears with `upgrade_pro` placement
+- [ ] **Upgrade button** in Settings triggers paywall
+- [ ] **Stripe checkout** completes in test mode
+  - Use test card: `4242 4242 4242 4242` (expiry: any future date, CVC: any 3 digits)
+- [ ] **Deep link return** works (`forked://paywall-success`)
+- [ ] **User becomes Pro** after checkout (check `authStore.isPro`)
+- [ ] **Entitlement persists** after app restart and relogin
+- [ ] **Webhook receives** `checkout.session.completed` event
+- [ ] **Subscription status synced** to database after purchase
+- [ ] **Quota reset** for user after upgrade (free limit no longer applies)
+
+---
+
+## 9) Monitoring & Analytics
+
+### Telemetry Events
+
+Key events logged:
+- `superwall_user_identified` - User logged in
+- `superwall_user_reset` - User logged out
+- `paywall_presented` - Paywall shown (placement name included)
+- `paywall_dismissed` - User dismissed paywall
+- `paywall_gate_triggered` - Free user hit quota limit
+- `recipe_quota_exhausted` - Paywall triggered for quota
+- `upgrade_flow_dismissed` - User cancelled upgrade
+
+### Webhook Logs
+
+Monitor in Superwall Dashboard:
+- Check for successful Stripe event deliveries
+- Verify entitlement updates in Supabase logs
+
+---
+
+## 10) Troubleshooting
+
+| Issue | Fix |
+|-------|-----|
+| **Paywall doesn't appear** | Check Placement name matches dashboard. Verify Campaign is active & linked to Paywall. Confirm Superwall API keys in config. |
+| **Deep link doesn't work** | Confirm scheme `forked://` is in `app.config.ts` and matches Stripe redirect URL. Restart dev build. |
+| **User doesn't become Pro after checkout** | Verify Stripe webhook is receiving events. Check `stripe-webhook` function logs. Ensure `user_id` is in subscription metadata. |
+| **Subscription not syncing** | Check `subscriptionState.ts` service. Verify `subscriptions` table exists in Supabase. Check auth store logs. |
+| **Quota not resetting after upgrade** | Confirm `updateSubscriptionStatus` is called in auth store after webhook succeeds. Check `unlockPremiumQuota` in `userQuota.ts`. |
+
+---
+
+## 11) Legacy Code Cleanup
+
+✅ Removed `contexts/PaywallProvider.tsx`
+✅ Removed `components/paywall/PaywallModal.tsx`
+✅ Removed `services/billing.startProCheckout()` 
+✅ Removed deep link `paywall-success` handler (Superwall handles this now)
+✅ Removed legacy paywall telemetry strings
+
+Note: Old Edge Functions (`create-checkout`, `create-portal`) can be deleted if not used elsewhere.
+
+---
+
+## 12) Next Steps
+
+1. Set Superwall and Stripe API keys in environment
+2. Build Dev Build: `npx expo prebuild && npx expo run:ios`
+3. Configure Superwall dashboard (sections 4)
+4. Run QA checklist (section 8)
+5. Deploy to staging for beta testing
+6. Monitor webhook logs and analytics
+
+You're now using Superwall + Stripe Web Checkout with durable entitlements and clean analytics. 🎉

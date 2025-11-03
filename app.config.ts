@@ -88,6 +88,12 @@ export default () => ({
         },
       },
     ],
+    [
+      '@stripe/stripe-react-native',
+      {
+        merchantIdentifier: 'merchant.com.forked.app',
+      },
+    ],
   ],
   extra: {
     GEMINI_API_KEY: readEnv('GEMINI_API_KEY'),
@@ -104,5 +110,13 @@ export default () => ({
     GOOGLE_ANDROID_CLIENT_ID: readEnv('EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID'),
     GOOGLE_WEB_CLIENT_ID: readEnv('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID'),
     APPLE_SERVICES_ID: readEnv('EXPO_PUBLIC_APPLE_SERVICES_ID', 'com.forked.app.auth'),
+    // Superwall Configuration
+    superwall: {
+      publicApiKey: readEnv('EXPO_PUBLIC_SUPERWALL_API_KEY', ''),
+    },
+    // Stripe Configuration
+    stripe: {
+      publishableKey: readEnv('EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY', ''),
+    },
   },
 });

@@ -131,8 +131,16 @@ export const getUserRecipes = async (
   try {
     const { data, error, count } = await supabase
       .from('recipes')
-      .select('*', { count: 'exact' })
+      .select(`
+        *,
+        users!inner (
+          username,
+          display_name,
+          avatar_url
+        )
+      `, { count: 'exact' })
       .eq('user_id', userId)
+      .eq('is_public', true)
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
 
@@ -140,9 +148,20 @@ export const getUserRecipes = async (
       return { error: new Error(error.message) };
     }
 
+    // Transform to flatten user data
+    const transformedData = (data || []).map((recipe: any) => {
+      const userInfo = Array.isArray(recipe.users) ? recipe.users[0] : recipe.users;
+      return {
+        ...recipe,
+        author_username: userInfo?.username,
+        author_display_name: userInfo?.display_name,
+        author_avatar_url: userInfo?.avatar_url,
+      };
+    });
+
     return {
       data: {
-        data: data || [],
+        data: transformedData,
         page: Math.floor(offset / limit) + 1,
         pageSize: limit,
         totalCount: count || 0,
@@ -167,6 +186,11 @@ export const getUserLikedRecipes = async (
       .from('recipes')
       .select(`
         *,
+        users!inner (
+          username,
+          display_name,
+          avatar_url
+        ),
         likes!inner(user_id)
       `, { count: 'exact' })
       .eq('likes.user_id', userId)
@@ -177,9 +201,79 @@ export const getUserLikedRecipes = async (
       return { error: new Error(error.message) };
     }
 
+    // Transform to flatten user data
+    const transformedData = (data || []).map((recipe: any) => {
+      const userInfo = Array.isArray(recipe.users) ? recipe.users[0] : recipe.users;
+      return {
+        ...recipe,
+        author_username: userInfo?.username,
+        author_display_name: userInfo?.display_name,
+        author_avatar_url: userInfo?.avatar_url,
+      };
+    });
+
     return {
       data: {
-        data: data || [],
+        data: transformedData,
+        page: Math.floor(offset / limit) + 1,
+        pageSize: limit,
+        totalCount: count || 0,
+        hasMore: (count || 0) > offset + limit,
+      }
+    };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+  }
+};
+
+/**
+ * Get recipes saved by user with pagination
+ */
+export const getUserSavedRecipes = async (
+  userId: string,
+  limit: number = 20,
+  offset: number = 0
+): Promise<UserServiceResponse<PaginatedResponse<any>>> => {
+  try {
+    const { data, error, count } = await supabase
+      .from('saves')
+      .select(`
+        recipe_id,
+        recipes (
+          *,
+          users (
+            username,
+            display_name,
+            avatar_url
+          )
+        )
+      `, { count: 'exact' })
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+
+    // Transform to extract recipes with author data
+    const transformedData = (data || [])
+      .map((item: any) => {
+        const recipe = item.recipes;
+        if (!recipe) return null;
+        const userInfo = Array.isArray(recipe.users) ? recipe.users[0] : recipe.users;
+        return {
+          ...recipe,
+          author_username: userInfo?.username,
+          author_display_name: userInfo?.display_name,
+          author_avatar_url: userInfo?.avatar_url,
+        };
+      })
+      .filter(Boolean);
+
+    return {
+      data: {
+        data: transformedData,
         page: Math.floor(offset / limit) + 1,
         pageSize: limit,
         totalCount: count || 0,
@@ -329,6 +423,46 @@ export const completeOnboarding = async (
     }
 
     return { data };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+  }
+};
+
+/**
+ * Upload user cover/banner image
+ */
+export const uploadCover = async (
+  userId: string,
+  file: File | Blob
+): Promise<UserServiceResponse<string>> => {
+  try {
+    const fileExt = file instanceof File ? file.name.split('.').pop() : 'jpg';
+    const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
+    // Store covers under <userId>/... so Supabase storage policies pass
+    const filePath = `${userId}/${fileName}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('covers')
+      .upload(filePath, file, {
+        upsert: true,
+      });
+
+    if (uploadError) {
+      return { error: new Error(uploadError.message) };
+    }
+
+    const { data: { publicUrl } } = supabase.storage
+      .from('covers')
+      .getPublicUrl(filePath);
+
+    // Update user profile with new cover URL
+    const updateResult = await updateUserProfile(userId, { cover_url: publicUrl });
+
+    if (updateResult.error) {
+      return { error: updateResult.error };
+    }
+
+    return { data: publicUrl };
   } catch (error) {
     return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
   }

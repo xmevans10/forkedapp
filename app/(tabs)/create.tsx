@@ -14,6 +14,9 @@ import { useAuthStore } from '@stores/authStore';
 import { useRouter } from 'expo-router';
 import { getTrendingRecipes } from '@services/recipes';
 import { useNotification } from '@hooks';
+import { usePlacement } from 'expo-superwall';
+import { checkRecipeQuota } from '@services/userQuota';
+import { logTelemetry } from '@utils/telemetry';
 
 export default function CreateScreen() {
   const { colors } = useTheme();
@@ -29,6 +32,13 @@ export default function CreateScreen() {
 
   const [wasGenerating, setWasGenerating] = useState(false);
   const [trendingRecipes, setTrendingRecipes] = useState<any[]>([]);
+
+  // Superwall placement for upgrade
+  const { registerPlacement } = usePlacement({
+    onDismiss: (_, result) => {
+      logTelemetry('upgrade_flow_dismissed', { result });
+    },
+  });
 
   // Watch for generation completion
   useEffect(() => {
@@ -71,6 +81,21 @@ export default function CreateScreen() {
 
     try {
       setWasGenerating(true);
+
+      // Check quota before generating
+      if (!user) {
+        throw new Error('You must be logged in to generate recipes');
+      }
+
+      const quotaCheck = await checkRecipeQuota(user.id);
+      
+      if (!quotaCheck.canGenerate && quotaCheck.reason === 'quota_exceeded') {
+        // Show upgrade paywall for quota exceeded
+        logTelemetry('recipe_quota_exhausted', { user_id: user.id });
+        await registerPlacement({ placement: 'upgrade_pro' });
+        setWasGenerating(false);
+        return;
+      }
 
       // Dismiss keyboard
       Keyboard.dismiss();

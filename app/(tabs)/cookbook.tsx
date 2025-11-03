@@ -5,16 +5,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, EmptyState, BannerNotification } from '@components/base';
 import { RemixModal, GeneratingModal } from '@components/recipe';
 import { SearchModal } from '@components/search';
-import { CookbookTabs, DraftsSectionEnhanced, PublishedSection } from '@components/cookbook';
+import { CookbookTabs, DraftsSectionEnhanced, SavedSection } from '@components/cookbook';
 import { useTheme } from '@contexts';
 import { useAuthStore, useRecipeStore } from '@stores';
-import { publishRecipe, deleteRecipe, bulkDeleteRecipes, bulkPublishRecipes } from '@services/recipes';
+import { publishRecipe, deleteRecipe, bulkDeleteRecipes, bulkPublishRecipes, unsaveRecipe, bulkUnsaveRecipes } from '@services/recipes';
 import { useCookbookData, useNotification } from '@hooks';
 import { useRouter } from 'expo-router';
 import { spacing } from '@constants';
 import type { Recipe } from '@types';
 
-type Tab = 'published' | 'drafts';
+type Tab = 'drafts' | 'saved';
 
 export default function CookbookScreen() {
   const { colors } = useTheme();
@@ -32,7 +32,7 @@ export default function CookbookScreen() {
   const { bannerVisible, bannerMessage, bannerType, showBanner, dismissBanner } = useNotification();
 
   // Use unified cookbook data hook
-  const { publishedRecipes, draftRecipes, counts, refetch } = useCookbookData(user?.id);
+  const { savedRecipes, draftRecipes, counts, refetch } = useCookbookData(user?.id);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Store helpers for generation tracking
@@ -94,6 +94,23 @@ export default function CookbookScreen() {
         },
       ]
     );
+  };
+
+  const handleUnsave = async (recipe: Recipe) => {
+    if (!user?.id) return;
+    
+    try {
+      const success = await unsaveRecipe(recipe.id, user.id);
+      if (success) {
+        showBanner('recipe unsaved ✨', 'info');
+        await refetch();
+      } else {
+        showBanner('couldn\'t unsave that recipe', 'error');
+      }
+    } catch (error) {
+      console.error('Error unsaving recipe:', error);
+      showBanner('couldn\'t unsave that recipe', 'error');
+    }
   };
 
   const handleRemix = async (changes: string) => {
@@ -174,7 +191,24 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
     }
   };
 
-  const currentRecipes = activeTab === 'published' ? publishedRecipes : draftRecipes;
+  const handleBulkUnsave = async (recipeIds: string[]) => {
+    if (!user?.id) return;
+    
+    try {
+      const result = await bulkUnsaveRecipes(user.id, recipeIds);
+      if (result.success) {
+        showBanner(`${result.unsavedCount} recipe${result.unsavedCount > 1 ? 's' : ''} unsaved ✨`, 'info');
+        await refetch();
+      } else {
+        showBanner('couldn\'t unsave some recipes', 'error');
+      }
+    } catch (error) {
+      console.error('Error bulk unsaving recipes:', error);
+      showBanner('couldn\'t unsave some recipes', 'error');
+    }
+  };
+
+  const currentRecipes = activeTab === 'saved' ? savedRecipes : draftRecipes;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
@@ -183,7 +217,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
         activeTab={activeTab}
         onTabChange={setActiveTab}
         draftCount={counts.drafts + counts.localPending}
-        publishedCount={counts.published}
+        savedCount={savedRecipes.length}
       />
 
       {/* Recipe List or Sections */}
@@ -215,13 +249,15 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
               onBulkPublish={handleBulkPublish}
             />
           ) : (
-            <PublishedSection
+            <SavedSection
               recipes={[]}
               onRecipePress={handleRecipePress}
               onRemix={(recipe) => {
                 setRecipeToRemix(recipe);
                 setIsRemixModalOpen(true);
               }}
+              onUnsave={handleUnsave}
+              onBulkUnsave={handleBulkUnsave}
             />
           )}
         </ScrollView>
@@ -241,13 +277,15 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
           refreshing={isRefreshing}
         />
       ) : (
-        <PublishedSection
-          recipes={publishedRecipes}
+        <SavedSection
+          recipes={savedRecipes}
           onRecipePress={handleRecipePress}
           onRemix={(recipe) => {
             setRecipeToRemix(recipe);
             setIsRemixModalOpen(true);
           }}
+          onUnsave={handleUnsave}
+          onBulkUnsave={handleBulkUnsave}
           onRefresh={handleRefresh}
           refreshing={isRefreshing}
         />

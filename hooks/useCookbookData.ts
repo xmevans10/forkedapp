@@ -1,19 +1,19 @@
 import { useState, useCallback, useEffect } from 'react';
-import { getUserRecipes } from '@services/recipes';
+import { getUserRecipes, getSavedRecipes } from '@services/recipes';
 import { useDrafts } from './useDrafts';
 import { useRecipeCounts } from './useRecipeCounts';
 import type { Recipe } from '@types';
 
 interface UseCookbookDataReturn {
-  publishedRecipes: Recipe[];
+  savedRecipes: Recipe[];
   draftRecipes: Recipe[];
   isLoading: boolean;
-  counts: { drafts: number; published: number; localPending: number };
+  counts: { drafts: number; saved: number; localPending: number };
   refetch: () => Promise<void>;
 }
 
 export function useCookbookData(userId?: string): UseCookbookDataReturn {
-  const [publishedRecipes, setPublishedRecipes] = useState<Recipe[]>([]);
+  const [savedRecipes, setSavedRecipes] = useState<Recipe[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
   // Get draft recipes from hook
@@ -22,42 +22,42 @@ export function useCookbookData(userId?: string): UseCookbookDataReturn {
   // Get counts from hook
   const { counts } = useRecipeCounts(userId);
 
-  // Fetch published recipes
-  const fetchPublished = useCallback(async () => {
+  // Fetch saved recipes
+  const fetchSaved = useCallback(async () => {
     if (!userId) return;
 
     setIsLoading(true);
     try {
-      const published = await getUserRecipes(userId);
-      setPublishedRecipes(published);
+      const saved = await getSavedRecipes(userId);
+      setSavedRecipes(saved);
     } catch (error) {
-      console.error('Error fetching published recipes:', error);
+      console.error('Error fetching saved recipes:', error);
     } finally {
       setIsLoading(false);
     }
   }, [userId]);
 
   useEffect(() => {
-    fetchPublished();
-  }, [fetchPublished]);
+    fetchSaved();
+  }, [fetchSaved]);
 
   const refetch = useCallback(async () => {
     await Promise.all([
-      fetchPublished(),
+      fetchSaved(),
       refetchDrafts(),
     ]);
-  }, [fetchPublished, refetchDrafts]);
+  }, [fetchSaved, refetchDrafts]);
 
   // Combine loading states
   const combinedLoading = isLoading || draftsLoading;
 
   return {
-    publishedRecipes,
+    savedRecipes,
     draftRecipes,
     isLoading: combinedLoading,
     counts: {
       drafts: counts.drafts,
-      published: counts.published,
+      saved: 0, // Will be counted from savedRecipes length if needed
       localPending: counts.localPending,
     },
     refetch,

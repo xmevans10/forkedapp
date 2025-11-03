@@ -212,17 +212,8 @@ export async function generateRecipeWithQuotaCheck(
   const quotaCheck = await checkRecipeQuota(userId);
 
   if (!quotaCheck.canGenerate && quotaCheck.reason === 'quota_exceeded') {
-    // Show paywall instead of throwing error
-    const { getPaywallManager } = await import('@contexts/PaywallProvider');
-
-    getPaywallManager().openPaywall({
-      reason: 'recipe_limit_hit',
-      onSuccessResume: () => {
-        // Retry the generation after successful upgrade
-        return generateRecipeWithQuotaCheck(userId, options);
-      },
-    });
-    return; // Exit early, paywall will handle the flow
+    // Throw error - paywall will be triggered at component level via Superwall placement
+    throw new Error('Daily recipe limit reached. Upgrade to Pro for unlimited access.');
   }
 
   // Generate recipe

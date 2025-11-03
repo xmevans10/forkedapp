@@ -34,7 +34,7 @@
 
 ### 60–90 Days
 1. Harden bot tooling: add integration tests or simulated runs for `bot-api-server` and Edge Function inputs.
-2. Expand analytics pipeline (wire `logTelemetry` to Sentry/Mixpanel) for real-time usage tracking.
+2. Expand analytics pipeline (wire `logTelemetry` to PostHog per [POSTHOG_INTEGRATION_PLAN.md](../POSTHOG_INTEGRATION_PLAN.md)) for real-time usage tracking and paywall analytics.
 3. Document and automate Supabase migration verification (e.g., script checking required functions/tables).
 4. Evaluate push notification roadmap (currently disabled) and design opt-in/permission flow if enabling.
 

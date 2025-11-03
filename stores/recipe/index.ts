@@ -49,3 +49,4 @@ export const useRecipeStore = create<RecipeStore>()(
 // Export types for external use
 export type { GeneratedRecipe, RecipeGenerationOptions } from '@services/recipeGeneration';
 export type { RecipeStore };
+

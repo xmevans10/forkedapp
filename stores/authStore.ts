@@ -37,6 +37,7 @@ interface AuthState {
   hasCompletedOnboarding: boolean;
   isPro: boolean;
   subscriptionExpiry: Date | null;
+  lastSubscriptionSyncAt: number | null;
 
   // Actions
   initialize: () => Promise<void>;
@@ -66,6 +67,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   hasCompletedOnboarding: false,
   isPro: false,
   subscriptionExpiry: null,
+  lastSubscriptionSyncAt: null,
 
   // Initialize: Load session and set up auth listener
   initialize: async () => {
@@ -121,6 +123,37 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           } catch (error) {
             console.error('[Auth Store] Error syncing subscription status during init:', error);
             // Don't block initialization on subscription sync failure
+          }
+
+          // 4b. Set up realtime listeners for subscription changes
+          try {
+            const subscriptionChannel = supabase
+              .channel(`user-subscriptions:${user.id}`)
+              .on(
+                'postgres_changes',
+                {
+                  event: '*',
+                  schema: 'public',
+                  table: 'subscriptions',
+                  filter: `user_id=eq.${user.id}`,
+                },
+                async () => {
+                  console.log('[Auth Store] Subscription change detected, syncing...');
+                  const { syncSubscriptionStatus: sync } = await import('@services/subscriptionState');
+                  await sync(user.id);
+                  logTelemetry('subscription_realtime_sync', { user_id: user.id, source: 'realtime' });
+                }
+              )
+              .subscribe();
+            
+            // Store channel reference for cleanup on sign out
+            (get as any).__subscriptionChannel = subscriptionChannel;
+          } catch (error) {
+            console.error('[Auth Store] Error setting up realtime subscription listener:', error);
+            logTelemetry('subscription_realtime_setup_error', { 
+              user_id: user.id, 
+              error: error instanceof Error ? error.message : String(error) 
+            });
           }
         }
 
@@ -391,6 +424,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         console.error('Sign out error:', error);
       }
 
+      // Unsubscribe from realtime channels
+      try {
+        const channel = (get as any).__subscriptionChannel;
+        if (channel) {
+          await supabase.removeChannel(channel);
+          (get as any).__subscriptionChannel = null;
+        }
+      } catch (error) {
+        console.error('[Auth Store] Error unsubscribing from realtime:', error);
+      }
+
       // Clear state (will also be handled by onAuthStateChange listener)
       set({
         user: null,
@@ -491,7 +535,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     try {
       const wasPro = get().isPro;
-      set({ isPro, subscriptionExpiry: expiry ?? null });
+      set({ isPro, subscriptionExpiry: expiry ?? null, lastSubscriptionSyncAt: Date.now() });
 
       // Unlock premium quota if user just became Pro
       if (isPro && !wasPro) {

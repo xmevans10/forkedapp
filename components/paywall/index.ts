@@ -1,0 +1,1 @@
+export { PaywallGate } from './PaywallGate';

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
-import { View, ScrollView, Alert, RefreshControl } from 'react-native';
-import { EmptyState, SearchBar } from '@components/base';
+import { View, ScrollView, Alert, RefreshControl, TouchableOpacity } from 'react-native';
+import { EmptyState, SearchBar, Text } from '@components/base';
 import { BulkActionsBar } from './BulkActionsBar';
 import { SelectableRecipeCard } from './SelectableRecipeCard';
 import type { DraftFilters } from './DraftFiltersBar';
@@ -285,6 +285,47 @@ export function DraftsSectionEnhanced({
 
   return (
     <View style={{ flex: 1 }}>
+      {/* Header with Select/Cancel button */}
+      <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.sm, alignItems: 'flex-end' }}>
+        <TouchableOpacity
+          onPress={() => {
+            if (selectionMode) {
+              setSelectionMode(false);
+              setSelectedIds(new Set());
+            } else {
+              setSelectionMode(true);
+              // Track when selection mode is enabled via button
+              RecipeAnalytics.trackDraftsManagement({
+                action: 'selection_mode_enabled',
+                user_id: user?.id,
+                timestamp: Date.now(),
+                metadata: {
+                  total_drafts: filteredRecipes.length,
+                  trigger: 'button',
+                },
+              });
+            }
+          }}
+          style={{ 
+            minHeight: 44, 
+            minWidth: 44, 
+            justifyContent: 'center',
+            paddingHorizontal: spacing.md,
+          }}
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={selectionMode ? 'Cancel selection' : 'Select recipes'}
+        >
+          <Text 
+            size="sm" 
+            weight="semibold" 
+            style={{ color: colors.accentPrimary }}
+          >
+            {selectionMode ? 'cancel' : 'select'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
       {/* Search Bar - Always visible */}
       <View style={{ paddingHorizontal: spacing.lg }}>
         <SearchBar

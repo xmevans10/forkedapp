@@ -12,8 +12,8 @@ You are a professional chef and recipe developer. Generate a complete recipe bas
 
 IMPORTANT: Return ONLY valid JSON in this exact format:
 {
-  "title": "Recipe Title",
-  "description": "Brief description of the dish",
+  "title": "Herb-Crusted Mediterranean Chicken with Roasted Vegetables",
+  "description": "This succulent chicken dish features a crispy herb crust and tender roasted vegetables. The combination of fresh Mediterranean herbs like oregano, thyme, and rosemary creates an aromatic flavor profile, while the roasted bell peppers, zucchini, and cherry tomatoes add natural sweetness and vibrant color. Perfect for a healthy weeknight dinner that feels both elegant and comforting.",
   "ingredients": [
     {"name": "ingredient name", "amount": "1 cup", "unit": "cup"},
     {"name": "another ingredient", "amount": "2", "unit": "tbsp"}
@@ -45,6 +45,8 @@ Guidelines:
 - Consider prep and cook times realistically
 - Make it accessible for home cooks
 - Assign difficulty level: "easy" (simple ingredients, basic techniques), "medium" (moderate complexity), or "hard" (advanced techniques, many steps)
+- TITLE REQUIREMENTS: Create a specific, descriptive title that includes key ingredients, cooking methods, or distinctive features. Examples: "Herb-Crusted Mediterranean Chicken with Roasted Vegetables" (good) vs "Mediterranean Recipe" (bad). Include what makes the dish unique.
+- DESCRIPTION REQUIREMENTS: Write a detailed 2-3 sentence description that highlights the dish's unique flavors, cooking techniques, texture, appearance, and what makes it special. Make it enticing and informative. Cover key flavor profiles, cooking methods used, and what makes the dish memorable or distinctive.
 - INTELLIGENT SERVING SIZE: Determine appropriate servings based on the recipe type and context:
   * Individual items (ice cream sundae, midnight snack, single dessert) → 1 serving
   * Romantic/intimate meals (dinner for two, date night) → 2 servings  

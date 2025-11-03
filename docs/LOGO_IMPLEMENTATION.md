@@ -121,7 +121,7 @@ export { Logo } from './Logo';
 - [x] Component properly exported
 
 ## Related Files
-- BRAND.md - Updated with logo branding guidelines
+- ../BRAND.md - Updated with logo branding guidelines
 - components/base/Logo.tsx - Logo component
 - components/base/index.ts - Component exports
 - app/auth.tsx - Auth screen integration

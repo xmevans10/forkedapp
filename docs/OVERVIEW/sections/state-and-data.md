@@ -39,7 +39,7 @@ Supporting hooks:
 ## Data Validation & Telemetry
 
 - **Validation**: `utils/validation` sanitises AI output (auto-fills prompts, normalises ingredients) before inserting into Supabase; invalid recipes are quarantined and logged.
-- **Analytics**: `utils/analytics` provides impression/action tracking; outputs to console via `logTelemetry`. Sentry initialisation optional (`SENTRY_DSN` env). `services/billing.logUsage` writes to `usage_logs` table (and still prints to console).
+- **Analytics**: `utils/analytics` provides impression/action tracking; outputs to console via `logTelemetry`. Sentry initialisation optional (`SENTRY_DSN` env). `services/billing.logUsage` writes to `usage_logs` table (and still prints to console). See [POSTHOG_INTEGRATION_PLAN.md](../POSTHOG_INTEGRATION_PLAN.md) for wiring `logTelemetry` to PostHog and Superwall funnels.
 - **Quota tracking**: `services/quotaState` records 429/overload failures, auto-disables image generation after threshold, and logs events (`gemini_auto_disabled`, etc.). Exports `sanitizeState` and `cachedState` for external access and cache management.
 
 ## Supabase Schema Expectations
@@ -58,6 +58,6 @@ Missing migrations surface as readable errors via `validateSchemaHealth()` to pr
 
 - Cookbook storage keys recipes by **title** rather than ID, causing collisions if users reuse names.
 - `services/recipeGeneration` still logs recipe generation cost via telemetry and Supabase, but no longer double-logs; however image generation logging occurs both before and after storage upload—ensure semantics match expectations.
-- `logTelemetry` is used for analytics but no external sink is wired yet; plan for integration (Mixpanel, Amplitude, etc.) if needed.
+- `logTelemetry` is used for analytics but no external sink is wired yet; see [POSTHOG_INTEGRATION_PLAN.md](../POSTHOG_INTEGRATION_PLAN.md) for the rollout sequence.
 
 Refer to the data flow Mermaid diagram in the main cheatsheet for a visual summary.

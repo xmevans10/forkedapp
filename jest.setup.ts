@@ -77,6 +77,116 @@ jest.mock('expo-constants', () => ({
   },
 }));
 
+// Mock services/supabase.ts to prevent initialization errors
+jest.mock('services/supabase', () => {
+  const mockSupabase = {
+    auth: {
+      onAuthStateChange: jest.fn(),
+      signInWithPassword: jest.fn().mockResolvedValue({
+        data: { 
+          user: { id: 'test-user-id', email: 'test@example.com', user_metadata: { username: 'testuser' } },
+          session: { access_token: 'test-token', user: { id: 'test-user-id', email: 'test@example.com' } }
+        },
+        error: null,
+      }),
+      signUp: jest.fn().mockResolvedValue({
+        data: { 
+          user: { id: 'test-user-id', email: 'test@example.com', user_metadata: { username: 'testuser' } },
+          session: { access_token: 'test-token', user: { id: 'test-user-id', email: 'test@example.com' } }
+        },
+        error: null,
+      }),
+      signOut: jest.fn().mockResolvedValue({ error: null }),
+      getUser: jest.fn().mockResolvedValue({
+        data: { user: { id: 'test-user-id', email: 'test@example.com' } },
+        error: null,
+      }),
+      getSession: jest.fn().mockResolvedValue({
+        data: { session: { user: { id: 'test-user-id', email: 'test@example.com' } } },
+        error: null,
+      }),
+      resetPasswordForEmail: jest.fn().mockResolvedValue({ error: null }),
+      updateUser: jest.fn().mockResolvedValue({
+        data: { user: { id: 'test-user-id', email: 'test@example.com' } },
+        error: null,
+      }),
+      signInWithIdToken: jest.fn().mockResolvedValue({
+        data: { 
+          user: { id: 'test-user-id', email: 'test@example.com', user_metadata: { username: 'testuser' } },
+          session: { access_token: 'test-token', user: { id: 'test-user-id', email: 'test@example.com' } }
+        },
+        error: null,
+      }),
+    },
+    from: jest.fn(() => ({
+      select: jest.fn().mockReturnThis(),
+      insert: jest.fn().mockReturnThis(),
+      update: jest.fn().mockReturnThis(),
+      upsert: jest.fn().mockResolvedValue({ error: null }),
+      delete: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
+      filter: jest.fn().mockReturnThis(),
+      single: jest.fn().mockResolvedValue({
+        data: null,
+        error: null,
+      }),
+      order: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+    })),
+    rpc: jest.fn().mockResolvedValue({ data: null, error: null }),
+    functions: {
+      invoke: jest.fn().mockResolvedValue({
+        data: null,
+        error: null,
+      }),
+    },
+    storage: {
+      from: jest.fn(() => ({
+        upload: jest.fn().mockResolvedValue({ data: null, error: null }),
+        download: jest.fn().mockResolvedValue({ data: null, error: null }),
+        getPublicUrl: jest.fn(() => ({ data: { publicUrl: 'https://example.com/file' } })),
+      })),
+    },
+  };
+  return { supabase: mockSupabase };
+});
+
+// Mock services/gemini.ts to prevent API key errors
+jest.mock('@services/gemini', () => ({
+  generateRecipeWithGemini: jest.fn().mockResolvedValue({
+    title: 'Test Recipe',
+    description: 'Test Description',
+    ingredients: [],
+    instructions: [],
+  }),
+}));
+
+// Mock expo-notifications
+jest.mock('expo-notifications', () => ({
+  getLastNotificationResponseAsync: jest.fn().mockResolvedValue(null),
+  getNotificationChannelAsync: jest.fn().mockResolvedValue(null),
+  getInitialNotificationAsync: jest.fn().mockResolvedValue(null),
+  setNotificationChannelAsync: jest.fn().mockResolvedValue(null),
+  setNotificationHandler: jest.fn(),
+  getNotificationChannelsAsync: jest.fn().mockResolvedValue([]),
+  deleteNotificationChannelAsync: jest.fn().mockResolvedValue(null),
+  presentNotificationAsync: jest.fn().mockResolvedValue(null),
+  scheduleNotificationAsync: jest.fn().mockResolvedValue('test-notification-id'),
+  cancelAllNotificationsAsync: jest.fn().mockResolvedValue(null),
+  cancelNotificationAsync: jest.fn().mockResolvedValue(null),
+  dismissNotificationAsync: jest.fn().mockResolvedValue(null),
+  addNotificationResponseReceivedListener: jest.fn(),
+  addNotificationReceivedListener: jest.fn(),
+  removeNotificationSubscription: jest.fn(),
+}));
+
+// Mock services/flux.ts to prevent API key errors
+jest.mock('@services/flux', () => ({
+  generateImageWithFlux: jest.fn().mockResolvedValue({
+    imageUrl: 'https://example.com/image.jpg',
+  }),
+}));
+
 // Mock vector icons to prevent font loading issues in tests
 jest.mock('@expo/vector-icons', () => ({
   ...jest.requireActual('@expo/vector-icons'),
@@ -90,11 +200,17 @@ jest.mock('@expo/vector-icons', () => ({
 // Provide empty implementation for Expo router navigation helpers used in components
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
+  useLocalSearchParams: jest.fn(() => ({})),
   useRouter: () => ({
     push: jest.fn(),
     replace: jest.fn(),
     back: jest.fn(),
   }),
+  router: {
+    push: jest.fn(),
+    replace: jest.fn(),
+    back: jest.fn(),
+  },
 }));
 
 // Mock FlashList - use FlatList as fallback (using React.createElement instead of JSX)

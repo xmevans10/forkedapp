@@ -104,7 +104,31 @@ export async function checkRecipeQuota(userId: string): Promise<{
   quotaResetTime?: number;
   reason?: 'pro_user' | 'quota_available' | 'quota_exceeded';
 }> {
-  const { isPro } = useAuthStore.getState();
+  const authState = useAuthStore.getState();
+  let { isPro } = authState;
+
+  // If user is marked as Pro but last sync was older than 5 minutes, re-sync to verify
+  if (isPro) {
+    const { lastSubscriptionSyncAt } = authState;
+    const now = Date.now();
+    const fiveMinutes = 5 * 60 * 1000;
+
+    if (!lastSubscriptionSyncAt || (now - lastSubscriptionSyncAt) > fiveMinutes) {
+      try {
+        const { getSubscriptionStatus } = await import('./subscriptionState');
+        const { isPro: freshIsPro } = await getSubscriptionStatus(userId);
+        isPro = freshIsPro;
+        
+        // Update store if status changed
+        if (freshIsPro !== authState.isPro) {
+          await authState.updateSubscriptionStatus(freshIsPro);
+        }
+      } catch (error) {
+        console.warn('[UserQuota] Error re-syncing subscription status during quota check:', error);
+        // Proceed with cached isPro value if sync fails
+      }
+    }
+  }
 
   // Pro users have unlimited recipes
   if (isPro) {

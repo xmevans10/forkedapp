@@ -478,3 +478,4 @@ CAMERA:
 
   return prompt;
 }
+

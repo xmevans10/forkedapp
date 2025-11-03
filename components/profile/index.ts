@@ -1,8 +1,11 @@
 export { ProfileHeader } from './ProfileHeader';
 export { ProfileStats } from './ProfileStats';
+export { ProfileGrid } from './ProfileGrid';
 export { ProfileBio } from './ProfileBio';
 export { ProfileTabs } from './ProfileTabs';
-export { ProfileGrid } from './ProfileGrid';
+export { ProfileSections } from './ProfileSections';
+export type { ProfileSection } from './ProfileSections';
+export { ProfileScreen } from './ProfileScreen';
 
 
 

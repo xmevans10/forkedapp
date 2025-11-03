@@ -14,6 +14,8 @@ export interface AvatarProps {
   fallbackText?: string;
   /** Size variant */
   size?: AvatarSize;
+  /** Custom size in pixels (overrides size prop) */
+  customSize?: number;
   /** Custom className for NativeWind */
   className?: string;
   /** Show border with brand color */
@@ -34,13 +36,16 @@ export const Avatar = ({
   uri,
   fallbackText = '?',
   size = 'md',
+  customSize,
   className = '',
   showBorder = false,
   showShadow = false,
 }: AvatarProps) => {
   const { colors } = useTheme();
   const [imageError, setImageError] = useState(false);
-  const sizeConfig = sizeStyles[size];
+  const sizeConfig = customSize 
+    ? { width: customSize, height: customSize, fontSize: 'base' as const }
+    : sizeStyles[size];
 
   // Use uri as alias for imageUrl
   const avatarUri = uri || imageUrl;

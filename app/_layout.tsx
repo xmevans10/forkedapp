@@ -3,24 +3,20 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts, DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
-import { View, ActivityIndicator } from 'react-native';
+import { View, ActivityIndicator, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ThemeProvider, PaywallProvider } from '@contexts';
+import { ThemeProvider, SuperwallIdentityBridge } from '@contexts';
 import { useAuthStore, useRecipeStore } from '@stores';
 import { migrateLocalDraftsToDb } from '@stores/recipeStore';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { initSentry } from '@services/sentry';
 import NetInfo from '@react-native-community/netinfo';
 import { ErrorBoundary } from '@components/base';
 import { initializePushNotifications } from '@services/pushNotifications';
-import { PaywallModal } from '@components/paywall/PaywallModal';
-// StripeProvider will be conditionally imported when package is available
-let StripeProvider: any = ({ children }: { children: React.ReactNode }) => children;
-import * as Linking from 'expo-linking';
-import { syncSubscriptionStatus } from '@services/subscriptionState';
-import { getPaywallManager } from '@contexts/PaywallProvider';
 import { logTelemetry } from '@utils/telemetry';
 import Constants from 'expo-constants';
+import { SuperwallProvider } from 'expo-superwall';
+import { StripeProvider } from '@stripe/stripe-react-native';
 
 // Initialize Sentry error monitoring on app start
 initSentry();
@@ -44,56 +40,6 @@ export default function RootLayout() {
   // Initialize auth store on app startup
   useEffect(() => {
     initialize();
-  }, []);
-
-  // Handle deep links for paywall success
-  useEffect(() => {
-    const handleDeepLink = async ({ url }: { url: string }) => {
-      console.log('[DeepLink] Received URL:', url);
-
-      if (url.includes('paywall-success')) {
-        try {
-          logTelemetry('checkout_return_success');
-
-          // Sync subscription status
-          const { user } = useAuthStore.getState();
-          if (user?.id) {
-            await syncSubscriptionStatus(user.id);
-
-            // Check if user is now Pro
-            const { isPro } = useAuthStore.getState();
-            if (isPro) {
-              logTelemetry('paywall_purchase_success');
-              getPaywallManager().resumePendingAction();
-            } else {
-              console.warn('[DeepLink] User returned from checkout but is not Pro');
-              logTelemetry('checkout_return_success_but_not_pro');
-            }
-          } else {
-            console.error('[DeepLink] No authenticated user found');
-            logTelemetry('checkout_return_error', { reason: 'no_user' });
-          }
-        } catch (error) {
-          console.error('[DeepLink] Error handling paywall success:', error);
-          logTelemetry('checkout_return_error', {
-            reason: error instanceof Error ? error.message : String(error)
-          });
-        }
-      }
-    };
-
-    const subscription = Linking.addEventListener('url', handleDeepLink);
-
-    // Handle initial URL if app was opened from deep link
-    Linking.getInitialURL().then((url) => {
-      if (url) {
-        handleDeepLink({ url });
-      }
-    });
-
-    return () => {
-      subscription.remove();
-    };
   }, []);
 
   // Run migration when user is authenticated (one-shot per user per device)
@@ -157,6 +103,37 @@ export default function RootLayout() {
     };
   }, [isAuthenticated]);
 
+  // AppState listener for subscription sync on foreground
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return;
+
+    const subscription = AppState.addEventListener('change', async (state) => {
+      if (state === 'active') {
+        // App came to foreground - sync subscription if last sync is older than 15 minutes
+        const { lastSubscriptionSyncAt } = useAuthStore.getState();
+        const now = Date.now();
+        const fifteenMinutes = 15 * 60 * 1000;
+
+        if (!lastSubscriptionSyncAt || (now - lastSubscriptionSyncAt) > fifteenMinutes) {
+          try {
+            const { syncSubscriptionStatus } = await import('@services/subscriptionState');
+            await syncSubscriptionStatus(user.id);
+            logTelemetry('subscription_foreground_sync', { 
+              user_id: user.id,
+              time_since_last_sync_ms: lastSubscriptionSyncAt ? now - lastSubscriptionSyncAt : null
+            });
+          } catch (error) {
+            console.error('[AppLayout] Error syncing subscription on foreground:', error);
+          }
+        }
+      }
+    });
+
+    return () => {
+      subscription?.remove();
+    };
+  }, [isAuthenticated, user?.id]);
+
   // Handle navigation based on auth state
   useEffect(() => {
     if (!isInitialized) return;
@@ -214,38 +191,42 @@ export default function RootLayout() {
 
   const renderRoot = () => (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <StripeProvider
-        publishableKey={Constants.expoConfig?.extra?.stripe?.publishableKey || ''}
-        urlScheme="forked"
+      <SuperwallProvider
+        apiKeys={{
+          ios: Constants.expoConfig?.extra?.superwall?.publicApiKey || '',
+          android: Constants.expoConfig?.extra?.superwall?.publicApiKey || '',
+        }}
       >
-        <ThemeProvider>
-          <PaywallProvider>
-            <SafeAreaProvider>
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                }}
-              >
-                <Stack.Screen name="auth" options={{ headerShown: false }} />
-                <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-                <Stack.Screen name="generating" options={{ headerShown: false }} />
-                <Stack.Screen name="recipe-preview" options={{ headerShown: false }} />
-                <Stack.Screen name="recipe/[id]" options={{ headerShown: false }} />
-                <Stack.Screen name="settings" options={{ headerShown: false }} />
-                <Stack.Screen name="searchresults" options={{ headerShown: false }} />
-                <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
-                <Stack.Screen name="user/[username]" options={{ headerShown: false }} />
-                <Stack.Screen name="followers-following/[userId]" options={{ headerShown: false }} />
-                <Stack.Screen name="diagnostics" options={{ headerShown: false }} />
-                <Stack.Screen name="reset-password" options={{ headerShown: false }} />
-                <Stack.Screen name="index" options={{ headerShown: false }} />
-              </Stack>
-              {/* Mount PaywallModal near root */}
-              <PaywallModal />
-            </SafeAreaProvider>
-          </PaywallProvider>
-        </ThemeProvider>
-      </StripeProvider>
+        <StripeProvider
+          publishableKey={Constants.expoConfig?.extra?.stripe?.publishableKey || ''}
+          urlScheme="forked"
+        >
+          <ThemeProvider>
+              <SafeAreaProvider>
+                <SuperwallIdentityBridge />
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                  }}
+                >
+                  <Stack.Screen name="auth" options={{ headerShown: false }} />
+                  <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+                  <Stack.Screen name="generating" options={{ headerShown: false }} />
+                  <Stack.Screen name="recipe-preview" options={{ headerShown: false }} />
+                  <Stack.Screen name="recipe/[id]" options={{ headerShown: false }} />
+                  <Stack.Screen name="settings" options={{ headerShown: false }} />
+                  <Stack.Screen name="searchresults" options={{ headerShown: false }} />
+                  <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
+                  <Stack.Screen name="user/[username]" options={{ headerShown: false }} />
+                  <Stack.Screen name="followers-following/[userId]" options={{ headerShown: false }} />
+                  <Stack.Screen name="diagnostics" options={{ headerShown: false }} />
+                  <Stack.Screen name="reset-password" options={{ headerShown: false }} />
+                  <Stack.Screen name="index" options={{ headerShown: false }} />
+                </Stack>
+              </SafeAreaProvider>
+          </ThemeProvider>
+        </StripeProvider>
+      </SuperwallProvider>
     </GestureHandlerRootView>
   );
 

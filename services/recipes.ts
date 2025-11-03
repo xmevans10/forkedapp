@@ -353,6 +353,11 @@ export async function saveRecipe(recipeId: string, userId: string): Promise<bool
       .insert([{ recipe_id: recipeId, user_id: userId }]);
 
     if (error) {
+      // Handle duplicate key error gracefully (already saved)
+      if (error.code === '23505') { // Unique violation
+        console.log('Recipe already saved:', { recipeId, userId });
+        return true; // Consider it success since the goal is achieved
+      }
       console.error('Error saving recipe:', error);
       throw new Error(error.message);
     }
@@ -512,6 +517,42 @@ export async function getSavedRecipes(
   } catch (error) {
     console.error('getSavedRecipes failed:', error);
     return [];
+  }
+}
+
+/**
+ * Bulk unsave recipes for a user
+ */
+export async function bulkUnsaveRecipes(
+  userId: string,
+  recipeIds: string[]
+): Promise<{ success: boolean; unsavedCount: number }> {
+  try {
+    if (!isValidUUID(userId) || recipeIds.length === 0) {
+      return { success: false, unsavedCount: 0 };
+    }
+
+    // Validate all recipe IDs
+    const validRecipeIds = recipeIds.filter(id => isValidUUID(id));
+    if (validRecipeIds.length === 0) {
+      return { success: false, unsavedCount: 0 };
+    }
+
+    const { error, count } = await supabase
+      .from('saves')
+      .delete()
+      .eq('user_id', userId)
+      .in('recipe_id', validRecipeIds);
+
+    if (error) {
+      console.error('Error bulk unsaving recipes:', error);
+      throw new Error(error.message);
+    }
+
+    return { success: true, unsavedCount: count || 0 };
+  } catch (error) {
+    console.error('bulkUnsaveRecipes failed:', error);
+    return { success: false, unsavedCount: 0 };
   }
 }
 

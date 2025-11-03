@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { useURL } from 'expo-linking';
 import { Text } from '@components/base';
+import { AuthBackground } from '@components/auth/auth-background';
 import { useTheme } from '@contexts';
 import { supabase } from '@services/supabase';
 import { updatePassword } from '@services/auth';
@@ -171,126 +172,128 @@ export default function ResetPasswordScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={styles.content}>
-        <Text size="xl" weight="bold" style={[styles.title, { color: colors.text }]}>
-          Reset Your Password
-        </Text>
-        <Text size="sm" style={[styles.subtitle, { color: colors.textSecondary }]}>
-          Choose a new password to regain access to your account.
-        </Text>
-
-        {status === 'checking' && (
-          <View style={styles.statusContainer}>
-            <ActivityIndicator size="large" color={colors.accentPrimary} />
-            <Text size="sm" style={[styles.statusText, { color: colors.textSecondary }]}>
-              Validating your reset link…
-            </Text>
-          </View>
-        )}
-
-        {status === 'error' && (
-          <View style={[styles.statusContainer, styles.errorState]}>
-            <Text size="sm" style={{ color: colors.error, textAlign: 'center' }}>
-              {errorMessage ||
-                'We could not validate this reset link. Please request a new email from the sign-in screen.'}
-            </Text>
-            <TouchableOpacity
-              style={[styles.secondaryButton, { borderColor: colors.border }]}
-              onPress={() => router.replace('/auth')}
-            >
-              <Text size="sm" weight="semibold" style={{ color: colors.text }}>
-                Back to Sign In
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {status === 'ready' && (
-          <>
-            <View style={styles.inputGroup}>
-              <Text weight="bold" style={[styles.label, { color: colors.text }]}>
-                New Password
-              </Text>
-              <TextInput
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-                placeholder="Enter a new password"
-                placeholderTextColor={colors.textTertiary}
-                autoCapitalize="none"
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: colors.backgroundSecondary,
-                    color: colors.text,
-                    borderColor: passwordMismatch && confirmPassword ? colors.error : 'transparent',
-                  },
-                ]}
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text weight="bold" style={[styles.label, { color: colors.text }]}>
-                Confirm Password
-              </Text>
-              <TextInput
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                secureTextEntry
-                placeholder="Re-enter new password"
-                placeholderTextColor={colors.textTertiary}
-                autoCapitalize="none"
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: colors.backgroundSecondary,
-                    color: colors.text,
-                    borderColor: passwordMismatch && confirmPassword ? colors.error : 'transparent',
-                  },
-                ]}
-              />
-              {passwordMismatch && confirmPassword ? (
-                <Text size="xs" style={[styles.errorCopy, { color: colors.error }]}>
-                  Passwords do not match.
-                </Text>
-              ) : null}
-            </View>
-
-            <TouchableOpacity
-              onPress={handleSubmit}
-              style={[
-                styles.primaryButton,
-                {
-                  backgroundColor: colors.accentPrimary,
-                  opacity: isSubmitting ? 0.7 : 1,
-                },
-              ]}
-              activeOpacity={0.8}
-              disabled={isSubmitting}
-            >
-              {isSubmitting ? (
-                <ActivityIndicator size="small" color={colors.background} />
-              ) : (
-                <Text weight="bold" style={styles.primaryButtonText}>
-                  Update Password
-                </Text>
-              )}
-            </TouchableOpacity>
-          </>
-        )}
-
-        <TouchableOpacity
-          style={styles.supportLink}
-          onPress={() => router.push('/settings/support')}
-          activeOpacity={0.7}
-        >
-          <Text size="xs" style={{ color: colors.textSecondary }}>
-            Need more help? Contact support.
+    <AuthBackground>
+      <SafeAreaView style={styles.container}>
+        <View style={styles.content}>
+          <Text size="xl" weight="bold" style={[styles.title, { color: colors.text }]}>
+            Reset Your Password
           </Text>
-        </TouchableOpacity>
-      </View>
-    </SafeAreaView>
+          <Text size="sm" style={[styles.subtitle, { color: colors.textSecondary }]}>
+            Choose a new password to regain access to your account.
+          </Text>
+
+          {status === 'checking' && (
+            <View style={styles.statusContainer}>
+              <ActivityIndicator size="large" color={colors.accentPrimary} />
+              <Text size="sm" style={[styles.statusText, { color: colors.textSecondary }]}>
+                Validating your reset link…
+              </Text>
+            </View>
+          )}
+
+          {status === 'error' && (
+            <View style={[styles.statusContainer, styles.errorState]}>
+              <Text size="sm" style={{ color: colors.error, textAlign: 'center' }}>
+                {errorMessage ||
+                  'We could not validate this reset link. Please request a new email from the sign-in screen.'}
+              </Text>
+              <TouchableOpacity
+                style={[styles.secondaryButton, { borderColor: colors.border }]}
+                onPress={() => router.replace('/auth')}
+              >
+                <Text size="sm" weight="semibold" style={{ color: colors.text }}>
+                  Back to Sign In
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {status === 'ready' && (
+            <>
+              <View style={styles.inputGroup}>
+                <Text weight="bold" style={[styles.label, { color: colors.text }]}>
+                  New Password
+                </Text>
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                  placeholder="Enter a new password"
+                  placeholderTextColor={colors.textTertiary}
+                  autoCapitalize="none"
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.backgroundSecondary,
+                      color: colors.text,
+                      borderColor: passwordMismatch && confirmPassword ? colors.error : 'transparent',
+                    },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text weight="bold" style={[styles.label, { color: colors.text }]}>
+                  Confirm Password
+                </Text>
+                <TextInput
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  secureTextEntry
+                  placeholder="Re-enter new password"
+                  placeholderTextColor={colors.textTertiary}
+                  autoCapitalize="none"
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.backgroundSecondary,
+                      color: colors.text,
+                      borderColor: passwordMismatch && confirmPassword ? colors.error : 'transparent',
+                    },
+                  ]}
+                />
+                {passwordMismatch && confirmPassword ? (
+                  <Text size="xs" style={[styles.errorCopy, { color: colors.error }]}>
+                    Passwords do not match.
+                  </Text>
+                ) : null}
+              </View>
+
+              <TouchableOpacity
+                onPress={handleSubmit}
+                style={[
+                  styles.primaryButton,
+                  {
+                    backgroundColor: colors.accentPrimary,
+                    opacity: isSubmitting ? 0.7 : 1,
+                  },
+                ]}
+                activeOpacity={0.8}
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? (
+                  <ActivityIndicator size="small" color={colors.background} />
+                ) : (
+                  <Text weight="bold" style={styles.primaryButtonText}>
+                    Update Password
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </>
+          )}
+
+          <TouchableOpacity
+            style={styles.supportLink}
+            onPress={() => router.push('/settings/support')}
+            activeOpacity={0.7}
+          >
+            <Text size="xs" style={{ color: colors.textSecondary }}>
+              Need more help? Contact support.
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    </AuthBackground>
   );
 }
 
