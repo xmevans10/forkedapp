@@ -26,7 +26,7 @@ export function Logo({ size = 'md', className = '' }: LogoProps) {
         resizeMode: 'contain',
       }}
       className={className}
-      accessibilityLabel="Forked app logo"
+      accessibilityLabel="forked app logo"
     />
   );
 }

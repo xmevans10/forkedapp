@@ -61,12 +61,22 @@ jest.mock('../supabase', () => {
   return { supabase: mockSupabase };
 });
 
+// Mock secure storage
+jest.mock('../secureStorage', () => ({
+  saveAuthToken: jest.fn().mockResolvedValue(undefined),
+  saveRefreshToken: jest.fn().mockResolvedValue(undefined),
+  saveSessionMetadata: jest.fn().mockResolvedValue(undefined),
+  clearSessionStorage: jest.fn().mockResolvedValue(undefined),
+}));
+
 import { signUp, signIn, signOut, signInWithGoogle, signInWithApple, getCurrentUser } from '../auth';
 import { mockSupabase } from '../../__mocks__/supabase';
+import * as secureStorage from '../secureStorage';
 
 describe('Auth Service', () => {
   beforeEach(() => {
     mockSupabase.reset();
+    jest.clearAllMocks();
   });
 
   describe('signUp', () => {
@@ -116,6 +126,11 @@ describe('Auth Service', () => {
           },
         },
       });
+
+      // Verify secure storage was called
+      expect(secureStorage.saveAuthToken).toHaveBeenCalledWith('access-token');
+      expect(secureStorage.saveRefreshToken).toHaveBeenCalledWith('refresh-token');
+      expect(secureStorage.saveSessionMetadata).toHaveBeenCalledWith(mockSession);
     });
 
     it('should handle duplicate email error', async () => {
@@ -192,6 +207,11 @@ describe('Auth Service', () => {
         email: 'test@example.com',
         password: 'password123',
       });
+
+      // Verify secure storage was called
+      expect(secureStorage.saveAuthToken).toHaveBeenCalledWith('access-token');
+      expect(secureStorage.saveRefreshToken).toHaveBeenCalledWith('refresh-token');
+      expect(secureStorage.saveSessionMetadata).toHaveBeenCalledWith(mockSession);
     });
 
     it('should handle invalid credentials', async () => {
@@ -288,6 +308,11 @@ describe('Auth Service', () => {
         provider: 'google',
         token: 'google-id-token',
       });
+
+      // Verify secure storage was called for OAuth
+      expect(secureStorage.saveAuthToken).toHaveBeenCalledWith('access-token');
+      expect(secureStorage.saveRefreshToken).toHaveBeenCalledWith('refresh-token');
+      expect(secureStorage.saveSessionMetadata).toHaveBeenCalledWith(mockSession);
     });
 
     it('should handle Google Sign-In failure', async () => {
@@ -358,6 +383,11 @@ describe('Auth Service', () => {
         token: 'apple-identity-token',
         nonce: 'apple-nonce',
       });
+
+      // Verify secure storage was called for OAuth
+      expect(secureStorage.saveAuthToken).toHaveBeenCalledWith('access-token');
+      expect(secureStorage.saveRefreshToken).toHaveBeenCalledWith('refresh-token');
+      expect(secureStorage.saveSessionMetadata).toHaveBeenCalledWith(mockSession);
     });
 
     it('should handle Apple Sign-In failure', async () => {
@@ -382,6 +412,9 @@ describe('Auth Service', () => {
 
       expect(result.error).toBeNull();
       expect(mockSupabase.auth.signOut).toHaveBeenCalled();
+
+      // Verify secure storage was cleared
+      expect(secureStorage.clearSessionStorage).toHaveBeenCalled();
     });
 
     it('should handle sign out error', async () => {
@@ -394,6 +427,9 @@ describe('Auth Service', () => {
       const result = await signOut();
 
       expect(result.error).toBe(signOutError);
+
+      // Verify secure storage was still cleared even on error
+      expect(secureStorage.clearSessionStorage).toHaveBeenCalled();
     });
   });
 
@@ -406,24 +442,58 @@ describe('Auth Service', () => {
         display_name: 'Test User',
       };
 
+      const mockSession = {
+        user: {
+          id: 'user-123',
+          email: 'test@example.com',
+        },
+        access_token: 'access-token',
+        refresh_token: 'refresh-token',
+        expires_at: Date.now() / 1000 + 3600,
+        expires_in: 3600,
+        token_type: 'bearer',
+      };
+
+      mockSupabase.mockAuthResponse('getSession', {
+        data: { session: mockSession },
+        error: null,
+      });
+
       mockSupabase.mockQueryResponse('users', 'select', {
         data: mockUser,
         error: null,
       });
 
-      const result = await getCurrentUser('user-123');
+      const result = await getCurrentUser();
 
       expect(result.user).toEqual(mockUser);
       expect(result.error).toBeNull();
     });
 
     it('should handle user not found', async () => {
+      const mockSession = {
+        user: {
+          id: 'user-123',
+          email: 'test@example.com',
+        },
+        access_token: 'access-token',
+        refresh_token: 'refresh-token',
+        expires_at: Date.now() / 1000 + 3600,
+        expires_in: 3600,
+        token_type: 'bearer',
+      };
+
+      mockSupabase.mockAuthResponse('getSession', {
+        data: { session: mockSession },
+        error: null,
+      });
+
       mockSupabase.mockQueryResponse('users', 'select', {
         data: null,
         error: new Error('User not found'),
       });
 
-      const result = await getCurrentUser('user-123');
+      const result = await getCurrentUser();
 
       expect(result.user).toBeNull();
       expect(result.error).toBeDefined();

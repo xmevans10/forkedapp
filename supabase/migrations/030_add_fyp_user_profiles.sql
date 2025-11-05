@@ -33,3 +33,5 @@ COMMENT ON COLUMN public.users.home_locale IS 'User location for local ingredien
 COMMENT ON COLUMN public.users.preferred_time_of_day IS 'Array of preferred cooking times (breakfast, lunch, dinner, snack, late-night)';
 COMMENT ON COLUMN public.users.portion_size_preference IS 'Typical portion size preference';
 
+
+

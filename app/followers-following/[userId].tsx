@@ -263,11 +263,11 @@ export default function FollowersFollowingScreen() {
         {currentList.length === 0 && !isLoading ? (
           <EmptyState
             icon={Ionicons}
-            title={activeTab === 'followers' ? 'No followers yet' : 'Not following anyone yet'}
+            title={activeTab === 'followers' ? 'no followers yet' : 'not following anyone yet'}
             description={
               activeTab === 'followers'
-                ? 'When people follow this user, they will appear here.'
-                : 'When this user follows people, they will appear here.'
+                ? 'when people follow this user, they will appear here.'
+                : 'when this user follows people, they will appear here.'
             }
           />
         ) : (

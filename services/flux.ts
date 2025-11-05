@@ -9,6 +9,7 @@ import Constants from 'expo-constants';
 import axios from 'axios';
 import { supabase } from './supabase';
 import { generateStyleBasedImagePrompt } from './flux/prompts';
+import { sanitizeInput, containsPromptInjection } from '@utils';
 
 // Get API key from Expo constants
 const bflApiKey = Constants.expoConfig?.extra?.BFL_API_KEY;
@@ -60,11 +61,31 @@ export async function downloadAndStoreImage(
   recipeId: string
 ): Promise<string | null> {
   try {
+    if (!signedUrl.startsWith('https://')) {
+      console.error('[Storage] Rejected non-HTTPS signed URL from Flux.');
+      return null;
+    }
+
     // Download the image from the signed URL
     const imageResponse = await fetch(signedUrl);
     if (!imageResponse.ok) {
       console.error('[Storage] Failed to download image:', imageResponse.status);
       return null;
+    }
+
+    const contentType = imageResponse.headers.get('content-type') ?? '';
+    if (!contentType.startsWith('image/')) {
+      console.error('[Storage] Rejected Flux response with unexpected content type:', contentType);
+      return null;
+    }
+
+    const contentLengthHeader = imageResponse.headers.get('content-length');
+    if (contentLengthHeader) {
+      const contentLength = Number(contentLengthHeader);
+      if (!Number.isNaN(contentLength) && contentLength > 15 * 1024 * 1024) {
+        console.error('[Storage] Rejected Flux image larger than 15MB');
+        return null;
+      }
     }
 
     const imageBuffer = await imageResponse.arrayBuffer();
@@ -114,9 +135,24 @@ export async function generateFluxImage(
   recipeId?: string
 ): Promise<{ success: boolean; imageUrl?: string; error?: string }> {
   try {
+    const sanitizedPrompt = sanitizeInput(prompt, 600);
+    if (!sanitizedPrompt) {
+      return {
+        success: false,
+        error: 'Prompt is empty or invalid.',
+      };
+    }
+
+    if (containsPromptInjection(prompt)) {
+      return {
+        success: false,
+        error: 'Prompt contains unsupported instructions.',
+      };
+    }
+
     // Create the request
     const requestData: FluxRequest = {
-      prompt,
+      prompt: sanitizedPrompt,
       width: 1024,
       height: 1024,
       output_format: 'jpeg',
@@ -143,10 +179,11 @@ export async function generateFluxImage(
     return await pollForFluxResult(polling_url, id, userId, recipeId);
 
   } catch (error) {
-    console.error('[Flux] Error creating request:', error);
+    const message = error instanceof Error ? error.message : 'Unknown error occurred';
+    console.error('[Flux] Error creating request:', message);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Unknown error occurred',
+      error: message,
     };
   }
 }
@@ -183,6 +220,13 @@ async function pollForFluxResult(
       const { status, result, error } = response.data;
 
       if (status === 'Ready' && result?.sample) {
+        if (!result.sample.startsWith('https://')) {
+          console.error('[Flux] Received non-HTTPS image URL from API.');
+          return {
+            success: false,
+            error: 'Flux returned an invalid image URL.',
+          };
+        }
         
         // If we have userId and recipeId, download and store the image permanently
         if (userId && recipeId) {
@@ -219,7 +263,8 @@ async function pollForFluxResult(
       }
 
     } catch (error) {
-      console.error(`[Flux] Error polling for result (attempt ${attempts}):`, error);
+      const message = error instanceof Error ? error.message : 'Unknown polling error';
+      console.error(`[Flux] Error polling for result (attempt ${attempts}):`, message);
       // Continue polling unless it's a critical error
     }
   }
@@ -251,12 +296,17 @@ export async function generateRecipeImage(
   imageStyle: string = 'professional'
 ): Promise<{ success: boolean; imageUrl?: string; error?: string }> {
   
+  const safeTitle = sanitizeInput(recipeTitle, 120) || 'Recipe';
+  const baseStyle = sanitizeInput(style, 40) || 'comfort';
+  const requestedStyle = sanitizeInput(imageStyle, 40);
+  const safeImageStyle = requestedStyle || baseStyle || 'professional';
+  
   // Generate detailed Art Director prompt using the shared function
-  const enhancedPrompt = generateStyleBasedImagePrompt(recipeTitle, imageStyle);
+  const enhancedPrompt = generateStyleBasedImagePrompt(safeTitle, safeImageStyle);
   
   // Log prompt for debugging and prompt engineering
   const { logFluxPromptSent } = await import('../utils/telemetry');
-  logFluxPromptSent(recipeTitle, enhancedPrompt, {
+  logFluxPromptSent(safeTitle, enhancedPrompt, {
     width: 1024,
     height: 1024,
     prompt_upsampling: true,

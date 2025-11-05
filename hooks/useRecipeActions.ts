@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
-import { Alert, Share } from 'react-native';
+import { Alert, Share, Platform } from 'react-native';
+import Constants from 'expo-constants';
 import { useAuthStore } from '@stores/authStore';
 import { useRecipeStore } from '@stores';
 import { 
@@ -96,10 +97,26 @@ export function useRecipeActions(): UseRecipeActionsReturn {
 
   const handleShareRecipe = useCallback(async (recipe: any) => {
     try {
-      await Share.share({
-        message: `Check out this recipe: ${recipe.title}\n\nBy ${recipe.authorName} (@${recipe.author})`,
-        title: recipe.title,
-      });
+      // Use direct Supabase Edge Function URL until domain proxy is configured
+      // Format: https://{project-ref}.supabase.co/functions/v1/recipe-share/{recipeId}
+      const supabaseUrl = Constants.expoConfig?.extra?.SUPABASE_URL || '';
+      const projectRef = supabaseUrl.replace('https://', '').replace('.supabase.co', '');
+      const shareUrl = `https://${projectRef}.supabase.co/functions/v1/recipe-share/${recipe.id}`;
+      
+      if (Platform.OS === 'ios') {
+        // iOS: Use only url parameter - iOS will generate preview from Open Graph tags
+        // Including message can cause binary plist encoding issues
+        await Share.share({
+          url: shareUrl,
+        });
+      } else {
+        // Android: Use message and title (Android doesn't support url parameter)
+        const shareText = `Check out this recipe: ${recipe.title}\n\nBy ${recipe.authorName} (@${recipe.author})`;
+        await Share.share({
+          message: `${shareText}\n\n${shareUrl}`,
+          title: recipe.title,
+        });
+      }
 
       // Log telemetry
       logTelemetry('recipe_shared', {
@@ -117,6 +134,8 @@ export function useRecipeActions(): UseRecipeActionsReturn {
     handleShareRecipe,
   };
 }
+
+
 
 
 

@@ -729,6 +729,146 @@ export async function getTrendingRecipes(
 }
 
 /**
+ * Get trending recipes by growth delta (likes + comments in last N hours)
+ * Purpose: Fetch recipes with highest engagement growth in the specified time window
+ */
+export async function getTrendingRecipesByGrowth(
+  userId?: string,
+  limit: number = 6,
+  hoursWindow: number = 4
+): Promise<any[]> {
+  try {
+    const fourHoursAgo = new Date(Date.now() - hoursWindow * 60 * 60 * 1000).toISOString();
+
+    // Fetch public recipes updated in last 4h with nested likes and comments
+    const { data, error } = await supabase
+      .from('recipes')
+      .select(`
+        id,
+        title,
+        description,
+        image_url,
+        style,
+        author_username:user_id(username),
+        author_display_name:user_id(display_name),
+        author_avatar_url:user_id(avatar_url),
+        prep_time,
+        cook_time,
+        servings,
+        difficulty,
+        dietary_tags,
+        created_at,
+        updated_at,
+        likes!left(created_at),
+        comments!left(created_at)
+      `)
+      .eq('is_public', true)
+      .gte('updated_at', fourHoursAgo);
+
+    if (error) throw new Error(error.message);
+    
+    // Compute engagement growth metrics in TypeScript
+    const enrichedRecipes = (data || []).map((recipe: any) => {
+      const recentLikes = (recipe.likes || []).filter((like: any) => 
+        new Date(like.created_at) >= new Date(fourHoursAgo)
+      ).length;
+      
+      const recentComments = (recipe.comments || []).filter((comment: any) => 
+        new Date(comment.created_at) >= new Date(fourHoursAgo)
+      ).length;
+      
+      const engagementScore = recentLikes + (recentComments * 2); // Weight comments higher
+      
+      return {
+        id: recipe.id,
+        title: recipe.title,
+        description: recipe.description,
+        image_url: recipe.image_url,
+        style: recipe.style,
+        author_username: recipe.author_username?.username || 'unknown',
+        author_display_name: recipe.author_display_name?.display_name || 'Unknown User',
+        author_avatar_url: recipe.author_avatar_url?.avatar_url,
+        prep_time: recipe.prep_time,
+        cook_time: recipe.cook_time,
+        servings: recipe.servings,
+        difficulty: recipe.difficulty,
+        dietary_tags: recipe.dietary_tags,
+        created_at: recipe.created_at,
+        updated_at: recipe.updated_at,
+        like_count: recipe.likes?.length || 0,
+        comment_count: recipe.comments?.length || 0,
+        recent_like_count: recentLikes,
+        recent_comment_count: recentComments,
+        engagement_score: engagementScore,
+      };
+    });
+    
+    // Sort by engagement score and return top N
+    const sorted = enrichedRecipes
+      .sort((a: any, b: any) => b.engagement_score - a.engagement_score)
+      .slice(0, limit);
+    
+    return sorted;
+  } catch (error) {
+    console.error('getTrendingRecipesByGrowth failed:', error);
+    // Fallback to regular trending if growth query fails
+    return getTrendingRecipes(userId, limit);
+  }
+}
+
+/**
+ * Get latest recipes from the community
+ * Purpose: Fetch the N most recent public recipes ordered by creation date
+ */
+export async function getLatestRecipes(
+  userId?: string,
+  limit: number = 3
+): Promise<any[]> {
+  try {
+    // Fetch most recent public recipes
+    const { data, error } = await supabase
+      .from('recipes')
+      .select(`
+        id,
+        title,
+        description,
+        image_url,
+        style,
+        author_username:user_id(username),
+        author_display_name:user_id(display_name),
+        author_avatar_url:user_id(avatar_url),
+        prep_time,
+        cook_time,
+        servings,
+        difficulty,
+        dietary_tags,
+        created_at,
+        updated_at
+      `)
+      .eq('is_public', true)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+    if (error) throw new Error(error.message);
+    
+    // Flatten author data for consistency with TrendingRecipes component
+    const enrichedRecipes = (data || []).map((recipe: any) => {
+      return {
+        ...recipe,
+        author_username: recipe.author_username?.username,
+        author_display_name: recipe.author_display_name?.display_name,
+        author_avatar_url: recipe.author_avatar_url?.avatar_url,
+      };
+    });
+    
+    return enrichedRecipes;
+  } catch (error) {
+    console.error('getLatestRecipes failed:', error);
+    return [];
+  }
+}
+
+/**
  * Get user's draft recipes (unpublished)
  * Purpose: Paginated, selective column fetching with proper indexing
  */

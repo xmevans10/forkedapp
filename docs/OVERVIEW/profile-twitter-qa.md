@@ -69,6 +69,35 @@ All phases of the Twitter-style profile pivot have been successfully implemented
 - Back button, Settings, Share: all have labels ✓
 - Text contrast meets WCAG standards in light/dark modes ✓
 
+### Phase 6: Profile Sharing Enhancement ✅
+
+**Native iOS Link Sharing (X-Style Behavior):**
+- Profile sharing now uses React Native's `Share.share()` API with platform-specific logic
+- **iOS**: Uses `url` parameter to enable native link sharing with preview
+  - Shows native iOS share sheet with link preview (similar to X's profile sharing)
+  - Displays domain name (forked.app) in share sheet header
+  - Provides action buttons like "Copy Link to Profile"
+  - Includes optional `message` parameter for contextual text
+- **Android**: Uses `message` and `title` parameters (Android doesn't support `url` parameter)
+  - Maintains existing behavior with text-based sharing
+  - Includes both share text and URL in message body
+
+**Implementation Details:**
+- Platform-aware logic in `handleShareProfile` function
+- Enhanced username validation (`profileUser?.username` check)
+- Consistent error handling across platforms
+- Loading state management with `isShareLoading`
+
+**Caveats & Considerations:**
+- **Open Graph Tags**: For optimal link previews, ensure `https://forked.app/user/<username>` has proper Open Graph meta tags configured
+- **iOS Behavior**: When `url` is provided, iOS may prioritize the link over the message text in some share targets
+- **Android Parity**: Android doesn't support the `url` parameter, so message-based sharing is maintained for consistency
+- **Error Handling**: Share failures are logged but not surfaced to users (consider adding user-facing error messages if needed)
+- **Share Sheet App Selection**: iOS share sheet shows apps based on recent usage and favorites. Users must tap "More" or scroll to see all available apps (Messages, X, etc.). This is expected iOS behavior - React Native's `Share` API doesn't control which apps appear.
+
+**Future Enhancement - TODO:**
+- **Direct App Sharing**: Consider implementing `react-native-share` library for direct app targeting (e.g., share directly to Messages, X, Instagram) instead of relying on the native share sheet. This would provide more control over sharing destinations but requires additional setup and complexity.
+
 ## Quality Checklist
 
 ### Visual Hierarchy
@@ -156,4 +185,6 @@ All phases of the Twitter-style profile pivot have been successfully implemented
 3. Test with long usernames, bios, recipe lists
 4. Confirm RecipeCard compact variant looks good in timeline
 5. Monitor performance on large recipe lists
+
+
 

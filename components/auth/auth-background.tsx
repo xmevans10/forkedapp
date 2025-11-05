@@ -19,3 +19,5 @@ export function AuthBackground({ children }: AuthBackgroundProps) {
     </ImageBackground>
   );
 }
+
+

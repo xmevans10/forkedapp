@@ -58,3 +58,5 @@ COMMENT ON COLUMN public.user_preferences.blocked_recipes IS 'Array of recipe ID
 COMMENT ON COLUMN public.user_preferences.exploration_mode_enabled IS 'Whether to include exploration/long-tail content in FYP';
 COMMENT ON COLUMN public.user_preferences.diversity_preference IS 'Controls how much diversity vs. personalization in feed';
 
+
+

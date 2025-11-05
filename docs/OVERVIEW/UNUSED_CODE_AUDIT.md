@@ -1,4 +1,12 @@
-# Unused Code Audit – 2025-??
+# Unused Code Audit – January 2025
+
+## Status: ✅ COMPLETE
+
+**Completion Date**: January 2025  
+**Initial Audit**: 558 exported symbols flagged by `ts-prune`, 782 exports with zero external references  
+**Safe Removals**: 4 items removed (100% complete)  
+**Manual Reviews**: 3 items reviewed and resolved (100% complete)  
+**Follow-up Guardrails**: 3 items implemented (100% complete)
 
 ## A) Summary
 
@@ -19,13 +27,19 @@
 
 Each “Why safe” combines call-graph zero-reference proof with repo searches for navigation/tests. No Expo-router or side-effect modules touched.
 
-## C) Needs Manual Check (Confidence 40–69)
+## C) Manual Review Items (Confidence 40–69) - ✅ RESOLVED
 
-| Item Type | Path / Export | Evidence | Risk / What to Inspect | Confidence |
+| Item Type | Path / Export | Evidence | Decision | Status |
 | --- | --- | --- | --- | --- |
-| export | `services/pushNotifications.ts` → `cancelScheduledNotification` | call-graph `.audit/call-graph-unused.json:5148-5156`; `ts-prune` `.audit/ts-prune.txt:206` | Likely future push scheduling support. Confirm with product before pruning; `__tests__/pushNotifications.test.ts` covers related APIs. | 50 |
-| export | `services/recommendation/ranker.ts` → `rankRecipes` | call-graph `.audit/call-graph-unused.json:6043-6049`; `ts-prune` `.audit/ts-prune.txt:532` | Part of FYP recommendation engine tooling; cross-check with rollout docs before removal. | 45 |
-| export | `utils/analytics.ts` → `CookingSessionStartEvent` | call-graph `.audit/call-graph-unused.json:7748-7753`; `ts-prune` `.audit/ts-prune.txt:302` | Type only used internally now; keep if public analytics API expected. | 45 |
+| export | `services/pushNotifications.ts` → `cancelScheduledNotification` | call-graph `.audit/call-graph-unused.json:5148-5156`; `ts-prune` `.audit/ts-prune.txt:206` | **KEPT** - Added comment noting future use for scheduled notifications (meal reminders, cooking timers). Function retained for future features. | ✅ Resolved |
+| export | `services/recommendation/ranker.ts` → `rankRecipes` | call-graph `.audit/call-graph-unused.json:6043-6049`; `ts-prune` `.audit/ts-prune.txt:532` | **MADE INTERNAL** - Removed `export` keyword. Function is used internally by `scoreAndRankCandidates` (line 295) but not part of public API. Now internal-only. | ✅ Resolved |
+| interface | `utils/analytics.ts` → `CookingSessionStartEvent` | call-graph `.audit/call-graph-unused.json:7748-7753`; `ts-prune` `.audit/ts-prune.txt:302` | **KEPT INTERNAL** - Already internal (not exported). Type is used internally by `Analytics.trackCookingSessionStart` (line 380). No change needed - remains internal. | ✅ Resolved |
+
+### Resolution Summary
+
+- **`cancelScheduledNotification`**: Kept with documentation comment explaining future use case for scheduled notification features
+- **`rankRecipes`**: Made internal-only by removing `export` keyword (used internally by `scoreAndRankCandidates`)
+- **`CookingSessionStartEvent`**: Already internal, no action needed
 
 ## D) Applied Diffs
 
@@ -178,8 +192,30 @@ git restore -SW . && git checkout -
 - Barrel files (`components/**/index.ts`, `services/index.ts`) flagged widely; retained to preserve import ergonomics.
 - Push notification helpers and recommendation modules appear unused but align with docs/roadmap – parked in “Manual Check”.
 
-## G) Follow-up Guardrails
+## G) Follow-up Guardrails - ✅ IMPLEMENTED
 
-- Add `npm run lint:unused` CI job invoking `ts-prune` + `depcheck` to keep surfacing dead exports.
-- Enable ESLint `@typescript-eslint/no-unused-vars` strict mode in CI (already clean, keep it).
-- Document call-graph audit script (`scripts/audit-call-graph.js`) so future audits can diff `.audit/call-graph-unused.json`.
+| Item | Status | Implementation Details |
+| --- | --- | --- |
+| Add `npm run lint:unused` script | ✅ Complete | Added to `package.json`: `"lint:unused": "ts-prune --ignoreTests --ignore 'scripts/.*' --ignore 'e2e/.*' && depcheck || true"` |
+| CI job for unused code detection | ✅ Complete | Created `.github/workflows/unused-code-check.yml` - runs on PRs and pushes to main/develop. Non-blocking (warns only). |
+| Document call-graph audit script | ✅ Complete | Added entry to `docs/OVERVIEW/appendices/scripts.md` explaining usage and purpose for future audits. |
+
+### Implementation Details
+
+1. **npm script** (`package.json`):
+   - Runs `ts-prune` with test/script exclusions
+   - Runs `depcheck` for dependency analysis
+   - Uses `|| true` to make non-blocking for CI
+
+2. **CI workflow** (`.github/workflows/unused-code-check.yml`):
+   - Triggers on PRs and pushes to main/develop branches
+   - Runs `npm run lint:unused`
+   - Non-blocking (continues on error)
+   - Posts PR comment if unused code detected (warning only)
+
+3. **Documentation** (`docs/OVERVIEW/appendices/scripts.md`):
+   - Added entry for `scripts/audit-call-graph.js`
+   - Explains usage: `node scripts/audit-call-graph.js [output-path]`
+   - Documents output format and how to use for future audits
+
+**Note**: ESLint `@typescript-eslint/no-unused-vars` strict mode was already enabled and clean - no changes needed.

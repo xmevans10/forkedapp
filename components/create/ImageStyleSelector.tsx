@@ -1,6 +1,9 @@
-import { ScrollView, TouchableOpacity, StyleSheet, View } from 'react-native';
+import { ScrollView, TouchableOpacity, StyleSheet, View, Animated, useWindowDimensions } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
+import { Ionicons } from '@expo/vector-icons';
+import { useRef, useState } from 'react';
+import * as Haptics from 'expo-haptics';
 
 interface ImageStyleSelectorProps {
   selectedStyle: string;
@@ -8,80 +11,203 @@ interface ImageStyleSelectorProps {
 }
 
 const IMAGE_STYLES = [
-  { id: 'professional', label: '📷 Pro' },
-  { id: 'cartoon', label: '🎨 Cartoon' },
-  { id: 'disposable-camera', label: '📸 Disposable' },
-  { id: 'sketchbook', label: '✏️ Sketch' },
-  { id: 'polaroid', label: '📷 Polaroid' },
-  { id: 'watercolor', label: '🎭 Watercolor' },
-  { id: 'vintage', label: '📼 Vintage' },
-  { id: 'minimalist', label: '⚪ Minimal' },
+  { id: 'professional', label: 'Pro', colorTint: '#A8C5A8' },
+  { id: 'disposable-camera', label: 'Disposable', colorTint: '#FFD89B' },
+  { id: 'cartoon', label: 'Cartoon', colorTint: '#FFB3BA' },
+  { id: 'sketchbook', label: 'Sketch', colorTint: '#C5B8E8' },
 ];
 
 export function ImageStyleSelector({ selectedStyle, onStyleChange }: ImageStyleSelectorProps) {
   const { colors } = useTheme();
+  const { width } = useWindowDimensions();
+  const [showProInfo, setShowProInfo] = useState(false);
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const handleStyleChange = (styleId: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    
+    Animated.sequence([
+      Animated.timing(scaleAnim, {
+        toValue: 0.98,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+      Animated.timing(scaleAnim, {
+        toValue: 1,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    onStyleChange(styleId);
+  };
+
+  const segmentWidth = Math.floor((width - 48) / IMAGE_STYLES.length);
 
   return (
     <View style={styles.container}>
-      <Text size="sm" weight="semibold" style={{ color: colors.textSecondary, marginBottom: 8 }}>
-        image style
-      </Text>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-        style={styles.scrollView}
+      <View style={styles.header}>
+        <Text size="sm" weight="semibold" style={{ color: colors.text }}>
+          image style
+        </Text>
+      </View>
+
+      {/* Segmented Control */}
+      <View
+        style={[
+          styles.segmentedControl,
+          {
+            backgroundColor: '#FFF',
+            borderColor: colors.border,
+          },
+        ]}
       >
-        {IMAGE_STYLES.map((style) => (
-          <TouchableOpacity
-            key={style.id}
-            onPress={() => onStyleChange(style.id)}
-            style={[
-              styles.styleChip,
-              {
-                backgroundColor: selectedStyle === style.id ? colors.accentPrimary : '#F2F0EB',
-                borderColor: selectedStyle === style.id ? colors.accentPrimary : colors.border,
-              },
-            ]}
-            activeOpacity={0.7}
-          >
-            <Text
-              size="xs"
-              weight="medium"
-              style={{
-                color: selectedStyle === style.id ? 'white' : colors.text,
-              }}
-            >
-              {style.label}
+        {IMAGE_STYLES.map((style, index) => {
+          const isSelected = selectedStyle === style.id;
+          return (
+            <View key={style.id} style={{ flex: 1 }}>
+              {/* Divider */}
+              {index > 0 && (
+                <View
+                  style={[
+                    styles.divider,
+                    {
+                      backgroundColor: colors.border,
+                    },
+                  ]}
+                />
+              )}
+
+              <Animated.View
+                style={[
+                  styles.segment,
+                  isSelected && [
+                    {
+                      backgroundColor: `${style.colorTint}15`, // 15% opacity tint
+                    },
+                  ],
+                  isSelected && { transform: [{ scale: scaleAnim }] },
+                ]}
+              >
+                <TouchableOpacity
+                  onPress={() => handleStyleChange(style.id)}
+                  style={styles.segmentTouch}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.segmentContent}>
+                    <Text
+                      size="sm"
+                      weight={isSelected ? 'semibold' : 'medium'}
+                      style={{
+                        color: isSelected ? style.colorTint : colors.textSecondary,
+                      }}
+                    >
+                      {style.label}
+                    </Text>
+
+                    {/* Color dot */}
+                    <View
+                      style={[
+                        styles.colorDot,
+                        {
+                          backgroundColor: style.colorTint,
+                          opacity: isSelected ? 1 : 0.3,
+                        },
+                      ]}
+                    />
+                  </View>
+
+                  {/* Pro info affordance */}
+                  {style.id === 'professional' && (
+                    <TouchableOpacity
+                      onPress={() => setShowProInfo(!showProInfo)}
+                      style={styles.infoButton}
+                    >
+                      <Ionicons name="information-circle-outline" size={14} color={colors.textSecondary} />
+                    </TouchableOpacity>
+                  )}
+                </TouchableOpacity>
+              </Animated.View>
+            </View>
+          );
+        })}
+      </View>
+
+      {/* Pro Info Sheet */}
+      {showProInfo && (
+        <View style={[styles.infoSheet, { backgroundColor: colors.card }]}>
+          <View style={styles.infoContent}>
+            <Text size="sm" weight="semibold" style={{ color: colors.text, marginBottom: 8 }}>
+              Pro Styling
             </Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+            <Text size="xs" style={{ color: colors.textSecondary, lineHeight: 18 }}>
+              Professional food photography style with enhanced lighting and composition. Available with Pro plan.
+            </Text>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    marginVertical: 12,
+    marginVertical: 8,
   },
-  scrollView: {
-    marginHorizontal: -12, // Negative margin to extend past container edges
+  header: {
+    marginBottom: 12,
   },
-  scrollContent: {
-    paddingHorizontal: 12,
-    gap: 8,
-  },
-  styleChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 16,
+  segmentedControl: {
+    flexDirection: 'row',
+    borderRadius: 12,
     borderWidth: 1,
-    alignItems: 'center',
+    overflow: 'hidden',
+    minHeight: 44,
+  },
+  segment: {
+    flex: 1,
     justifyContent: 'center',
-    minHeight: 32,
+    alignItems: 'center',
+  },
+  segmentTouch: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 10,
+  },
+  segmentContent: {
+    alignItems: 'center',
+    gap: 6,
+  },
+  colorDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  divider: {
+    position: 'absolute',
+    right: 0,
+    top: '10%',
+    bottom: '10%',
+    width: 1,
+  },
+  infoButton: {
+    position: 'absolute',
+    right: 8,
+    top: 8,
+  },
+  infoSheet: {
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  infoContent: {
+    gap: 4,
   },
 });
+
+
 
 
 

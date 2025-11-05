@@ -1,8 +1,9 @@
 import { useState, useCallback, useEffect } from 'react';
-import { View, ScrollView, TouchableOpacity, StyleSheet, Share, Alert, Modal } from 'react-native';
+import { View, ScrollView, TouchableOpacity, StyleSheet, Share, Alert, Modal, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import { Text, Divider, Spinner, Input, TextArea, ComboBox, TagInput } from '@components/base';
 import { CommentList, CommentInput, RemixModal, GeneratingModal } from '@components/recipe';
 import { RecipeHeader, RecipeInfo, RecipeMetadata } from '@components/recipe-detail';
@@ -87,10 +88,26 @@ export default function RecipeDetailScreen() {
 
   const handleShare = async () => {
     try {
-      await Share.share({
-        message: `Check out this recipe: ${recipe.title}\n\nBy ${recipe.authorName} (@${recipe.author})`,
-        title: recipe.title,
-      });
+      // Use direct Supabase Edge Function URL until domain proxy is configured
+      // Format: https://{project-ref}.supabase.co/functions/v1/recipe-share/{recipeId}
+      const supabaseUrl = Constants.expoConfig?.extra?.SUPABASE_URL || '';
+      const projectRef = supabaseUrl.replace('https://', '').replace('.supabase.co', '');
+      const shareUrl = `https://${projectRef}.supabase.co/functions/v1/recipe-share/${recipe.id}`;
+      
+      if (Platform.OS === 'ios') {
+        // iOS: Use only url parameter - iOS will generate preview from Open Graph tags
+        // Including message can cause binary plist encoding issues
+        await Share.share({
+          url: shareUrl,
+        });
+      } else {
+        // Android: Use message and title (Android doesn't support url parameter)
+        const shareText = `Check out this recipe: ${recipe.title}\n\nBy ${recipe.authorName} (@${recipe.author})`;
+        await Share.share({
+          message: `${shareText}\n\n${shareUrl}`,
+          title: recipe.title,
+        });
+      }
     } catch (error) {
       console.error('Share failed:', error);
     }
@@ -395,7 +412,7 @@ export default function RecipeDetailScreen() {
       <CookingModal
         visible={showCookingModal}
         onClose={() => setShowCookingModal(false)}
-        title={recipe.title || 'Cook This Recipe'}
+        title={recipe.title || 'cook this recipe'}
         ingredients={recipe.ingredients || []}
         steps={recipe.steps || []}
       />

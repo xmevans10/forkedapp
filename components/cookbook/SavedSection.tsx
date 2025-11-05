@@ -178,7 +178,7 @@ export function SavedSection({
           value={searchQuery}
           onChangeText={setSearchQuery}
           onClear={() => setSearchQuery('')}
-          placeholder="Search saved recipes..."
+                  placeholder="search saved recipes..."
           translucent={true}
           noMargin={true}
         />

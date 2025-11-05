@@ -30,7 +30,7 @@ export const getUserById = async (userId: string): Promise<UserServiceResponse<U
 
     return { data };
   } catch (error) {
-    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
   }
 };
 
@@ -51,7 +51,7 @@ export const getUserByUsername = async (username: string): Promise<UserServiceRe
 
     return { data };
   } catch (error) {
-    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
   }
 };
 
@@ -76,7 +76,7 @@ export const updateUserProfile = async (
 
     return { data };
   } catch (error) {
-    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
   }
 };
 
@@ -85,7 +85,7 @@ export const updateUserProfile = async (
  */
 export const uploadAvatar = async (
   userId: string,
-  file: File | Blob
+  file: File | Blob | Uint8Array
 ): Promise<UserServiceResponse<string>> => {
   try {
     const fileExt = file instanceof File ? file.name.split('.').pop() : 'jpg';
@@ -116,7 +116,7 @@ export const uploadAvatar = async (
 
     return { data: publicUrl };
   } catch (error) {
-    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
   }
 };
 
@@ -169,7 +169,7 @@ export const getUserRecipes = async (
       }
     };
   } catch (error) {
-    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
   }
 };
 
@@ -222,7 +222,7 @@ export const getUserLikedRecipes = async (
       }
     };
   } catch (error) {
-    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
   }
 };
 
@@ -281,7 +281,7 @@ export const getUserSavedRecipes = async (
       }
     };
   } catch (error) {
-    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
   }
 };
 
@@ -352,7 +352,7 @@ export const getUserStats = async (userId: string): Promise<UserServiceResponse<
       }
     };
   } catch (error) {
-    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
   }
 };
 
@@ -374,7 +374,7 @@ export const checkUsernameAvailability = async (username: string): Promise<UserS
     // Username is available if no user found with that username
     return { data: !data };
   } catch (error) {
-    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
   }
 };
 
@@ -399,7 +399,7 @@ export const updateDietaryPreferences = async (
 
     return { data };
   } catch (error) {
-    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
   }
 };
 
@@ -424,7 +424,7 @@ export const completeOnboarding = async (
 
     return { data };
   } catch (error) {
-    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
   }
 };
 
@@ -433,7 +433,7 @@ export const completeOnboarding = async (
  */
 export const uploadCover = async (
   userId: string,
-  file: File | Blob
+  file: File | Blob | Uint8Array
 ): Promise<UserServiceResponse<string>> => {
   try {
     const fileExt = file instanceof File ? file.name.split('.').pop() : 'jpg';
@@ -464,6 +464,6 @@ export const uploadCover = async (
 
     return { data: publicUrl };
   } catch (error) {
-    return { error: error instanceof Error ? error : new Error('Unknown error occurred') };
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
   }
 };

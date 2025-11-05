@@ -69,7 +69,7 @@ export default function ResetPasswordScreen() {
         if (error) {
           console.error('Failed to set Supabase session for recovery:', error);
           setErrorMessage(
-            'We could not validate your reset link. Please request a new password reset email.'
+            'we could not validate your reset link. please request a new password reset email.'
           );
           setStatus('error');
           return;
@@ -78,7 +78,7 @@ export default function ResetPasswordScreen() {
         setStatus('ready');
       } catch (error) {
         console.error('Unexpected recovery error:', error);
-        setErrorMessage('Something went wrong while preparing your reset flow. Please try again.');
+        setErrorMessage('something went wrong while preparing your reset flow. please try again.');
         setStatus('error');
       }
     },
@@ -100,7 +100,7 @@ export default function ResetPasswordScreen() {
       setTimeout(() => {
         setStatus((current) => (current === 'checking' ? 'error' : current));
         setErrorMessage(
-          'This reset link is invalid or has expired. Please request a new password reset email.'
+          'this reset link is invalid or has expired. please request a new password reset email.'
         );
       }, 500);
     };
@@ -130,12 +130,12 @@ export default function ResetPasswordScreen() {
     const cleanConfirm = sanitizePassword(confirmPassword);
 
     if (!cleanPassword || cleanPassword.length < 6) {
-      Alert.alert('Invalid Password', 'Please choose a password with at least 6 characters.');
+      Alert.alert('invalid password', 'please choose a password with at least 6 characters.');
       return;
     }
 
     if (cleanPassword !== cleanConfirm) {
-      Alert.alert('Passwords Do Not Match', 'Make sure both password fields match exactly.');
+      Alert.alert('passwords do not match', 'make sure both password fields match exactly.');
       return;
     }
 
@@ -145,8 +145,8 @@ export default function ResetPasswordScreen() {
       if (error) {
         console.error('Failed to update password:', error);
         Alert.alert(
-          'Update Failed',
-          'We could not update your password. Please try the link again or request a new email.'
+          'update failed',
+          'we could not update your password. please try the link again or request a new email.'
         );
         return;
       }
@@ -155,9 +155,9 @@ export default function ResetPasswordScreen() {
         method: 'email',
       });
 
-      Alert.alert('Success', 'Your password has been updated. Please sign in with the new password.', [
+      Alert.alert('success', 'your password has been updated. please sign in with the new password.', [
         {
-          text: 'Continue to Sign In',
+          text: 'continue to sign in',
           onPress: () => router.replace('/auth'),
         },
       ]);
@@ -165,7 +165,7 @@ export default function ResetPasswordScreen() {
       await supabase.auth.signOut();
     } catch (error) {
       console.error('Unexpected password reset completion error:', error);
-      Alert.alert('Update Failed', 'Something went wrong while updating your password.');
+      Alert.alert('update failed', 'something went wrong while updating your password.');
     } finally {
       setIsSubmitting(false);
     }
@@ -176,17 +176,17 @@ export default function ResetPasswordScreen() {
       <SafeAreaView style={styles.container}>
         <View style={styles.content}>
           <Text size="xl" weight="bold" style={[styles.title, { color: colors.text }]}>
-            Reset Your Password
+            reset your password
           </Text>
           <Text size="sm" style={[styles.subtitle, { color: colors.textSecondary }]}>
-            Choose a new password to regain access to your account.
+            choose a new password to regain access to your account.
           </Text>
 
           {status === 'checking' && (
             <View style={styles.statusContainer}>
               <ActivityIndicator size="large" color={colors.accentPrimary} />
               <Text size="sm" style={[styles.statusText, { color: colors.textSecondary }]}>
-                Validating your reset link…
+                validating your reset link…
               </Text>
             </View>
           )}
@@ -195,14 +195,14 @@ export default function ResetPasswordScreen() {
             <View style={[styles.statusContainer, styles.errorState]}>
               <Text size="sm" style={{ color: colors.error, textAlign: 'center' }}>
                 {errorMessage ||
-                  'We could not validate this reset link. Please request a new email from the sign-in screen.'}
+                  'we could not validate this reset link. please request a new email from the sign-in screen.'}
               </Text>
               <TouchableOpacity
                 style={[styles.secondaryButton, { borderColor: colors.border }]}
                 onPress={() => router.replace('/auth')}
               >
                 <Text size="sm" weight="semibold" style={{ color: colors.text }}>
-                  Back to Sign In
+                  back to sign in
                 </Text>
               </TouchableOpacity>
             </View>
@@ -212,13 +212,13 @@ export default function ResetPasswordScreen() {
             <>
               <View style={styles.inputGroup}>
                 <Text weight="bold" style={[styles.label, { color: colors.text }]}>
-                  New Password
+                  new password
                 </Text>
                 <TextInput
                   value={password}
                   onChangeText={setPassword}
                   secureTextEntry
-                  placeholder="Enter a new password"
+                  placeholder="enter a new password"
                   placeholderTextColor={colors.textTertiary}
                   autoCapitalize="none"
                   style={[
@@ -234,13 +234,13 @@ export default function ResetPasswordScreen() {
 
               <View style={styles.inputGroup}>
                 <Text weight="bold" style={[styles.label, { color: colors.text }]}>
-                  Confirm Password
+                  confirm password
                 </Text>
                 <TextInput
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
                   secureTextEntry
-                  placeholder="Re-enter new password"
+                  placeholder="re-enter new password"
                   placeholderTextColor={colors.textTertiary}
                   autoCapitalize="none"
                   style={[
@@ -254,7 +254,7 @@ export default function ResetPasswordScreen() {
                 />
                 {passwordMismatch && confirmPassword ? (
                   <Text size="xs" style={[styles.errorCopy, { color: colors.error }]}>
-                    Passwords do not match.
+                    passwords do not match.
                   </Text>
                 ) : null}
               </View>
@@ -275,7 +275,7 @@ export default function ResetPasswordScreen() {
                   <ActivityIndicator size="small" color={colors.background} />
                 ) : (
                   <Text weight="bold" style={styles.primaryButtonText}>
-                    Update Password
+                    update password
                   </Text>
                 )}
               </TouchableOpacity>
@@ -288,7 +288,7 @@ export default function ResetPasswordScreen() {
             activeOpacity={0.7}
           >
             <Text size="xs" style={{ color: colors.textSecondary }}>
-              Need more help? Contact support.
+              need more help? contact support.
             </Text>
           </TouchableOpacity>
         </View>

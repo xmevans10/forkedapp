@@ -108,7 +108,7 @@ export function DraftFiltersBar({
                   value={searchQuery || ''}
                   onChangeText={onSearchChange}
                   onClear={() => onSearchChange('')}
-                  placeholder="Search drafts..."
+                  placeholder="search drafts..."
                   noMargin
                 />
               </View>
@@ -125,7 +125,7 @@ export function DraftFiltersBar({
           {/* Sort Options */}
           <View style={styles.filterRow}>
             <ComboBox
-              label="Sort By"
+              label="sort by"
               value={filters.sortBy}
               onChange={(value) =>
                 onFiltersChange({ ...filters, sortBy: value as DraftFilters['sortBy'] })
@@ -138,7 +138,7 @@ export function DraftFiltersBar({
           {/* Sort Order */}
           <View style={styles.filterRow}>
             <Text size="sm" weight="medium" style={{ color: colors.text, marginBottom: 8 }}>
-              Sort Order
+              sort order
             </Text>
             <View style={styles.sortOrderButtons}>
               <TouchableOpacity
@@ -164,7 +164,7 @@ export function DraftFiltersBar({
                     marginLeft: 6,
                   }}
                 >
-                  Ascending
+                  ascending
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -190,7 +190,7 @@ export function DraftFiltersBar({
                     marginLeft: 6,
                   }}
                 >
-                  Descending
+                  descending
                 </Text>
               </TouchableOpacity>
             </View>
@@ -199,33 +199,33 @@ export function DraftFiltersBar({
           {/* Dietary Tags Filter */}
           <View style={styles.filterRow}>
             <MultiSelect
-              label="Dietary Tags"
+              label="dietary tags"
               value={filters.dietaryTags}
               onChange={(value) => onFiltersChange({ ...filters, dietaryTags: value })}
               options={dietaryOptions}
-              placeholder="Select dietary tags"
+              placeholder="select dietary tags"
             />
           </View>
 
           {/* Difficulty Filter */}
           <View style={styles.filterRow}>
             <MultiSelect
-              label="Difficulty"
+              label="difficulty"
               value={filters.difficulty}
               onChange={(value) => onFiltersChange({ ...filters, difficulty: value as RecipeDifficulty[] })}
               options={difficultyOptions}
-              placeholder="Select difficulty"
+              placeholder="select difficulty"
             />
           </View>
 
           {/* Style Filter */}
           <View style={styles.filterRow}>
             <MultiSelect
-              label="Cuisine Style"
+              label="cuisine style"
               value={filters.style}
               onChange={(value) => onFiltersChange({ ...filters, style: value })}
               options={styleOptions}
-              placeholder="Select cuisine styles"
+              placeholder="select cuisine styles"
             />
           </View>
 
@@ -233,7 +233,7 @@ export function DraftFiltersBar({
           {hasActiveFilters && (
             <View style={styles.clearFiltersContainer}>
               <Button variant="secondary" size="sm" onPress={handleClearFilters}>
-                Clear All Filters
+                clear all filters
               </Button>
             </View>
           )}

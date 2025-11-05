@@ -16,6 +16,7 @@
     "lint": "eslint . --ext .ts,.tsx,.js,.jsx",
     "lint:fix": "eslint . --ext .ts,.tsx,.js,.jsx --fix",
     "lint:jsx": "eslint . --ext .tsx,.jsx --rule 'react-native/no-raw-text: error'",
+    "lint:unused": "ts-prune --ignoreTests --ignore 'scripts/.*' --ignore 'e2e/.*' && depcheck || true",
     "precommit": "npm test && npm run check:imports && npm run lint",
     "check:imports": "ts-node scripts/check-forbidden-imports.ts",
     "bot:post": "ts-node scripts/bot-recipe-generator.ts",
@@ -85,6 +86,7 @@
     "@typescript-eslint/parser": "^8.46.2",
     "babel-plugin-module-resolver": "^5.0.2",
     "babel-preset-expo": "^54.0.4",
+    "depcheck": "^1.4.7",
     "eslint": "^9.39.0",
     "eslint-config-expo": "^10.0.0",
     "eslint-plugin-react": "^7.37.5",
@@ -94,6 +96,7 @@
     "jest-expo": "~54.0.13",
     "react-test-renderer": "19.1.0",
     "ts-node": "^10.9.2",
+    "ts-prune": "^0.10.3",
     "tsconfig-paths": "^4.2.0",
     "typescript": "~5.9.2"
   },

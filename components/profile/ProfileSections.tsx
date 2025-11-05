@@ -11,11 +11,11 @@ interface ProfileSectionsProps {
 }
 
 const SECTIONS: { id: ProfileSection; label: string }[] = [
-  { id: 'recipes', label: 'Recipes' },
-  { id: 'likes', label: 'Likes' },
+  { id: 'recipes', label: 'recipes' },
+  { id: 'likes', label: 'likes' },
   { id: 'saved', label: 'saved' },
-  { id: 'comments', label: 'Comments' },
-  { id: 'remixes', label: 'Remixes' },
+  { id: 'comments', label: 'comments' },
+  { id: 'remixes', label: 'remixes' },
 ];
 
 export function ProfileSections({
@@ -34,7 +34,7 @@ export function ProfileSections({
   }, [activeSection, indicatorOpacity]);
 
   return (
-    <View style={{ borderBottomWidth: 1, borderBottomColor: colors.border }}>
+    <View style={{ borderBottomWidth: 1, borderBottomColor: colors.border, marginTop: -4 }}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

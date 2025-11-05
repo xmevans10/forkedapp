@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, TouchableOpacity, RefreshControl, Share, ScrollView } from 'react-native';
+import { View, TouchableOpacity, RefreshControl, Share, ScrollView, Platform } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import { Text, EmptyState, ErrorState } from '@components/base';
 import { RecipeCard, RecipeModal, RemixModal, GeneratingModal } from '@components/recipe';
 import { useTheme } from '@contexts';
@@ -75,7 +76,7 @@ export default function SearchResultsScreen() {
 
         if (error) {
           console.error('Search error:', error);
-          setError('Failed to search recipes');
+          setError('failed to search recipes');
           setSearchResults([]);
         } else {
           setSearchResults(data || []);
@@ -83,7 +84,7 @@ export default function SearchResultsScreen() {
       }
     } catch (err) {
       console.error('Search error:', err);
-      setError('Something went wrong while searching');
+      setError('something went wrong while searching');
       setSearchResults([]);
     } finally {
       setIsLoading(false);
@@ -198,10 +199,26 @@ export default function SearchResultsScreen() {
 
   const handleShareRecipe = async (recipe: any) => {
     try {
-      await Share.share({
-        message: `Check out this recipe: ${recipe.title}`,
-        title: recipe.title,
-      });
+      // Use direct Supabase Edge Function URL until domain proxy is configured
+      // Format: https://{project-ref}.supabase.co/functions/v1/recipe-share/{recipeId}
+      const supabaseUrl = Constants.expoConfig?.extra?.SUPABASE_URL || '';
+      const projectRef = supabaseUrl.replace('https://', '').replace('.supabase.co', '');
+      const shareUrl = `https://${projectRef}.supabase.co/functions/v1/recipe-share/${recipe.id}`;
+      
+      if (Platform.OS === 'ios') {
+        // iOS: Use only url parameter - iOS will generate preview from Open Graph tags
+        // Including message can cause binary plist encoding issues
+        await Share.share({
+          url: shareUrl,
+        });
+      } else {
+        // Android: Use message and title (Android doesn't support url parameter)
+        const shareText = `Check out this recipe: ${recipe.title}\n\nBy ${recipe.authorName || 'Forked Chef'} (@${recipe.author || 'forked'})`;
+        await Share.share({
+          message: `${shareText}\n\n${shareUrl}`,
+          title: recipe.title,
+        });
+      }
     } catch (error) {
       console.error('Error sharing recipe:', error);
     }
@@ -342,7 +359,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
     if (isLoading) {
       return (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <Text>Searching...</Text>
+          <Text>searching...</Text>
         </View>
       );
     }
@@ -350,9 +367,9 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
     if (error) {
       return (
         <ErrorState
-          title="Search Failed"
+          title="search failed"
           description={error}
-          actionLabel="Try Again"
+          actionLabel="try again"
           onAction={handleRefresh}
         />
       );
@@ -360,8 +377,8 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
 
     return (
       <EmptyState
-        title={`No recipes found for "${query}"`}
-        description="Try different keywords or check your spelling"
+        title={`no recipes found for "${query}"`}
+        description="try different keywords or check your spelling"
       />
     );
   };
@@ -387,7 +404,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
         
         <View style={{ flex: 1 }}>
           <Text size="lg" weight="semibold" style={{ color: colors.text }}>
-            Search Results
+            search results
           </Text>
           <Text size="sm" style={{ color: colors.textSecondary }}>
             {searchResults.length} result{searchResults.length !== 1 ? 's' : ''} for "{query}"

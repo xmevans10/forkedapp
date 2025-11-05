@@ -104,8 +104,10 @@ export async function checkRecipeQuota(userId: string): Promise<{
   quotaResetTime?: number;
   reason?: 'pro_user' | 'quota_available' | 'quota_exceeded';
 }> {
+  console.log('[UserQuota] checkRecipeQuota called for user:', userId);
   const authState = useAuthStore.getState();
   let { isPro } = authState;
+  console.log('[UserQuota] Initial isPro status:', isPro);
 
   // If user is marked as Pro but last sync was older than 5 minutes, re-sync to verify
   if (isPro) {
@@ -114,13 +116,16 @@ export async function checkRecipeQuota(userId: string): Promise<{
     const fiveMinutes = 5 * 60 * 1000;
 
     if (!lastSubscriptionSyncAt || (now - lastSubscriptionSyncAt) > fiveMinutes) {
+      console.log('[UserQuota] Re-syncing subscription status for Pro user');
       try {
         const { getSubscriptionStatus } = await import('./subscriptionState');
         const { isPro: freshIsPro } = await getSubscriptionStatus(userId);
+        console.log('[UserQuota] Fresh subscription status:', freshIsPro);
         isPro = freshIsPro;
         
         // Update store if status changed
         if (freshIsPro !== authState.isPro) {
+          console.log('[UserQuota] Subscription status changed, updating store');
           await authState.updateSubscriptionStatus(freshIsPro);
         }
       } catch (error) {
@@ -132,6 +137,7 @@ export async function checkRecipeQuota(userId: string): Promise<{
 
   // Pro users have unlimited recipes
   if (isPro) {
+    console.log('[UserQuota] User is Pro - unlimited recipes');
     return {
       canGenerate: true,
       reason: 'pro_user',
@@ -139,10 +145,14 @@ export async function checkRecipeQuota(userId: string): Promise<{
   }
 
   // Check quota for free users
+  console.log('[UserQuota] Checking quota for free user');
   const quotaState = await getUserQuotaState(userId);
+  console.log('[UserQuota] Quota state:', quotaState);
   const remaining = Math.max(0, FREE_USER_DAILY_LIMIT - quotaState.recipesGenerated);
+  console.log('[UserQuota] Remaining recipes:', remaining);
 
   if (remaining > 0) {
+    console.log('[UserQuota] Quota available - can generate');
     return {
       canGenerate: true,
       remainingRecipes: remaining - 1, // Remaining after this generation
@@ -151,6 +161,7 @@ export async function checkRecipeQuota(userId: string): Promise<{
   }
 
   // Quota exceeded
+  console.log('[UserQuota] Quota exceeded for free user');
   const resetTime = quotaState.periodStart + (QUOTA_RESET_HOURS * 60 * 60 * 1000);
   return {
     canGenerate: false,

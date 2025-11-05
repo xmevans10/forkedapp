@@ -1,11 +1,31 @@
-import { useEffect, useRef } from 'react';
-import { View, TouchableOpacity, StyleSheet, Animated, Easing } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { View, TouchableOpacity, StyleSheet, Animated, Easing, Dimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { Text, Button } from '@components/base';
 import { useTheme } from '@contexts';
 import { useRecipeStore } from '@stores';
 import { useRouter } from 'expo-router';
+
+const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
+
+const COPY_STRINGS = [
+  'choosing the best ingredients',
+  'crafting the perfect flavors',
+  'blending culinary techniques',
+  'creating delicious magic',
+  'making something extraordinary',
+];
+
+// Wallpaper asset provided by the user (project root)
+const WALLPAPER_SOURCE = require('../715f4d0d-32c4-44e6-9217-e389e79e4040.png');
+
+interface CopyItem {
+  id: string;
+  text: string;
+  opacity: Animated.Value;
+  position: Animated.Value;
+}
 
 export default function GeneratingScreen() {
   const { colors } = useTheme();
@@ -13,63 +33,86 @@ export default function GeneratingScreen() {
   const { currentRecipe, isGenerating, generationProgress, generationStep, error, clearCurrentRecipe, imageSkipped, imageSkipReason, imageRetryTime } = useRecipeStore();
   
   // Animation refs
-  const chefHatRotation = useRef(new Animated.Value(0)).current;
-  const progressBarAnimation = useRef(new Animated.Value(0)).current;
-  const pulseAnimation = useRef(new Animated.Value(1)).current;
+  const backgroundOffset = useRef(new Animated.Value(0)).current;
+  const [copyItems, setCopyItems] = useState<CopyItem[]>([]);
+  const copyIndexRef = useRef(0);
 
-  // Start animations
+  // Initialize copy animation items
   useEffect(() => {
-    // Chef hat rotation animation
-    const chefHatRotationAnimation = Animated.loop(
-      Animated.timing(chefHatRotation, {
+    const items: CopyItem[] = COPY_STRINGS.map((text, idx) => ({
+      id: `copy-${idx}`,
+      text,
+      opacity: new Animated.Value(idx === 0 ? 1 : 0),
+      position: new Animated.Value(idx === 0 ? 0 : 100),
+    }));
+    setCopyItems(items);
+  }, []);
+
+  // Background animation - move diagonally upward
+  useEffect(() => {
+    const backgroundAnimation = Animated.loop(
+      Animated.timing(backgroundOffset, {
         toValue: 1,
-        duration: 3000,
+        duration: 20000,
         easing: Easing.linear,
         useNativeDriver: true,
       })
     );
 
-    // Pulse animation
-    const pulseAnimationLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnimation, {
-          toValue: 1.1,
-          duration: 1000,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnimation, {
-          toValue: 1,
-          duration: 1000,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ])
-    );
-
-    chefHatRotationAnimation.start();
-    pulseAnimationLoop.start();
+    backgroundAnimation.start();
 
     return () => {
-      chefHatRotationAnimation.stop();
-      pulseAnimationLoop.stop();
+      backgroundAnimation.stop();
     };
   }, []);
 
-  // Update progress bar animation
+  // Cycling copy animation
   useEffect(() => {
-    Animated.timing(progressBarAnimation, {
-      toValue: generationProgress / 100,
-      duration: 500,
-      easing: Easing.out(Easing.ease),
-      useNativeDriver: false,
-    }).start();
-  }, [generationProgress]);
+    if (copyItems.length === 0) return;
+
+    const copyInterval = setInterval(() => {
+      const currentIndex = copyIndexRef.current;
+      const nextIndex = (currentIndex + 1) % copyItems.length;
+
+      // Fade out current
+      Animated.timing(copyItems[currentIndex].opacity, {
+        toValue: 0,
+        duration: 500,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }).start();
+
+      Animated.timing(copyItems[currentIndex].position, {
+        toValue: -100,
+        duration: 500,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }).start();
+
+      // Fade in next
+      Animated.timing(copyItems[nextIndex].opacity, {
+        toValue: 1,
+        duration: 500,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }).start();
+
+      Animated.timing(copyItems[nextIndex].position, {
+        toValue: 0,
+        duration: 500,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }).start();
+
+      copyIndexRef.current = nextIndex;
+    }, 4000);
+
+    return () => clearInterval(copyInterval);
+  }, [copyItems]);
 
   // Auto-redirect when generation is complete
   useEffect(() => {
     if (!isGenerating && currentRecipe && !error) {
-      // Recipe generation completed successfully, navigate to recipe detail
       router.replace('/recipe/current');
     }
   }, [isGenerating, currentRecipe, error, router]);
@@ -79,7 +122,6 @@ export default function GeneratingScreen() {
   };
 
   const handleRetry = () => {
-    // Clear error and go back to create screen to retry
     clearCurrentRecipe();
     router.back();
   };
@@ -88,7 +130,6 @@ export default function GeneratingScreen() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
         <View style={[styles.container, { paddingHorizontal: 24, paddingTop: 40 }]}>
-          {/* Header */}
           <View style={styles.header}>
             <Text size="xl" weight="bold" style={{ color: colors.text }}>
               Generation Failed
@@ -102,9 +143,8 @@ export default function GeneratingScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Error Content */}
           <View style={styles.errorContainer}>
-            <MaterialCommunityIcons name="chef-hat" size={64} color={colors.error} style={{ marginBottom: 16 }} />
+            <Ionicons name="alert-circle-outline" size={64} color={colors.error} style={{ marginBottom: 16 }} />
             <Text size="lg" weight="bold" style={{ color: colors.text, marginBottom: 8 }}>
               Oops! Something went wrong
             </Text>
@@ -125,118 +165,122 @@ export default function GeneratingScreen() {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-      <View style={[styles.container, { paddingHorizontal: 24, paddingTop: 40 }]}>
-        {/* Header */}
-        <View style={styles.header}>
-          <Text size="xl" weight="bold" style={{ color: colors.text }}>
-            Generating Recipe
-          </Text>
-          <TouchableOpacity
-            onPress={handleCancel}
-            style={styles.closeButton}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="close" size={24} color={colors.text} />
-          </TouchableOpacity>
-        </View>
-
-        {/* Loading Content */}
-        <View style={styles.loadingContainer}>
-          {/* Animated Chef Hat */}
-          <Animated.View
-            style={{
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top', 'bottom']}>
+      {/* Full-screen background with pattern */}
+      <View style={[styles.fullScreenContainer, { backgroundColor: colors.background }]}>
+        {/* Animated diagonal wallpaper */}
+        <Animated.Image
+          source={WALLPAPER_SOURCE}
+          resizeMode="cover"
+          style={[
+            styles.wallpaperContainer,
+            {
               transform: [
                 {
-                  rotate: chefHatRotation.interpolate({
+                  translateY: backgroundOffset.interpolate({
                     inputRange: [0, 1],
-                    outputRange: ['0deg', '360deg'],
+                    outputRange: [0, -200],
                   }),
                 },
-                { scale: pulseAnimation },
-              ],
-              marginBottom: 24,
-            }}
-          >
-            <MaterialCommunityIcons name="chef-hat" size={80} color={colors.accentPrimary} />
-          </Animated.View>
-
-          <Text size="lg" weight="bold" style={{ color: colors.text, marginBottom: 8 }}>
-            Creating your recipe...
-          </Text>
-
-          <Text size="base" style={{ color: colors.textSecondary, textAlign: 'center', marginBottom: 32 }}>
-            {generationStep}
-          </Text>
-
-          {/* Animated Progress Bar */}
-          <View style={[styles.progressBar, { backgroundColor: colors.backgroundSecondary }]}>
-            <Animated.View
-              style={[
-                styles.progressFill,
                 {
-                  backgroundColor: colors.accentPrimary,
-                  width: progressBarAnimation.interpolate({
+                  translateX: backgroundOffset.interpolate({
                     inputRange: [0, 1],
-                    outputRange: ['0%', '100%'],
+                    outputRange: [0, -120],
                   }),
                 },
-              ]}
-            />
+              ],
+            },
+          ]}
+        />
+
+        {/* Semi-transparent overlay for contrast */}
+        <View
+          style={[
+            styles.overlay,
+            { backgroundColor: `${colors.background}88` },
+          ]}
+        />
+
+        {/* Content */}
+        <View style={styles.contentContainer}>
+          {/* Close button */}
+          <View style={[styles.header, { paddingHorizontal: 24 }]}>
+            <View style={{ flex: 1 }} />
+            <TouchableOpacity
+              onPress={handleCancel}
+              style={styles.closeButton}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="close" size={24} color={colors.text} />
+            </TouchableOpacity>
           </View>
 
-          <Text size="sm" style={{ color: colors.textSecondary, textAlign: 'center', marginTop: 8 }}>
-            {generationProgress}% complete
-          </Text>
+          {/* Rotating copy */}
+          <View style={styles.copyContainer}>
+            {copyItems.map((item) => (
+              <Animated.View
+                key={item.id}
+                style={[
+                  styles.copyText,
+                  {
+                    opacity: item.opacity,
+                    transform: [
+                      {
+                        translateY: item.position.interpolate({
+                          inputRange: [-100, 0, 100],
+                          outputRange: [50, 0, -50],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <Text
+                  size="xl"
+                  weight="bold"
+                  lowercase
+                  style={{
+                    color: colors.text,
+                    fontStyle: 'italic',
+                    textAlign: 'center',
+                  }}
+                >
+                  {item.text}
+                </Text>
+              </Animated.View>
+            ))}
+          </View>
 
-          {/* Tips */}
-          <View style={styles.tipsContainer}>
-            <Text size="sm" weight="medium" style={{ color: colors.textSecondary, marginBottom: 12 }}>
-              While you wait, here's what we're doing:
+          {/* Spacer */}
+          <View style={{ flex: 1 }} />
+
+          {/* Bottom progress bar section */}
+          <View style={styles.bottomSection}>
+            {/* Minimal progress bar */}
+            <View style={[styles.progressBar, { backgroundColor: colors.backgroundSecondary }]}>
+              <Animated.View
+                style={[
+                  styles.progressFill,
+                  {
+                    backgroundColor: colors.accentPrimary,
+                    width: `${generationProgress}%`,
+                  },
+                ]}
+              />
+            </View>
+
+            {/* Progress percentage text */}
+            <Text
+              size="sm"
+              style={{
+                color: colors.textSecondary,
+                textAlign: 'center',
+                marginTop: 8,
+              }}
+            >
+              {generationProgress}% complete
             </Text>
-
-            <View style={styles.tipItem}>
-              <Text size="sm" style={{ color: colors.textSecondary }}>
-                • Analyzing your recipe request and preferences
-              </Text>
-            </View>
-
-            <View style={styles.tipItem}>
-              <Text size="sm" style={{ color: colors.textSecondary }}>
-                • Crafting a detailed recipe with ingredients and steps using Gemini
-              </Text>
-            </View>
-
-            <View style={styles.tipItem}>
-              <Text size="sm" style={{ color: colors.textSecondary }}>
-                • Building custom infographic layout from your recipe
-              </Text>
-            </View>
-
-            <View style={styles.tipItem}>
-              <Text size="sm" style={{ color: colors.textSecondary }}>
-                • Generating beautiful recipe infographic with Gemini 2.5 Image
-              </Text>
-            </View>
           </View>
-
-          {/* Image Skip Notice */}
-          {imageSkipped && (
-            <View style={[styles.tipsContainer, { marginTop: 20, backgroundColor: colors.backgroundSecondary, padding: 16, borderRadius: 12 }]}>
-              <Text size="sm" weight="medium" style={{ color: colors.textSecondary, marginBottom: 8 }}>
-                📸 Image Generation Notice
-              </Text>
-              <Text size="sm" style={{ color: colors.textSecondary }}>
-                {imageSkipReason === 'quota-cooldown' && imageRetryTime ? (
-                  `Image generation temporarily unavailable. Will retry in ${Math.ceil((imageRetryTime - Date.now()) / 60000)} minutes.`
-                ) : imageSkipReason === 'manually-disabled' ? (
-                  'Image generation is currently disabled.'
-                ) : (
-                  'Image generation temporarily unavailable - your recipe will still be created!'
-                )}
-              </Text>
-            </View>
-          )}
         </View>
       </View>
     </SafeAreaView>
@@ -244,6 +288,31 @@ export default function GeneratingScreen() {
 }
 
 const styles = StyleSheet.create({
+  fullScreenContainer: {
+    flex: 1,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  wallpaperContainer: {
+    position: 'absolute',
+    top: -100,
+    left: -100,
+    width: screenWidth + 300,
+    height: screenHeight + 300,
+  },
+  patternGrid: {
+    flexWrap: 'wrap',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  overlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
   container: {
     flex: 1,
   },
@@ -252,6 +321,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 32,
+    zIndex: 10,
   },
   closeButton: {
     width: 40,
@@ -260,11 +330,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  loadingContainer: {
+  contentContainer: {
     flex: 1,
-    alignItems: 'center',
+    zIndex: 20,
+    justifyContent: 'space-between',
+  },
+  copyContainer: {
+    height: 80,
     justifyContent: 'center',
-    paddingHorizontal: 20,
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  copyText: {
+    position: 'absolute',
+    textAlign: 'center',
+    maxWidth: screenWidth - 48,
   },
   errorContainer: {
     flex: 1,
@@ -272,21 +352,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
+  bottomSection: {
+    paddingHorizontal: 24,
+    paddingBottom: 24,
+    zIndex: 10,
+  },
   progressBar: {
     width: '100%',
-    height: 6,
-    borderRadius: 3,
-    marginBottom: 16,
+    height: 3,
+    borderRadius: 1.5,
+    overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
-    borderRadius: 3,
-  },
-  tipsContainer: {
-    marginTop: 40,
-    alignSelf: 'stretch',
-  },
-  tipItem: {
-    marginBottom: 8,
+    borderRadius: 1.5,
   },
 });

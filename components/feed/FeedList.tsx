@@ -87,8 +87,8 @@ export function FeedList({
       <View style={{ flex: 1, paddingHorizontal: 24 }}>
         <EmptyState
           icon={() => <Ionicons name="restaurant-outline" size={64} color={colors.textTertiary} />}
-          title="No recipes yet"
-          description="Start creating amazing recipes to share with the community"
+          title="no recipes yet"
+          description="start creating amazing recipes to share with the community"
           actionLabel="create a recipe"
           onAction={() => router.push('/(tabs)/create')}
         />

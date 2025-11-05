@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Animated } from 'react-native';
+import { motion } from '@constants/motion';
 
 /**
  * Parallax header animation hook
@@ -178,18 +179,18 @@ export function usePressFeedback() {
   };
 
   const onPressIn = () => {
-    Animated.timing(scale, {
-      toValue: 0.98,
-      duration: 100,
+    Animated.spring(scale, {
+      toValue: motion.scale.buttonPress,
       useNativeDriver: true,
+      ...motion.spring.press,
     }).start();
   };
 
   const onPressOut = () => {
-    Animated.timing(scale, {
+    Animated.spring(scale, {
       toValue: 1,
-      duration: 120,
       useNativeDriver: true,
+      ...motion.spring.press,
     }).start();
   };
 

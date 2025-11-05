@@ -19,9 +19,9 @@ export interface ErrorStateProps {
 }
 
 export const ErrorState = ({
-  title = 'Something went wrong',
-  message = 'We encountered an error. Please try again.',
-  retryLabel = 'Try Again',
+  title = 'something went wrong',
+  message = 'we encountered an error. please try again.',
+  retryLabel = 'try again',
   onRetry,
   className = '',
 }: ErrorStateProps) => {

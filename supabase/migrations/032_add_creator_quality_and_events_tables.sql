@@ -94,3 +94,5 @@ COMMENT ON TABLE public.engagement_events IS 'Raw engagement events for FYP algo
 COMMENT ON COLUMN public.engagement_events.event_type IS 'Type of engagement: impression, dwell, save, like, cook, cart, feedback, hide, report';
 COMMENT ON COLUMN public.engagement_events.satisfaction_rating IS 'Post-cook satisfaction feedback (1-5)';
 
+
+

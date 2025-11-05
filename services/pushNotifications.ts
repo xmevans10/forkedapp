@@ -339,6 +339,8 @@ export async function scheduleLocalNotification(
 
 /**
  * Cancel a scheduled notification
+ * Note: Currently unused but kept for future scheduled notification features
+ * (e.g., meal reminders, cooking timers)
  */
 export async function cancelScheduledNotification(identifier: string): Promise<void> {
   if (!NOTIFICATIONS_AVAILABLE) {

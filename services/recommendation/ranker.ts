@@ -98,10 +98,11 @@ export function computeRankingScore(
 }
 
 /**
- * Rank recipes with user features
+ * Rank recipes with user features (internal-only)
  * Returns sorted recipes by score
+ * Used internally by scoreAndRankCandidates - not part of public API
  */
-export async function rankRecipes(
+async function rankRecipes(
   userFeatures: UserFeatureVector | null,
   recipeIds: UUID[],
   limit: number = 50
@@ -306,4 +307,6 @@ export async function scoreAndRankCandidates(
     return candidateIds.slice(0, sessionSize);
   }
 }
+
+
 

@@ -9,9 +9,7 @@ import { uploadAvatar, uploadCover } from '@services/user';
 import type { UserUpdate } from '@types';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
-import * as ImageManipulator from 'expo-image-manipulator';
-import { File } from 'expo-file-system';
+import { pickAndCompressImage, uriToBlob } from '@utils/imagePickerCompat';
 
 export default function EditProfileScreen() {
   const { colors } = useTheme();
@@ -26,70 +24,28 @@ export default function EditProfileScreen() {
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
 
-  const pickImage = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Permission needed', 'Please allow access to your photos');
-      return;
-    }
-    
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
-    
-    if (!result.canceled) {
-      try {
-        const compressed = await ImageManipulator.manipulateAsync(
-          result.assets[0].uri,
-          [{ resize: { width: 800, height: 800 } }],
-          { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG }
-        );
-        setAvatarUri(compressed.uri);
-      } catch (error) {
-        Alert.alert('Error', 'Failed to process image');
-      }
+  const handleSelectAvatar = async () => {
+    const uri = await pickAndCompressImage({ aspect: [1, 1] });
+    if (uri) {
+      setAvatarUri(uri);
     }
   };
 
-  const pickBannerImage = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Permission needed', 'Please allow access to your photos');
-      return;
-    }
-    
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [3, 1],
-      quality: 0.8,
-    });
-    
-    if (!result.canceled) {
-      try {
-        const compressed = await ImageManipulator.manipulateAsync(
-          result.assets[0].uri,
-          [],
-          { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG }
-        );
-        setBannerUri(compressed.uri);
-      } catch (error) {
-        Alert.alert('Error', 'Failed to process image');
-      }
+  const handleSelectBanner = async () => {
+    const uri = await pickAndCompressImage({ aspect: [3, 1] });
+    if (uri) {
+      setBannerUri(uri);
     }
   };
 
   const handleSave = async () => {
     if (!displayName.trim() || !username.trim()) {
-      Alert.alert('Error', 'Display name and username are required');
+      Alert.alert('error', 'display name and username are required');
       return;
     }
 
     if (!user?.id) {
-      Alert.alert('Error', 'User not found');
+      Alert.alert('error', 'user not found');
       return;
     }
 
@@ -99,20 +55,14 @@ export default function EditProfileScreen() {
       if (avatarUri) {
         setIsUploadingAvatar(true);
         try {
-          // Read the file using new Expo FileSystem API
-          const file = new File(avatarUri);
-          const base64 = file.base64Sync();
-
-          // Convert base64 to blob
-          const blob = new Blob([Uint8Array.from(atob(base64), c => c.charCodeAt(0))], {
-            type: 'image/jpeg',
-          });
+          // Convert file URI to Uint8Array for upload (works cross-platform)
+          const blob = await uriToBlob(avatarUri);
 
           // Upload avatar
           const { data: avatarUrl, error: uploadError } = await uploadAvatar(user.id, blob);
 
           if (uploadError) {
-            Alert.alert('Error', 'Failed to upload avatar: ' + uploadError.message);
+            Alert.alert('error', 'failed to upload avatar: ' + uploadError.message);
             setIsUploadingAvatar(false);
             setIsLoading(false);
             return;
@@ -122,7 +72,7 @@ export default function EditProfileScreen() {
           setIsUploadingAvatar(false);
         } catch (error) {
           console.error('Avatar upload error:', error);
-          Alert.alert('Error', 'Failed to upload avatar');
+          Alert.alert('error', 'failed to upload avatar');
           setIsUploadingAvatar(false);
           setIsLoading(false);
           return;
@@ -133,20 +83,14 @@ export default function EditProfileScreen() {
       if (bannerUri) {
         setIsUploadingBanner(true);
         try {
-          // Read the file using new Expo FileSystem API
-          const file = new File(bannerUri);
-          const base64 = file.base64Sync();
-
-          // Convert base64 to blob
-          const blob = new Blob([Uint8Array.from(atob(base64), c => c.charCodeAt(0))], {
-            type: 'image/jpeg',
-          });
+          // Convert file URI to Uint8Array for upload (works cross-platform)
+          const blob = await uriToBlob(bannerUri);
 
           // Upload cover/banner
           const { data: coverUrl, error: uploadError } = await uploadCover(user.id, blob);
 
           if (uploadError) {
-            Alert.alert('Error', 'Failed to upload banner: ' + uploadError.message);
+            Alert.alert('error', 'failed to upload banner: ' + uploadError.message);
             setIsUploadingBanner(false);
             setIsLoading(false);
             return;
@@ -156,7 +100,7 @@ export default function EditProfileScreen() {
           setIsUploadingBanner(false);
         } catch (error) {
           console.error('Banner upload error:', error);
-          Alert.alert('Error', 'Failed to upload banner');
+          Alert.alert('error', 'failed to upload banner');
           setIsUploadingBanner(false);
           setIsLoading(false);
           return;
@@ -174,14 +118,14 @@ export default function EditProfileScreen() {
 
       if (result.error) {
         console.error('Update failed:', result.error);
-        Alert.alert('Error', result.error.message || 'Failed to update profile. Please try again.');
+        Alert.alert('error', result.error.message || 'failed to update profile. please try again.');
       } else {
-        Alert.alert('Success', 'Profile updated successfully!', [
-          { text: 'OK', onPress: () => router.back() }
+        Alert.alert('success', 'profile updated successfully!', [
+          { text: 'ok', onPress: () => router.back() }
         ]);
       }
     } catch (error) {
-      Alert.alert('Error', 'Failed to update profile. Please try again.');
+      Alert.alert('error', 'failed to update profile. please try again.');
     } finally {
       setIsLoading(false);
       setIsUploadingAvatar(false);
@@ -200,7 +144,7 @@ export default function EditProfileScreen() {
             <Ionicons name="arrow-back" size={24} color={colors.text} />
           </TouchableOpacity>
           <Text size="lg" weight="bold" style={{ color: colors.text }}>
-            Edit Profile
+            edit profile
           </Text>
         </View>
 
@@ -242,11 +186,11 @@ export default function EditProfileScreen() {
           </View>
           <TouchableOpacity 
             style={{ alignItems: 'center' }} 
-            onPress={pickBannerImage}
+            onPress={handleSelectBanner}
             disabled={isUploadingBanner}
           >
             <Text size="sm" style={{ color: isUploadingBanner ? colors.textSecondary : colors.accentPrimary }}>
-              {isUploadingBanner ? 'Uploading...' : 'Change Banner'}
+              {isUploadingBanner ? 'uploading...' : 'change banner'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -260,11 +204,11 @@ export default function EditProfileScreen() {
           />
           <TouchableOpacity 
             style={{ marginTop: 12 }} 
-            onPress={pickImage}
+            onPress={handleSelectAvatar}
             disabled={isUploadingAvatar}
           >
             <Text size="sm" style={{ color: isUploadingAvatar ? colors.textSecondary : colors.accentPrimary }}>
-              {isUploadingAvatar ? 'Uploading...' : 'Change Photo'}
+              {isUploadingAvatar ? 'uploading...' : 'change photo'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -273,35 +217,35 @@ export default function EditProfileScreen() {
         <View style={{ paddingHorizontal: 20 }}>
           <View style={{ marginBottom: 20 }}>
             <Text size="sm" weight="bold" style={{ color: colors.text, marginBottom: 8 }}>
-              Display Name
+              display name
             </Text>
             <Input
               value={displayName}
               onChangeText={setDisplayName}
-              placeholder="Enter your display name"
+              placeholder="enter your display name"
             />
           </View>
 
           <View style={{ marginBottom: 20 }}>
             <Text size="sm" weight="bold" style={{ color: colors.text, marginBottom: 8 }}>
-              Username
+              username
             </Text>
             <Input
               value={username}
               onChangeText={setUsername}
-              placeholder="Enter your username"
+              placeholder="enter your username"
               autoCapitalize="none"
             />
           </View>
 
           <View style={{ marginBottom: 32 }}>
             <Text size="sm" weight="bold" style={{ color: colors.text, marginBottom: 8 }}>
-              Bio
+              bio
             </Text>
             <Input
               value={bio}
               onChangeText={setBio}
-              placeholder="Tell us about yourself"
+              placeholder="tell us about yourself"
               multiline
               numberOfLines={3}
               style={{ height: 80, textAlignVertical: 'top' }}
@@ -315,7 +259,7 @@ export default function EditProfileScreen() {
             disabled={isLoading || isUploadingAvatar || isUploadingBanner}
             style={{ marginBottom: 20 }}
           >
-            {isUploadingAvatar ? 'Uploading Avatar...' : isUploadingBanner ? 'Uploading Banner...' : isLoading ? 'Saving...' : 'Save Changes'}
+            {isUploadingAvatar ? 'uploading avatar...' : isUploadingBanner ? 'uploading banner...' : isLoading ? 'saving...' : 'save changes'}
           </Button>
         </View>
       </ScrollView>

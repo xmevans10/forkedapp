@@ -16,3 +16,4 @@ export * from './pushNotifications';
 export * from './cleanup';
 export * from './subscriptionState';
 export * from './userQuota';
+export * from './secureStorage';

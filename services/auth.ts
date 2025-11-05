@@ -1,11 +1,18 @@
 import { supabase } from './supabase';
 import type { User, UserUpdate } from '@types';
+import type { Session } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { makeRedirectUri } from 'expo-auth-session';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import {
+  saveAuthToken,
+  saveRefreshToken,
+  saveSessionMetadata,
+  clearSessionStorage,
+} from './secureStorage';
 
 export interface SignUpCredentials {
   email: string;
@@ -23,6 +30,18 @@ export interface AuthResponse {
   user: User | null;
   error: Error | null;
 }
+
+const persistSessionCredentials = async (session: Session | null | undefined) => {
+  if (!session) {
+    return;
+  }
+
+  await Promise.allSettled([
+    saveAuthToken(session.access_token),
+    session.refresh_token ? saveRefreshToken(session.refresh_token) : Promise.resolve(),
+    saveSessionMetadata(session),
+  ]);
+};
 
 /**
  * Sign up a new user with email and password
@@ -59,6 +78,8 @@ export const signUp = async ({
     if (!authData.user) {
       return { user: null, error: new Error('User creation failed') };
     }
+
+    await persistSessionCredentials(authData.session);
 
     // 2. The user profile is automatically created via database trigger
     // Wait a moment and then fetch the profile
@@ -104,6 +125,8 @@ export const signIn = async ({
       return { user: null, error: new Error('Sign in failed') };
     }
 
+    await persistSessionCredentials(authData.session);
+
     // 2. Fetch user profile
     const { data: userData, error: userError } = await supabase
       .from('users')
@@ -138,12 +161,14 @@ export const signOut = async (): Promise<{ error: Error | null }> => {
 
     // Sign out from Supabase
     const { error } = await supabase.auth.signOut();
+    await clearSessionStorage();
     if (error) {
       return { error };
     }
     return { error: null };
   } catch (error) {
     console.error('Sign out error:', error);
+    await clearSessionStorage();
     return { error: error as Error };
   }
 };

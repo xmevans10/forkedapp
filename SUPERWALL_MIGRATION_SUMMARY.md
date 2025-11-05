@@ -30,8 +30,7 @@ Successfully migrated from a custom in-app paywall modal to **Superwall + Stripe
 **`app.config.ts`** - Added Superwall and Stripe keys to `extra`:
 ```typescript
 superwall: {
-  publicApiKeyIos: process.env.EXPO_PUBLIC_SUPERWALL_API_KEY_IOS,
-  publicApiKeyAndroid: process.env.EXPO_PUBLIC_SUPERWALL_API_KEY_ANDROID,
+  publicApiKey: process.env.EXPO_PUBLIC_SUPERWALL_API_KEY,
 },
 stripe: {
   publishableKey: process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY,
@@ -184,11 +183,8 @@ Key tests:
 ## Environment Variables Required
 
 ```bash
-EXPO_PUBLIC_SUPERWALL_API_KEY_IOS=<from-superwall-dashboard>
-EXPO_PUBLIC_SUPERWALL_API_KEY_ANDROID=<from-superwall-dashboard>
+EXPO_PUBLIC_SUPERWALL_API_KEY=<from-superwall-dashboard>
 EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=<from-stripe-dashboard>
-STRIPE_SECRET_KEY=<from-stripe-dashboard>
-STRIPE_WEBHOOK_SECRET=<from-stripe-dashboard>
 ```
 
 ---

@@ -1,0 +1,5 @@
+[functions.recipe-share]
+# Allow public access to this function (no authentication required)
+# This is needed for web crawlers (iMessage, Twitter, etc.) to access Open Graph meta tags
+verify_jwt = false
+

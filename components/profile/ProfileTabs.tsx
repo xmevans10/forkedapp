@@ -52,7 +52,7 @@ export function ProfileTabs({
         onPress={handleRecipesPress}
         accessibilityRole="tab"
         accessibilityState={{ selected: activeTab === 'recipes' }}
-        accessibilityLabel="My Recipes, tab 1 of 2"
+        accessibilityLabel="my recipes, tab 1 of 2"
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Ionicons
@@ -84,7 +84,7 @@ export function ProfileTabs({
         onPress={handleLikedPress}
         accessibilityRole="tab"
         accessibilityState={{ selected: activeTab === 'liked' }}
-        accessibilityLabel="Liked, tab 2 of 2"
+        accessibilityLabel="liked, tab 2 of 2"
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Ionicons
@@ -99,13 +99,15 @@ export function ProfileTabs({
               color: activeTab === 'liked' ? colors.brandPrimaryDark : colors.textSecondary,
             }}
           >
-            Liked
+            liked
           </Text>
         </View>
       </TouchableOpacity>
     </View>
   );
 }
+
+
 
 
 

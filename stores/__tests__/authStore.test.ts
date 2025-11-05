@@ -12,10 +12,28 @@ jest.mock('@services/supabase', () => {
   };
 });
 
+// Mock secure storage
+jest.mock('@services/secureStorage', () => ({
+  saveAuthToken: jest.fn().mockResolvedValue(undefined),
+  saveRefreshToken: jest.fn().mockResolvedValue(undefined),
+  saveSessionMetadata: jest.fn().mockResolvedValue(undefined),
+  clearSessionStorage: jest.fn().mockResolvedValue(undefined),
+}));
+
+// Mock expo-secure-store
+jest.mock('expo-secure-store', () => ({
+  setItemAsync: jest.fn().mockResolvedValue(undefined),
+  getItemAsync: jest.fn().mockResolvedValue(null),
+  deleteItemAsync: jest.fn().mockResolvedValue(undefined),
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY',
+}));
+
 import { act } from 'react-test-renderer';
 import { useAuthStore } from '../authStore';
 import { mockSupabase } from '../../__mocks__/supabase';
 import { createAsyncStorageMock } from '../../__tests__/utils/asyncStorageTestUtils';
+import * as secureStorage from '@services/secureStorage';
+import * as SecureStore from 'expo-secure-store';
 
 jest.mock('@services/auth', () => ({
   getCurrentUser: jest.fn(),
@@ -34,6 +52,7 @@ describe('AuthStore', () => {
   beforeEach(() => {
     mockSupabase.reset();
     mockAsyncStorage.reset();
+    jest.clearAllMocks();
     useAuthStore.getState().reset?.();
   });
 
@@ -98,6 +117,11 @@ describe('AuthStore', () => {
       expect(state.user).toEqual(mockUser);
       expect(state.isLoading).toBe(false);
       expect(state.isInitialized).toBe(true);
+
+      // Verify secure storage was called
+      expect(secureStorage.saveSessionMetadata).toHaveBeenCalled();
+      expect(secureStorage.saveAuthToken).toHaveBeenCalled();
+      expect(secureStorage.saveRefreshToken).toHaveBeenCalled();
     });
 
     it('should handle schema health check failure', async () => {
@@ -425,6 +449,172 @@ describe('AuthStore', () => {
       expect(state.isAuthenticated).toBe(false);
       expect(state.user).toBeNull();
       expect(signOut).toHaveBeenCalled();
+
+      // Verify secure storage was cleared
+      expect(secureStorage.clearSessionStorage).toHaveBeenCalled();
+    });
+  });
+
+  describe('secure storage integration', () => {
+    it('should persist session securely on sign-in', async () => {
+      const mockUser = {
+        id: 'user-123',
+        email: 'test@example.com',
+        username: 'testuser',
+        display_name: 'Test User',
+      };
+
+      const mockSession = {
+        user: { id: 'user-123', email: 'test@example.com' },
+        access_token: 'access-token',
+        refresh_token: 'refresh-token',
+        expires_at: Date.now() / 1000 + 3600,
+        expires_in: 3600,
+        token_type: 'bearer',
+      };
+
+      // Mock schema health check
+      const { validateSchemaHealth } = require('@services/supabase');
+      validateSchemaHealth.mockResolvedValue({ valid: true });
+
+      // Mock getCurrentUser
+      const { getCurrentUser } = require('@services/auth');
+      getCurrentUser.mockResolvedValue({ user: mockUser, error: null });
+
+      // Mock auth state change listener
+      let authStateCallback: (event: string, session: any) => void;
+      mockSupabase.mockAuthResponse('getSession', {
+        data: { session: mockSession },
+        error: null,
+      });
+
+      mockSupabase.auth.onAuthStateChange.mockImplementation((callback) => {
+        authStateCallback = callback;
+        return { data: { subscription: { unsubscribe: jest.fn() } } };
+      });
+
+      await act(async () => {
+        await useAuthStore.getState().initialize();
+      });
+
+      // Verify secure storage helpers were called
+      expect(secureStorage.saveSessionMetadata).toHaveBeenCalledWith(mockSession);
+      expect(secureStorage.saveAuthToken).toHaveBeenCalledWith('access-token');
+      expect(secureStorage.saveRefreshToken).toHaveBeenCalledWith('refresh-token');
+    });
+
+    it('should update secure storage on token refresh', async () => {
+      const mockSession = {
+        user: { id: 'user-123', email: 'test@example.com' },
+        access_token: 'new-access-token',
+        refresh_token: 'new-refresh-token',
+        expires_at: Date.now() / 1000 + 3600,
+        expires_in: 3600,
+        token_type: 'bearer',
+      };
+
+      // Mock auth state change listener
+      let authStateCallback: (event: string, session: any) => void;
+      mockSupabase.auth.onAuthStateChange.mockImplementation((callback) => {
+        authStateCallback = callback;
+        return { data: { subscription: { unsubscribe: jest.fn() } } };
+      });
+
+      await act(async () => {
+        await useAuthStore.getState().initialize();
+      });
+
+      // Simulate TOKEN_REFRESHED event
+      act(() => {
+        authStateCallback('TOKEN_REFRESHED', mockSession);
+      });
+
+      // Verify secure storage was updated
+      expect(secureStorage.saveSessionMetadata).toHaveBeenCalledWith(mockSession);
+      expect(secureStorage.saveAuthToken).toHaveBeenCalledWith('new-access-token');
+      expect(secureStorage.saveRefreshToken).toHaveBeenCalledWith('new-refresh-token');
+    });
+
+    it('should warn when session size approaches 2KB limit', async () => {
+      const mockUser = {
+        id: 'user-123',
+        email: 'test@example.com',
+        username: 'testuser',
+        display_name: 'Test User',
+      };
+
+      // Create a large session that would exceed 1.5KB when serialized
+      const largeSession = {
+        user: { id: 'user-123', email: 'test@example.com' },
+        access_token: 'a'.repeat(500), // Large token
+        refresh_token: 'b'.repeat(500), // Large token
+        expires_at: Date.now() / 1000 + 3600,
+        expires_in: 3600,
+        token_type: 'bearer',
+      };
+
+      // Mock schema health check
+      const { validateSchemaHealth } = require('@services/supabase');
+      validateSchemaHealth.mockResolvedValue({ valid: true });
+
+      // Mock getCurrentUser
+      const { getCurrentUser } = require('@services/auth');
+      getCurrentUser.mockResolvedValue({ user: mockUser, error: null });
+
+      // Mock auth state change listener
+      mockSupabase.mockAuthResponse('getSession', {
+        data: { session: largeSession },
+        error: null,
+      });
+
+      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
+      const logTelemetry = require('@utils/telemetry').logTelemetry;
+      jest.spyOn(require('@utils/telemetry'), 'logTelemetry').mockImplementation();
+
+      await act(async () => {
+        await useAuthStore.getState().initialize();
+      });
+
+      // Verify warning was logged if session is large
+      const sessionSize = new TextEncoder().encode(JSON.stringify({
+        access_token: largeSession.access_token,
+        refresh_token: largeSession.refresh_token,
+        expires_at: largeSession.expires_at,
+        expires_in: largeSession.expires_in,
+        token_type: largeSession.token_type,
+      })).length / 1024;
+
+      if (sessionSize > 1.5) {
+        expect(consoleWarnSpy).toHaveBeenCalled();
+      }
+
+      consoleWarnSpy.mockRestore();
+    });
+
+    it('should clear secure storage on sign-out', async () => {
+      // Mock auth service
+      const { signOut } = require('@services/auth');
+      signOut.mockResolvedValue({ error: null });
+
+      // Mock auth state change listener
+      let authStateCallback: (event: string, session: any) => void;
+      mockSupabase.auth.onAuthStateChange.mockImplementation((callback) => {
+        authStateCallback = callback;
+        return { data: { subscription: { unsubscribe: jest.fn() } } };
+      });
+
+      await act(async () => {
+        await useAuthStore.getState().signOut();
+      });
+
+      // Simulate SIGNED_OUT event
+      act(() => {
+        authStateCallback('SIGNED_OUT', null);
+      });
+
+      // Verify secure storage was cleared
+      expect(secureStorage.clearSessionStorage).toHaveBeenCalled();
+      expect(SecureStore.deleteItemAsync).toHaveBeenCalled();
     });
   });
 

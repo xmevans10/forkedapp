@@ -8,6 +8,12 @@ import { setSentryUser, clearSentryUser } from '@services/sentry';
 import type { User } from '@types';
 import type { Session } from '@supabase/supabase-js';
 import { logTelemetry } from '@utils/telemetry';
+import { 
+  saveAuthToken, 
+  saveRefreshToken, 
+  saveSessionMetadata, 
+  clearSessionStorage 
+} from '@services/secureStorage';
 
 const SESSION_KEY = 'auth-session';
 
@@ -24,6 +30,29 @@ const trimSessionForStorage = (session: Session): any => {
     token_type: session.token_type,
     // Omit: user object (can be refetched), provider metadata, etc.
   };
+};
+
+const persistSessionSecurely = async (session: Session) => {
+  await Promise.allSettled([
+    saveSessionMetadata(session),
+    saveAuthToken(session.access_token),
+    session.refresh_token ? saveRefreshToken(session.refresh_token) : Promise.resolve(),
+  ]);
+
+  const trimmedSession = trimSessionForStorage(session);
+  const sessionStr = JSON.stringify(trimmedSession);
+  const sessionSizeKB = new TextEncoder().encode(sessionStr).length / 1024;
+
+  if (sessionSizeKB > 1.5) {
+    console.warn(
+      `[Auth Store] Trimmed session payload is ${sessionSizeKB.toFixed(
+        2
+      )} KB (approaching 2 KB SecureStore limit)`
+    );
+    logTelemetry('securestore_payload_warning', { size_kb: sessionSizeKB, trimmed: true });
+  }
+
+  await SecureStore.setItemAsync(SESSION_KEY, sessionStr);
 };
 
 interface AuthState {
@@ -163,17 +192,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
 
         // 6. Persist session (trimmed to fit SecureStore 2KB limit)
-        const trimmedSession = trimSessionForStorage(session);
-        const sessionStr = JSON.stringify(trimmedSession);
-        const sessionSizeKB = new TextEncoder().encode(sessionStr).length / 1024;
-        
-        if (sessionSizeKB > 1.5) {
-          console.warn(`[Auth Store] Trimmed session payload is ${sessionSizeKB.toFixed(2)} KB (approaching 2 KB SecureStore limit)`);
-          logTelemetry('securestore_payload_warning', { size_kb: sessionSizeKB, trimmed: true });
-        } else {
-        }
-        
-        await SecureStore.setItemAsync(SESSION_KEY, sessionStr);
+        await persistSessionSecurely(session);
       } else {
         // No session - check AsyncStorage for local onboarding completion
         const localOnboarding = await AsyncStorage.getItem('hasCompletedOnboarding');
@@ -255,21 +274,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             setSentryUser(user.id, session.user.email, user.username);
             
             // Persist session (trimmed to fit SecureStore 2KB limit)
-            const trimmedSession = trimSessionForStorage(session);
-            const sessionStr = JSON.stringify(trimmedSession);
-            const sessionSizeKB = new TextEncoder().encode(sessionStr).length / 1024;
-            
-            if (sessionSizeKB > 1.5) {
-              console.warn(`[Auth Store] Trimmed session payload is ${sessionSizeKB.toFixed(2)} KB (approaching 2 KB SecureStore limit)`);
-              logTelemetry('securestore_payload_warning', { size_kb: sessionSizeKB, trimmed: true });
-            }
-            
-            await SecureStore.setItemAsync(SESSION_KEY, sessionStr);
+            await persistSessionSecurely(session);
           }
         } else if (event === 'SIGNED_OUT') {
           set({ session: null, user: null, isAuthenticated: false, isLoading: false });
           clearSentryUser();
+          await clearSessionStorage();
           await SecureStore.deleteItemAsync(SESSION_KEY);
+        } else if (event === 'TOKEN_REFRESHED' && session) {
+          set({ session });
+          await persistSessionSecurely(session);
         } else if (event === 'USER_UPDATED' && session) {
           const { user, error } = await authService.getCurrentUser();
           if (!error && user) {
@@ -444,6 +458,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
 
       // Clear persisted session
+      await clearSessionStorage();
       await SecureStore.deleteItemAsync(SESSION_KEY);
     } catch (error) {
       console.error('Sign out error:', error);

@@ -9,4 +9,5 @@
 | [scripts/cleanup-recipes.ts](../../scripts/cleanup-recipes.ts) | Maintenance tool to prune invalid or duplicate recipes. | Uses service helpers; expects service role key. |
 | [scripts/update-unlimited-credits.ts](../../scripts/update-unlimited-credits.ts) | Grants unlimited quota to specified users. | Interacts with Supabase quota tables. |
 | [scripts/deploy-bot-function.sh](../../scripts/deploy-bot-function.sh) | Deploys Supabase `bot-recipe-poster` Edge Function without JWT requirement. | Useful for GitHub Actions cron jobs. |
+| [scripts/audit-call-graph.js](../../scripts/audit-call-graph.js) | Builds export usage map using TypeScript compiler API. | Outputs JSON with export declarations and reference counts. Run with `node scripts/audit-call-graph.js [output-path]` (defaults to `.audit/call-graph-unused.json`). Compare output between audits to track unused exports. |
 | [scripts/tsconfig.json](../../scripts/tsconfig.json) | ts-node config for scripts (CommonJS + path aliases). | Mirrors project aliases for CLI compatibility. |

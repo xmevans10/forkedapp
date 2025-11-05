@@ -3,10 +3,13 @@ import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Badge } from '@components/base';
 import { useNotificationStore } from '@stores/notificationStore';
+import { memo } from 'react';
 
 // Component for notifications tab with badge
-const NotificationsTabIcon = ({ color, focused }: { color: string; focused: boolean }) => {
-  const { unreadCount } = useNotificationStore();
+// Memoized to prevent infinite re-renders when used in tabBarIcon
+const NotificationsTabIcon = memo(({ color, focused }: { color: string; focused: boolean }) => {
+  // Use selector to only subscribe to unreadCount changes, not all store updates
+  const unreadCount = useNotificationStore((state) => state.unreadCount);
   
   return (
     <View style={{ position: 'relative' }}>
@@ -18,7 +21,9 @@ const NotificationsTabIcon = ({ color, focused }: { color: string; focused: bool
       {unreadCount > 0 && <Badge count={unreadCount} />}
     </View>
   );
-};
+});
+
+NotificationsTabIcon.displayName = 'NotificationsTabIcon';
 
 export default function TabLayout() {
   return (

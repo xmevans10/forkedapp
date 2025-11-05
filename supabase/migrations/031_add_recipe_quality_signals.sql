@@ -70,3 +70,5 @@ COMMENT ON COLUMN public.recipes.safety_flags IS 'Array of safety/integrity flag
 COMMENT ON COLUMN public.recipes.originality_score IS 'Score indicating originality vs. reposts (0-1)';
 COMMENT ON COLUMN public.recipes.engagement_decay_last_updated_at IS 'Timestamp for engagement decay calculation in ranking';
 
+
+

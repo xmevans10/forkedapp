@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { usePlacement } from 'expo-superwall';
 import { useAuthStore } from '@stores/authStore';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function SettingsIndexScreen() {
   const { colors } = useTheme();
@@ -168,6 +169,28 @@ export default function SettingsIndexScreen() {
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+            </TouchableOpacity>
+
+            {/* Test Onboarding (Dev Only) */}
+            <TouchableOpacity
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.backgroundSecondary, borderRadius: 8, marginBottom: 12 }}
+              onPress={async () => {
+                // Set a flag to bypass onboarding redirect checks
+                console.log('[Settings] Setting forceOnboarding flag...');
+                await AsyncStorage.setItem('forceOnboarding', 'true');
+                const verify = await AsyncStorage.getItem('forceOnboarding');
+                console.log('[Settings] Flag set, verified:', verify);
+                console.log('[Settings] Navigating to /onboarding...');
+                router.push('/onboarding');
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Ionicons name="play-circle-outline" size={20} color={colors.accentPrimary} style={{ marginRight: 12 }} />
+                <Text size="sm" weight="bold" style={{ color: colors.accentPrimary }}>
+                  test onboarding
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={colors.accentPrimary} />
             </TouchableOpacity>
 
             {/* Migration Test (Dev Only) */}

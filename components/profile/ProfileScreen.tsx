@@ -1,9 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { View, TouchableOpacity, RefreshControl, Alert, Animated, Platform, Easing } from 'react-native';
+import { View, TouchableOpacity, RefreshControl, Alert, Animated, Share, Platform } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { Text, Avatar, Button, Skeleton, ErrorState } from '@components/base';
 import { RecipeCard } from '@components/recipe';
@@ -11,7 +10,6 @@ import { ProfileSections, type ProfileSection } from './ProfileSections';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
 import type { User, UserStats } from '@types';
-import * as Sharing from 'expo-sharing';
 
 interface ProfileScreenProps {
   profileUser: User | null;
@@ -79,56 +77,85 @@ export function ProfileScreen({
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [isShareLoading, setIsShareLoading] = useState(false);
-  const [upgradeWidth, setUpgradeWidth] = useState(0);
-  const shineAnim = useRef(new Animated.Value(0)).current;
-  const shineLoopRef = useRef<Animated.CompositeAnimation | null>(null);
+  
+  // Button animations
+  const upgradeButtonScale = useRef(new Animated.Value(1)).current;
+  const settingsButtonScale = useRef(new Animated.Value(1)).current;
+  const shareButtonScale = useRef(new Animated.Value(1)).current;
 
-  // Ensure animation always runs and restarts when visibility changes
-  useEffect(() => {
-    if (shineLoopRef.current) {
-      shineLoopRef.current.stop();
-      shineLoopRef.current = null;
-    }
+  const handleUpgradePressIn = () => {
+    Animated.spring(upgradeButtonScale, {
+      toValue: 0.92,
+      useNativeDriver: true,
+      speed: 20,
+      bounciness: 5,
+    }).start();
+  };
 
-    // 33% faster sweep (1200ms) and ~16% less frequent overall (add ~700ms pause)
-    const SWEEP_DURATION_MS = 1200;
-    const PAUSE_MS = 700;
+  const handleUpgradePressOut = () => {
+    Animated.spring(upgradeButtonScale, {
+      toValue: 1,
+      useNativeDriver: true,
+      speed: 20,
+      bounciness: 5,
+    }).start();
+  };
 
-    shineAnim.setValue(0);
-    shineLoopRef.current = Animated.loop(
-      Animated.sequence([
-        Animated.timing(shineAnim, {
-          toValue: 1,
-          duration: SWEEP_DURATION_MS,
-          easing: Easing.linear,
-          useNativeDriver: true,
-          isInteraction: false,
-        }),
-        Animated.delay(PAUSE_MS),
-      ]),
-      { resetBeforeIteration: true }
-    );
-    shineLoopRef.current.start();
+  const handleSettingsPressIn = () => {
+    Animated.spring(settingsButtonScale, {
+      toValue: 0.92,
+      useNativeDriver: true,
+      speed: 20,
+      bounciness: 5,
+    }).start();
+  };
 
-    return () => {
-      if (shineLoopRef.current) shineLoopRef.current.stop();
-    };
-  }, []);
+  const handleSettingsPressOut = () => {
+    Animated.spring(settingsButtonScale, {
+      toValue: 1,
+      useNativeDriver: true,
+      speed: 20,
+      bounciness: 5,
+    }).start();
+  };
+
+  const handleSharePressIn = () => {
+    Animated.spring(shareButtonScale, {
+      toValue: 0.92,
+      useNativeDriver: true,
+      speed: 20,
+      bounciness: 5,
+    }).start();
+  };
+
+  const handleSharePressOut = () => {
+    Animated.spring(shareButtonScale, {
+      toValue: 1,
+      useNativeDriver: true,
+      speed: 20,
+      bounciness: 5,
+    }).start();
+  };
 
   const handleShareProfile = async () => {
-    if (!profileUser) return;
+    if (!profileUser?.username) return;
     try {
       setIsShareLoading(true);
       const shareText = `Check out ${profileUser?.display_name || profileUser?.username}'s recipes on Forked! They have ${stats?.recipes_count || 0} amazing recipes.`;
-      const shareUrl = `https://forked.app/user/${profileUser?.username}`;
+      const shareUrl = `https://forked.app/user/${profileUser.username}`;
       
       if (Platform.OS === 'ios') {
-        await Sharing.shareAsync(shareUrl, {
-          mimeType: 'text/plain',
-          dialogTitle: 'Share Profile',
+        // iOS: Use url parameter for native link sharing with preview
+        await Share.share({
+          url: shareUrl,
+          message: shareText,
         });
       } else {
-        Alert.alert('Share Profile', `${shareText}\n\n${shareUrl}`);
+        // Android: Use message and title (Android doesn't support url parameter)
+        await Share.share({
+          message: `${shareText}\n\n${shareUrl}`,
+          title: `Share ${profileUser?.display_name || profileUser?.username}'s Profile`,
+        });
       }
     } catch (error) {
       console.error('Error sharing profile:', error);
@@ -217,14 +244,14 @@ export function ProfileScreen({
               </TouchableOpacity>
             )}
             <Text size="lg" weight="bold" style={{ color: colors.text }}>
-              Profile
+              profile
             </Text>
           </View>
 
           <ErrorState
-            title={error || 'User not found'}
-            message="This user may not exist or may have been removed."
-            retryLabel="Go Back"
+            title={error || 'user not found'}
+            message="this user may not exist or may have been removed."
+            retryLabel="go back"
             onRetry={() => showBackButton && router.back()}
           />
         </View>
@@ -329,44 +356,6 @@ export function ProfileScreen({
           gap: 8,
           zIndex: 20,
         }}>
-          {showUpgradeButton && !!onUpgradePress && (
-            <View
-              onLayout={(e) => setUpgradeWidth(e.nativeEvent.layout.width)}
-              style={{ position: 'relative', borderRadius: 24, overflow: 'hidden' }}
-            >
-              <Button variant="ghost" size="sm" onPress={onUpgradePress}>
-                upgrade to pro
-              </Button>
-              {/* Glimmer overlay */}
-              <Animated.View
-                pointerEvents="none"
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  bottom: 0,
-                  left: -64,
-                  width: 64,
-                  transform: [{
-                    translateX: shineAnim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0, upgradeWidth + 128],
-                    }),
-                  }],
-                }}
-              >
-                <LinearGradient
-                  colors={[
-                    'rgba(0,77,10,0)',
-                    'rgba(0,77,10,0.1)',
-                    'rgba(0,77,10,0)',
-                  ]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={{ flex: 1 }}
-                />
-              </Animated.View>
-            </View>
-          )}
           {showBackButton && (
             <TouchableOpacity 
               onPress={() => router.back()}
@@ -377,10 +366,10 @@ export function ProfileScreen({
                 alignItems: 'center',
                 borderRadius: 22,
               }}
-              accessible
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-            >
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel="go back"
+              >
               <Ionicons name="arrow-back" size={20} color={colors.background} style={{ textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }} />
             </TouchableOpacity>
           )}
@@ -416,42 +405,76 @@ export function ProfileScreen({
 
           {/* Settings and Share Icons */}
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-            {showSettingsButton && isViewingOwnProfile && (
+            {showUpgradeButton && !!onUpgradePress && (
               <TouchableOpacity
-                onPress={onSettingsPress}
+                onPress={onUpgradePress}
+                onPressIn={handleUpgradePressIn}
+                onPressOut={handleUpgradePressOut}
                 style={{ 
-                  minHeight: 44, 
-                  minWidth: 44, 
+                  paddingVertical: 4,
+                  paddingHorizontal: 8,
                   justifyContent: 'center', 
                   alignItems: 'center',
-                  borderRadius: 22,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: colors.accentPrimary,
                 }}
                 accessible
                 accessibilityRole="button"
-                accessibilityLabel="Settings"
+                accessibilityLabel="upgrade to pro"
               >
-                <Ionicons name="settings-outline" size={20} color={colors.text} />
+                <Animated.View style={{ transform: [{ scale: upgradeButtonScale }] }}>
+                  <Text size="xs" weight="bold" style={{ color: colors.accentPrimary }}>
+                    upgrade
+                  </Text>
+                </Animated.View>
               </TouchableOpacity>
             )}
 
+            {showSettingsButton && isViewingOwnProfile && (
+              <Animated.View style={{ transform: [{ scale: settingsButtonScale }] }}>
+                <TouchableOpacity
+                  onPress={onSettingsPress}
+                  onPressIn={handleSettingsPressIn}
+                  onPressOut={handleSettingsPressOut}
+                  style={{ 
+                    minHeight: 44, 
+                    minWidth: 44, 
+                    justifyContent: 'center', 
+                    alignItems: 'center',
+                    borderRadius: 22,
+                  }}
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityLabel="settings"
+                >
+                  <Ionicons name="settings-outline" size={20} color={colors.text} />
+                </TouchableOpacity>
+              </Animated.View>
+            )}
+
             {showShareButton && (
-              <TouchableOpacity
-                onPress={handleShareProfile}
-                disabled={isShareLoading}
-                style={{ 
-                  minHeight: 44, 
-                  minWidth: 44, 
-                  justifyContent: 'center', 
-                  alignItems: 'center',
-                  borderRadius: 22,
-                  opacity: isShareLoading ? 0.6 : 1,
-                }}
-                accessible
-                accessibilityRole="button"
-                accessibilityLabel="Share profile"
-              >
-                <Ionicons name="share-outline" size={20} color={colors.text} />
-              </TouchableOpacity>
+              <Animated.View style={{ transform: [{ scale: shareButtonScale }] }}>
+                <TouchableOpacity
+                  onPress={handleShareProfile}
+                  onPressIn={handleSharePressIn}
+                  onPressOut={handleSharePressOut}
+                  disabled={isShareLoading}
+                  style={{ 
+                    minHeight: 44, 
+                    minWidth: 44, 
+                    justifyContent: 'center', 
+                    alignItems: 'center',
+                    borderRadius: 22,
+                    opacity: isShareLoading ? 0.6 : 1,
+                  }}
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityLabel="share profile"
+                >
+                  <Ionicons name="share-outline" size={20} color={colors.text} />
+                </TouchableOpacity>
+              </Animated.View>
             )}
           </View>
         </View>
@@ -491,7 +514,7 @@ export function ProfileScreen({
           </Text>
           {profileUser.bio.length > 100 && (
             <Text size="xs" style={{ color: colors.accentPrimary, marginTop: SPACING_SM }}>
-              {isBioExpanded ? 'Show less' : 'More'}
+              {isBioExpanded ? 'show less' : 'more'}
             </Text>
           )}
         </TouchableOpacity>
@@ -502,7 +525,7 @@ export function ProfileScreen({
         paddingHorizontal: SPACING,
         flexDirection: 'row', 
         gap: 28, 
-        marginBottom: SPACING,
+        marginBottom: SPACING - 4,
         paddingBottom: SPACING,
         borderBottomWidth: 1,
         borderBottomColor: colors.border,
@@ -521,8 +544,8 @@ export function ProfileScreen({
             <Text size="lg" weight="bold" style={{ color: colors.text }}>
               {stats?.recipes_count ?? 0}
             </Text>
-            <Text size="xs" style={{ color: colors.textSecondary, marginTop: 2, textTransform: 'capitalize' }}>
-              Recipes
+            <Text size="xs" style={{ color: colors.textSecondary, marginTop: 2 }}>
+              recipes
             </Text>
           </TouchableOpacity>
         </Animated.View>
@@ -540,8 +563,8 @@ export function ProfileScreen({
             <Text size="lg" weight="bold" style={{ color: colors.text }}>
               {stats?.followers_count ?? 0}
             </Text>
-            <Text size="xs" style={{ color: colors.textSecondary, marginTop: 2, textTransform: 'capitalize' }}>
-              Followers
+            <Text size="xs" style={{ color: colors.textSecondary, marginTop: 2 }}>
+              followers
             </Text>
           </TouchableOpacity>
         </Animated.View>
@@ -559,8 +582,8 @@ export function ProfileScreen({
             <Text size="lg" weight="bold" style={{ color: colors.text }}>
               {stats?.following_count ?? 0}
             </Text>
-            <Text size="xs" style={{ color: colors.textSecondary, marginTop: 2, textTransform: 'capitalize' }}>
-              Following
+            <Text size="xs" style={{ color: colors.textSecondary, marginTop: 2 }}>
+              following
             </Text>
           </TouchableOpacity>
         </Animated.View>
@@ -587,15 +610,15 @@ export function ProfileScreen({
           }}>
             <Ionicons name="restaurant-outline" size={56} color={colors.textSecondary} style={{ opacity: 0.5, marginBottom: SPACING }} />
             <Text size="lg" weight="semibold" style={{ color: colors.text, textAlign: 'center' }}>
-              {activeSection === 'recipes' ? 'No recipes yet' : `No ${activeSection} yet`}
+              {activeSection === 'recipes' ? 'no recipes yet' : `no ${activeSection} yet`}
             </Text>
             <Text size="sm" style={{ color: colors.textSecondary, textAlign: 'center', marginTop: SPACING_SM, lineHeight: 20 }}>
               {isViewingOwnProfile 
                 ? activeSection === 'recipes' 
-                  ? 'Create your first recipe to get started!'
+                  ? 'create your first recipe to get started!'
                   : activeSection === 'remixes'
-                  ? 'You haven\'t remixed anything yet'
-                  : `You haven't ${activeSection} anything yet`
+                  ? 'you haven\'t remixed anything yet'
+                  : `you haven't ${activeSection} anything yet`
                 : `${profileUser?.display_name || profileUser?.username} hasn't shared anything in this section yet.`
               }
             </Text>

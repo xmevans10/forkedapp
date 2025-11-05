@@ -185,18 +185,25 @@ export function createGenerationSlice(
         let imageSkipReason: string | null = null;
         let imageRetryTime: number | null = null;
 
-        try {
-          // Use quota-checked image generation
-          const infographicResult = await generateRecipeImageWithQuotaCheck(user.id, recipe, options.imageStyle);
-          if (infographicResult.success && infographicResult.imageUrl) {
-            imageUrl = infographicResult.imageUrl;
-          } else {
-            imageSkipped = infographicResult.skipped || false;
-            imageSkipReason = infographicResult.reason || null;
-            imageRetryTime = infographicResult.nextRetryTime || null;
+        // Only generate image if imageEnabled is true (default: true)
+        if (options.imageEnabled !== false) {
+          try {
+            // Use quota-checked image generation
+            const infographicResult = await generateRecipeImageWithQuotaCheck(user.id, recipe, options.imageStyle);
+            if (infographicResult.success && infographicResult.imageUrl) {
+              imageUrl = infographicResult.imageUrl;
+            } else {
+              imageSkipped = infographicResult.skipped || false;
+              imageSkipReason = infographicResult.reason || null;
+              imageRetryTime = infographicResult.nextRetryTime || null;
+            }
+          } catch (imageError) {
+            // Continue without image - recipe is still valid
           }
-        } catch (imageError) {
-          // Continue without image - recipe is still valid
+        } else {
+          // User disabled image generation
+          imageSkipped = true;
+          imageSkipReason = 'user-disabled';
         }
 
         const completeRecipe = {
@@ -375,4 +382,6 @@ export function createGenerationSlice(
     },
   };
 }
+
+
 

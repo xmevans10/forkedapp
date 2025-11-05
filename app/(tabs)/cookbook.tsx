@@ -303,7 +303,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
       <SearchModal
         isVisible={isSearchModalOpen}
         onClose={() => setIsSearchModalOpen(false)}
-        placeholder="Search your recipes..."
+        placeholder="search your recipes..."
         searchType="cookbook"
       />
 

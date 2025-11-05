@@ -211,6 +211,12 @@ export const useRecipeStore = create<RecipeState>()(
       },
 
       generateRecipeWithImage: async (options: RecipeGenerationOptions & { originalRecipeId?: string }) => {
+        console.log('[RecipeStore] generateRecipeWithImage called', { 
+          prompt: options.prompt, 
+          imageStyle: options.imageStyle,
+          originalRecipeId: options.originalRecipeId 
+        });
+
         set({
           isGenerating: true,
           generationProgress: 0,
@@ -224,24 +230,42 @@ export const useRecipeStore = create<RecipeState>()(
         try {
           // Get user ID for quota check
           const user = useAuthStore.getState().user;
+          console.log('[RecipeStore] User state:', { userId: user?.id, isAuthenticated: !!user });
+          
           if (!user) {
+            console.error('[RecipeStore] No user found - cannot generate recipe');
             throw new Error('You must be logged in to generate recipes');
           }
 
           // Step 1: Generate recipe with quota check (0-40% progress)
+          console.log('[RecipeStore] Step 1: Starting recipe generation with quota check');
           set({ generationStep: GENERATION_STEPS[0] });
-          const recipe = await generateRecipeWithQuotaCheck(user.id, options);
+          
+          let recipe;
+          try {
+            recipe = await generateRecipeWithQuotaCheck(user.id, options);
+            console.log('[RecipeStore] Recipe generated successfully:', { 
+              title: recipe?.title, 
+              ingredientsCount: recipe?.ingredients?.length,
+              stepsCount: recipe?.steps?.length 
+            });
 
-          set({
-            currentRecipe: recipe,
-            generationProgress: 40,
-            generationStep: GENERATION_STEPS[1],
-          });
+            set({
+              currentRecipe: recipe,
+              generationProgress: 40,
+              generationStep: GENERATION_STEPS[1],
+            });
+          } catch (recipeError) {
+            console.error('[RecipeStore] Recipe generation failed:', recipeError);
+            throw recipeError;
+          }
 
           // Step 2: Enhance image prompt (40-60% progress)
+          console.log('[RecipeStore] Step 2: Enhancing image prompt');
           set({ generationStep: GENERATION_STEPS[2] });
 
           // Step 3: Generate infographic (60-90% progress) - Optional, non-blocking
+          console.log('[RecipeStore] Step 3: Generating infographic image');
           set({ generationStep: GENERATION_STEPS[3] });
           
           let imageUrl = '';
@@ -250,16 +274,27 @@ export const useRecipeStore = create<RecipeState>()(
           let imageRetryTime: number | null = null;
           
           try {
+            console.log('[RecipeStore] Starting image generation with quota check');
             // Use quota-checked image generation
             const infographicResult = await generateRecipeImageWithQuotaCheck(user.id, recipe, options.imageStyle);
+            console.log('[RecipeStore] Image generation result:', {
+              success: infographicResult.success,
+              hasImageUrl: !!infographicResult.imageUrl,
+              skipped: infographicResult.skipped,
+              reason: infographicResult.reason,
+            });
+            
             if (infographicResult.success && infographicResult.imageUrl) {
               imageUrl = infographicResult.imageUrl;
+              console.log('[RecipeStore] Image generated successfully:', imageUrl);
             } else {
               imageSkipped = infographicResult.skipped || false;
               imageSkipReason = infographicResult.reason || null;
               imageRetryTime = infographicResult.nextRetryTime || null;
+              console.log('[RecipeStore] Image generation skipped:', { imageSkipped, imageSkipReason, imageRetryTime });
             }
           } catch (imageError) {
+            console.error('[RecipeStore] Image generation error (non-fatal):', imageError);
             // Continue without image - recipe is still valid
           }
 
@@ -270,9 +305,15 @@ export const useRecipeStore = create<RecipeState>()(
             prompt: options.prompt, // Keep original prompt for reference/context
           };
 
+          console.log('[RecipeStore] Creating complete recipe object:', { 
+            title: completeRecipe.title,
+            hasImageUrl: !!completeRecipe.imageUrl 
+          });
+
           // Generate temp_id for sync tracking
           // (user already available from earlier check)
           const tempId = `${user?.id}_${Date.now()}`;
+          console.log('[RecipeStore] Generated temp_id for recipe:', tempId);
 
           set({
             currentRecipe: completeRecipe,
@@ -284,11 +325,14 @@ export const useRecipeStore = create<RecipeState>()(
             imageRetryTime,
           });
 
+          console.log('[RecipeStore] Recipe generation complete - saving to cookbook');
+
           // Save to generated recipes list (history)
           get().saveGeneratedRecipe(completeRecipe);
           
           // Save to cookbook with temp_id (optimistic)
           get().saveRecipeToCookbook(completeRecipe, tempId);
+          console.log('[RecipeStore] Recipe saved to cookbook with temp_id:', tempId);
 
           // Immediately attempt DB save (non-blocking)
           (async () => {
@@ -349,7 +393,13 @@ export const useRecipeStore = create<RecipeState>()(
 
         } catch (error) {
           // Handle error
-          console.error('Recipe generation failed:', error);
+          console.error('[RecipeStore] Recipe generation failed with error:', error);
+          console.error('[RecipeStore] Error details:', {
+            message: error instanceof Error ? error.message : String(error),
+            stack: error instanceof Error ? error.stack : undefined,
+            name: error instanceof Error ? error.name : undefined,
+          });
+          
           set({
             error: error instanceof Error ? error.message : 'Unknown error occurred',
             isGenerating: false,

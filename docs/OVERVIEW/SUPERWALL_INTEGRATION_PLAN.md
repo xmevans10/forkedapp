@@ -27,8 +27,7 @@ Copy-paste friendly end-to-end checklist with Expo setup, dashboard steps, and Q
 Add these to your `.env.local` or CI/CD secrets:
 
 ```bash
-EXPO_PUBLIC_SUPERWALL_API_KEY_IOS=<your-ios-public-key>
-EXPO_PUBLIC_SUPERWALL_API_KEY_ANDROID=<your-android-public-key>
+EXPO_PUBLIC_SUPERWALL_API_KEY=<your-superwall-public-key>
 EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=<your-stripe-publishable-key>
 STRIPE_SECRET_KEY=<your-stripe-secret-key>
 STRIPE_WEBHOOK_SECRET=<your-webhook-signing-secret>
@@ -48,9 +47,9 @@ STRIPE_WEBHOOK_SECRET=<your-webhook-signing-secret>
 
 ## 4) Superwall Dashboard Configuration
 
-1. **Create App** (iOS & Android)
-   - Copy Public API Keys for both platforms
-   - Add to environment variables (see section 2)
+1. **Create App** (for your app)
+   - Copy the Public API Key from Superwall dashboard
+   - Add to `EXPO_PUBLIC_SUPERWALL_API_KEY` environment variable
 
 2. **Create Products**
    - Either import from Stripe, or create Superwall products

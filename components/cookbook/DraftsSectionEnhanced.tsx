@@ -332,7 +332,7 @@ export function DraftsSectionEnhanced({
           value={searchQuery}
           onChangeText={setSearchQuery}
           onClear={() => setSearchQuery('')}
-          placeholder="Search drafts..."
+          placeholder="search drafts..."
           translucent={true}
           noMargin={true}
         />

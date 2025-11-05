@@ -1,0 +1,44 @@
+name: Unused Code Check
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+jobs:
+  unused-code:
+    name: Check for Unused Code
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+      
+      - name: Install dependencies
+        run: npm ci
+      
+      - name: Check for unused code
+        run: npm run lint:unused
+        continue-on-error: true
+        id: unused-check
+      
+      - name: Comment on PR (if applicable)
+        if: github.event_name == 'pull_request' && steps.unused-check.outcome == 'failure'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: '⚠️ Unused code detected. Run `npm run lint:unused` locally to see details. This check is non-blocking but should be reviewed.'
+            })
+

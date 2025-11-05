@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, SafeAreaView, Dimensions, FlatList, Pressable, Animated, ScrollView } from 'react-native';
+import { View, StyleSheet, SafeAreaView, Dimensions, FlatList, Pressable, Animated } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,8 +10,7 @@ import { spacing } from '@constants';
 import { colors } from '@constants/colors';
 import { Text, Logo } from '@components/base';
 import { RecipeCard, RecipeCardSkeleton, type Recipe } from '@components/recipe';
-import { getRecipeById, getUserRecipes as getUserRecipesService } from '@services/recipes';
-import { getUserByUsername } from '@services/user';
+import { getRecipeById } from '@services/recipes';
 import { logTelemetry } from '@utils/telemetry';
 import {
   requestNotificationPermissions,
@@ -23,7 +22,7 @@ import {
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-type SlideKey = 'welcome' | 'what-is-forked' | 'ai-share' | 'discover' | 'notifications' | 'get-started';
+type SlideKey = 'welcome' | 'ai-generate' | 'discover' | 'share' | 'notifications' | 'get-started';
 
 interface SlideConfig {
   key: SlideKey;
@@ -40,20 +39,42 @@ export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
   const [aiTypedOnce, setAiTypedOnce] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermissionStatus>('not-determined');
+  const [forceTest, setForceTest] = useState(false);
+  const [hasCheckedForceFlag, setHasCheckedForceFlag] = useState(false);
 
   const slides: SlideConfig[] = useMemo(
     () => [
-      { key: 'welcome', title: 'Welcome to Forked', subtitle: 'Discover, create, and share recipes you\'ll love.' },
-      { key: 'what-is-forked', title: 'Forked is your AI sous‑chef', subtitle: 'Fast, smart help for everyday cooking.' },
-      { key: 'ai-share', title: 'Generate recipes with AI', subtitle: 'Share to your network.' },
-      { key: 'discover', title: 'Discover delightful dishes', subtitle: 'See what the community is cooking.' },
-      { key: 'notifications', title: 'Stay connected', subtitle: 'Get notified about likes, comments, and new recipes.' },
+      { key: 'welcome', title: 'welcome to forked', subtitle: 'Your AI sous-chef for everyday cooking' },
+      { key: 'ai-generate', title: 'Generate recipes with AI', subtitle: 'Describe what you want, and we\'ll create it' },
+      { key: 'discover', title: 'Discover recipes made for you', subtitle: 'Your personalized feed learns what you love' },
+      { key: 'share', title: 'Share with your network', subtitle: 'Build your cookbook and inspire others' },
+      { key: 'notifications', title: 'Stay on track', subtitle: 'Get reminders to check in and follow through' },
       { key: 'get-started', title: "Let's get started", subtitle: undefined },
     ],
     []
   );
 
   const isLast = currentIndex === slides.length - 1;
+
+  // Check for force flag from AsyncStorage (must complete before redirect check)
+  useEffect(() => {
+    console.log('[Onboarding] Checking for forceOnboarding flag...');
+    AsyncStorage.getItem('forceOnboarding').then(value => {
+      console.log('[Onboarding] forceOnboarding flag value:', value);
+      if (value === 'true') {
+        console.log('[Onboarding] Force flag detected, setting forceTest to true');
+        setForceTest(true);
+        // Clear the flag after reading it
+        AsyncStorage.removeItem('forceOnboarding').then(() => {
+          console.log('[Onboarding] Force flag cleared');
+        });
+      } else {
+        console.log('[Onboarding] No force flag, forceTest remains false');
+      }
+      // Mark that we've checked the flag so redirect can proceed
+      setHasCheckedForceFlag(true);
+    });
+  }, []);
 
   // Initialize push notifications
   useEffect(() => {
@@ -82,17 +103,37 @@ export default function OnboardingScreen() {
     }
   }, []);
 
-  // Navigate away when onboarding is completed
+  // Navigate away when onboarding is completed (but not if forced from settings)
+  // Wait for force flag check to complete before redirecting
   useEffect(() => {
-    if (hasCompletedOnboarding) {
+    // Don't redirect until we've checked the force flag
+    if (!hasCheckedForceFlag) {
+      console.log('[Onboarding] Waiting for force flag check to complete...');
+      return;
+    }
+
+    console.log('[Onboarding] Redirect check:', {
+      hasCompletedOnboarding,
+      forceTest,
+      hasUser: !!user,
+      hasCheckedForceFlag,
+    });
+    if (hasCompletedOnboarding && !forceTest) {
+      console.log('[Onboarding] Redirecting away (completed, not forced)');
       // If user is logged in, go to tabs; otherwise go to auth
       if (user) {
+        console.log('[Onboarding] Redirecting to /(tabs)');
         router.replace('/(tabs)');
       } else {
+        console.log('[Onboarding] Redirecting to /auth');
         router.replace('/auth');
       }
+    } else {
+      console.log('[Onboarding] Staying on onboarding screen', {
+        reason: hasCompletedOnboarding ? 'forced test' : 'not completed',
+      });
     }
-  }, [hasCompletedOnboarding, router, user]);
+  }, [hasCompletedOnboarding, router, user, forceTest, hasCheckedForceFlag]);
 
   const handleComplete = useCallback(async () => {
     try {
@@ -124,21 +165,12 @@ export default function OnboardingScreen() {
   };
 
   const goNext = () => {
-    console.log('goNext called, currentIndex:', currentIndex, 'isLast:', isLast);
     if (!isLast) {
       logTelemetry('onboarding_continue', { from_index: currentIndex });
       goTo(currentIndex + 1);
       return;
     }
     handleComplete();
-  };
-
-  const goPrev = () => {
-    console.log('goPrev called, currentIndex:', currentIndex);
-    if (currentIndex > 0) {
-      logTelemetry('onboarding_back', { from_index: currentIndex });
-      goTo(currentIndex - 1);
-    }
   };
 
   const onViewableItemsChanged = useRef(({ viewableItems }: any) => {
@@ -170,11 +202,17 @@ export default function OnboardingScreen() {
             </View>
           </View>
         );
-      case 'what-is-forked':
+      case 'ai-generate':
+        return <AISlide
+          key={`ai-slide-${currentIndex}`}
+          typedOnce={aiTypedOnce}
+          setTypedOnce={setAiTypedOnce}
+        />;
+      case 'discover':
         return (
           <View style={styles.slide}>
-            <View style={styles.iconPill}> 
-              <Ionicons name="sparkles" size={56} color={theme.accentPrimary} />
+            <View style={styles.iconPill}>
+              <Ionicons name="compass" size={56} color={theme.accentPrimary} />
             </View>
             <View style={styles.content}>
               <Text size="xxl" weight="bold" lowercase style={[styles.title, { color: theme.accentPrimary }]}>
@@ -188,14 +226,24 @@ export default function OnboardingScreen() {
             </View>
           </View>
         );
-      case 'ai-share':
-        return <AISlide
-          key={`ai-slide-${currentIndex}`} // Force remount when slide becomes active
-          typedOnce={aiTypedOnce}
-          setTypedOnce={setAiTypedOnce}
-        />;
-      case 'discover':
-        return <DiscoverSlide />;
+      case 'share':
+        return (
+          <View style={styles.slide}>
+            <View style={styles.iconPill}>
+              <Ionicons name="share-social" size={56} color={theme.accentPrimary} />
+            </View>
+            <View style={styles.content}>
+              <Text size="xxl" weight="bold" lowercase style={[styles.title, { color: theme.accentPrimary }]}>
+                {item.title}
+              </Text>
+              {item.subtitle ? (
+                <Text size="lg" weight="regular" lowercase style={[styles.subtitle, { color: theme.textSecondary }]}>
+                  {item.subtitle}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        );
       case 'notifications':
         return (
           <View style={styles.slide}>
@@ -325,39 +373,19 @@ export default function OnboardingScreen() {
         }}
       />
 
-      {/* Navigation Arrows */}
-      {currentIndex > 0 && (
+      {/* Anchored Bottom Button */}
+      <View style={[styles.anchoredButtonContainer, { paddingBottom: insets.bottom + spacing.lg, paddingHorizontal: spacing.lg }]}>
         <Pressable
-          style={[styles.navArrow, styles.navArrowLeft, { backgroundColor: theme.backgroundSecondary }]}
-          onPress={goPrev}
+          style={[styles.anchoredButton, { backgroundColor: theme.text }]}
+          onPress={isLast ? handleComplete : goNext}
           accessibilityRole="button"
-          accessibilityLabel="previous slide"
+          accessibilityLabel={isLast ? 'complete onboarding' : 'next slide'}
         >
-          <Ionicons name="chevron-back" size={24} color={theme.text} />
+          <Text size="lg" weight="bold" style={{ color: '#FFFFFF' }}>
+            {isLast ? 'Get Started' : 'Continue'}
+          </Text>
         </Pressable>
-      )}
-      
-      {!isLast && (
-        <Pressable
-          style={[styles.navArrow, styles.navArrowRight, { backgroundColor: theme.backgroundSecondary }]}
-          onPress={goNext}
-          accessibilityRole="button"
-          accessibilityLabel="next slide"
-        >
-          <Ionicons name="chevron-forward" size={24} color={theme.text} />
-        </Pressable>
-      )}
-      
-      {isLast && (
-        <Pressable
-          style={[styles.navArrow, styles.navArrowRight, { backgroundColor: theme.accentPrimary }]}
-          onPress={handleComplete}
-          accessibilityRole="button"
-          accessibilityLabel="complete onboarding"
-        >
-          <Ionicons name="checkmark" size={24} color="#FFFFFF" />
-        </Pressable>
-      )}
+      </View>
       </SafeAreaView>
     </Pressable>
   );
@@ -609,183 +637,69 @@ function AISlide({ setTypedOnce }: { typedOnce?: boolean; setTypedOnce: (v: bool
   }, [setTypedOnce, cardFadeAnim]);
 
   return (
-    <SafeAreaView style={{ flex: 1 }}>
-      <ScrollView 
-        style={{ width: SCREEN_WIDTH, flex: 1 }}
-        contentContainerStyle={{ 
-          paddingHorizontal: spacing.xl,
-          paddingTop: spacing.xl,
-          paddingBottom: insets.bottom + spacing.lg,
-        }}
-        showsVerticalScrollIndicator={false}
-        onScroll={({ nativeEvent }) => {
-          const scrollPos = nativeEvent.contentOffset.y;
-          // Show details when user scrolls past 200px threshold
-          if (scrollPos > 200 && !showDetails) {
-            setShowDetails(true);
-          }
-        }}
-        scrollEventThrottle={16}
-      >
-        <View style={styles.content}>
-          <Text size="xxl" weight="bold" lowercase style={[styles.title, { color: theme.accentPrimary }]}>
-            generate recipes with ai
-          </Text>
-          <View style={[styles.typingDemo, { paddingBottom: spacing.md }]}>
-            <TypingText
-              key={remountKey} // Add remountKey to force remount
-              text={`"${prompt}"`}
-              color={theme.textSecondary}
-              onDone={handleTypingDone}
-            />
-          </View>
-
-          {/* Recipe Card or Error State */}
-          {showRecipeCard && (
-            <View style={{ alignSelf: 'center', marginTop: spacing.lg, width: 320 }}>
-              {loading ? (
-                <RecipeCardSkeleton />
-              ) : error ? (
-                <Animated.View style={{ opacity: cardFadeAnim }}>
-                  <View style={[styles.errorState, { backgroundColor: theme.backgroundSecondary, borderColor: theme.border }]}>
-                    <Ionicons name="alert-circle-outline" size={32} color={theme.textSecondary} />
-                    <Text size="sm" style={{ color: theme.textSecondary, textAlign: 'center' }}>
-                      {error}
-                    </Text>
-                  </View>
-                </Animated.View>
-              ) : recipe ? (
-                <Animated.View style={{ opacity: cardFadeAnim }}>
-                  <RecipeCard recipe={recipe} variant="default" index={0} onPress={() => {}} />
-                </Animated.View>
-              ) : null}
-            </View>
-          )}
-
-          {/* Recipe Details - appears after scroll */}
-          {showDetails && !loading && recipe && !error && (
-            <View style={{ alignSelf: 'center', marginTop: spacing.lg, width: 320 }}>
-              <RecipeDetailsCard recipe={recipe} />
-            </View>
-          )}
+    <View style={styles.slide}>
+      <View style={styles.content}>
+        <Text size="xxl" weight="bold" lowercase style={[styles.title, { color: theme.accentPrimary }]}>
+          generate recipes with ai
+        </Text>
+        <Text size="lg" weight="regular" lowercase style={[styles.subtitle, { color: theme.textSecondary }]}>
+          Describe what you want, and we'll create it
+        </Text>
+        <View style={[styles.typingDemo, { paddingBottom: spacing.md }]}>
+          <TypingText
+            key={remountKey}
+            text={`"${prompt}"`}
+            color={theme.textSecondary}
+            onDone={handleTypingDone}
+          />
         </View>
-      </ScrollView>
-    </SafeAreaView>
+
+        {/* Recipe Card or Error State */}
+        {showRecipeCard && (
+          <View style={{ alignSelf: 'center', marginTop: spacing.lg, width: 320 }}>
+            {loading ? (
+              <RecipeCardSkeleton />
+            ) : error ? (
+              <Animated.View style={{ opacity: cardFadeAnim }}>
+                <View style={[styles.errorState, { backgroundColor: theme.backgroundSecondary, borderColor: theme.border }]}>
+                  <Ionicons name="alert-circle-outline" size={32} color={theme.textSecondary} />
+                  <Text size="sm" style={{ color: theme.textSecondary, textAlign: 'center' }}>
+                    {error}
+                  </Text>
+                </View>
+              </Animated.View>
+            ) : recipe ? (
+              <Animated.View style={{ opacity: cardFadeAnim }}>
+                <RecipeCard recipe={recipe} variant="default" index={0} onPress={() => {}} />
+              </Animated.View>
+            ) : null}
+          </View>
+        )}
+      </View>
+    </View>
   );
 }
 
 function DiscoverSlide() {
   const { colors: theme } = useTheme();
-  const insets = useSafeAreaInsets();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [recipes, setRecipes] = useState<Recipe[]>([]);
-
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        // First, get the user by username
-        const userResult = await getUserByUsername('xmevans10');
-        if (!mounted) return;
-        
-        if (userResult.error || !userResult.data) {
-          console.warn('Hardcoded user not found, showing fallback state');
-          setError('Community recipes will be shown here');
-          setRecipes([]);
-          return;
-        }
-
-        const userData = userResult.data;
-        const userId = userData.id;
-
-        // Fetch recipes from this user (limit to 2)
-        const userRecipes = await getUserRecipesService(userId, false, 2, 0);
-        if (!mounted) return;
-
-        if (userRecipes.length === 0) {
-          console.warn('No recipes found for hardcoded user, showing fallback state');
-          setError('Community recipes will be shown here');
-          setRecipes([]);
-          return;
-        }
-
-        // Map recipes to the Recipe type format
-        const mapped: Recipe[] = userRecipes.map((r: any) => ({
-          id: r.id,
-          title: r.title || 'untitled recipe',
-          tagline: r.caption || r.description || undefined,
-          imageUrl: r.image_url || undefined,
-          cuisine: r.style || undefined,
-          authorName: userData.display_name || userData.username || 'user',
-          author: userData.username || 'user',
-          authorAvatarUrl: userData.avatar_url || undefined,
-          timeMinutes:
-            (typeof r.prep_time === 'number' ? r.prep_time : 0) +
-            (typeof r.cook_time === 'number' ? r.cook_time : 0),
-          servings: typeof r.servings === 'number' ? r.servings : undefined,
-          difficulty: (r.difficulty as any) || undefined,
-          customTags: Array.isArray(r.custom_tags) ? r.custom_tags : [],
-        }));
-
-        setRecipes(mapped);
-        setError(null);
-      } catch (e) {
-        if (mounted) {
-          console.error('Error fetching recipes:', e);
-          setError('Failed to load recipes');
-          setRecipes([]);
-        }
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   return (
     <View style={styles.slide}>
-      <ScrollView 
-        style={{ flex: 1 }}
-        contentContainerStyle={{ 
-          paddingBottom: insets.bottom + spacing.lg,
-        }}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={[styles.content, { alignSelf: 'stretch' }]}>
-          <Text size="xxl" weight="bold" lowercase style={[styles.title, { color: theme.accentPrimary }]}>
-            discover delightful dishes
-          </Text>
-          <Text size="lg" weight="regular" lowercase style={[styles.subtitle, { color: theme.textSecondary }]}>
-            see a quick preview from the community
-          </Text>
-          <View style={{ alignSelf: 'center', marginTop: spacing.lg, width: 320, gap: spacing.md }}>
-            {loading ? (
-              <>
-                <RecipeCardSkeleton />
-                <RecipeCardSkeleton />
-              </>
-            ) : error ? (
-              <View style={[styles.errorState, { backgroundColor: theme.backgroundSecondary, borderColor: theme.border }]}>
-                <Ionicons name="alert-circle-outline" size={32} color={theme.textSecondary} />
-                <Text size="sm" style={{ color: theme.textSecondary, textAlign: 'center' }}>
-                  {error}
-                </Text>
-              </View>
-            ) : recipes.length > 0 ? (
-              recipes.map((recipe, index) => (
-                <Animated.View key={recipe.id} style={{ opacity: 1 }}>
-                  <RecipeCard recipe={recipe} variant="default" index={index} onPress={() => {}} />
-                </Animated.View>
-              ))
-            ) : (
-              <View style={styles.cardDemoPlaceholder} />
-            )}
-          </View>
-        </View>
-      </ScrollView>
+      <View style={styles.iconPill}>
+        <Ionicons name="compass" size={56} color={theme.accentPrimary} />
+      </View>
+      <View style={styles.content}>
+        <Text size="xxl" weight="bold" lowercase style={[styles.title, { color: theme.accentPrimary }]}>
+          discover recipes made for you
+        </Text>
+        <Text size="lg" weight="regular" lowercase style={[styles.subtitle, { color: theme.textSecondary }]}>
+          Your personalized feed learns what you love
+        </Text>
+      </View>
+      <View style={{ alignSelf: 'center', marginTop: spacing.lg, gap: spacing.md }}>
+        <View style={styles.cardDemoPlaceholder} />
+        <View style={styles.cardDemoPlaceholder} />
+      </View>
     </View>
   );
 }
@@ -872,27 +786,16 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   ctaContainer: { marginTop: spacing.lg },
-  navArrow: {
-    position: 'absolute',
-    top: '50%',
-    marginTop: -20,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  anchoredButtonContainer: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.lg,
+  },
+  anchoredButton: {
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-    zIndex: 10,
-  },
-  navArrowLeft: {
-    left: spacing.lg,
-  },
-  navArrowRight: {
-    right: spacing.lg,
   },
   errorState: {
     borderRadius: 12,

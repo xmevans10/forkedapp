@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThemeProvider, SuperwallIdentityBridge } from '@contexts';
 import { useAuthStore, useRecipeStore } from '@stores';
 import { migrateLocalDraftsToDb } from '@stores/recipeStore';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { initSentry } from '@services/sentry';
 import NetInfo from '@react-native-community/netinfo';
 import { ErrorBoundary } from '@components/base';
@@ -36,6 +36,7 @@ export default function RootLayout() {
   const { initialize, isInitialized, isAuthenticated, user, hasCompletedOnboarding } = useAuthStore();
   const segments = useSegments();
   const router = useRouter();
+  const [forceOnboarding, setForceOnboarding] = useState(false);
 
   // Initialize auth store on app startup
   useEffect(() => {
@@ -134,9 +135,21 @@ export default function RootLayout() {
     };
   }, [isAuthenticated, user?.id]);
 
+  // Check for force flag from AsyncStorage (for testing)
+  useEffect(() => {
+    AsyncStorage.getItem('forceOnboarding').then(forceFlag => {
+      const isForced = forceFlag === 'true';
+      console.log('[Layout] Checking forceOnboarding flag:', forceFlag, 'isForced:', isForced);
+      setForceOnboarding(isForced);
+    });
+  }, [segments]); // Re-check when segments change (user navigates)
+
   // Handle navigation based on auth state
   useEffect(() => {
-    if (!isInitialized) return;
+    if (!isInitialized) {
+      console.log('[Layout] Navigation check skipped - not initialized');
+      return;
+    }
 
     // Check if user is in protected routes (tabs)
     const inAuthGroup = segments.includes('(tabs)');
@@ -151,20 +164,42 @@ export default function RootLayout() {
     // Allow access to legal screens (terms/privacy) even when not authenticated
     const inLegalScreen = segments.includes('settings') && (segments.includes('terms') || segments.includes('privacy'));
 
+    const shouldShowOnboarding = !hasCompletedOnboarding || forceOnboarding;
+
+    console.log('[Layout] Navigation check:', {
+      segments: segments.join('/'),
+      isAuthenticated,
+      hasCompletedOnboarding,
+      forceOnboarding,
+      shouldShowOnboarding,
+      inOnboarding,
+      inAuthGroup,
+      inAuthScreens,
+      inIndex,
+    });
+
     // TEMP: Force onboarding on app launch for testing, but not after completion
-    if (!inOnboarding && (inIndex || inAuthScreens) && !hasCompletedOnboarding) {
+    if (!inOnboarding && (inIndex || inAuthScreens) && shouldShowOnboarding && !forceOnboarding) {
+      console.log('[Layout] Redirecting to onboarding (initial launch)');
       router.replace('/onboarding');
       return;
     }
 
     if (!isAuthenticated && inAuthGroup) {
       // User is not authenticated but trying to access protected routes
+      console.log('[Layout] Redirecting to /auth (not authenticated in tabs)');
       router.replace('/auth');
-    } else if (isAuthenticated && !hasCompletedOnboarding && !inOnboarding) {
+    } else if (isAuthenticated && shouldShowOnboarding && !inOnboarding && !forceOnboarding) {
       // User is authenticated but hasn't completed onboarding
+      console.log('[Layout] Redirecting to /onboarding (not completed)');
       router.replace('/onboarding');
-    } else if (hasCompletedOnboarding && inOnboarding) {
-      // User has completed onboarding but is on onboarding screen
+    } else if (!shouldShowOnboarding && inOnboarding && !forceOnboarding) {
+      // User has completed onboarding but is on onboarding screen (unless forced)
+      console.log('[Layout] Redirecting away from onboarding (completed, not forced)', {
+        isAuthenticated,
+        shouldShowOnboarding,
+        forceOnboarding,
+      });
       if (isAuthenticated) {
         // User is logged in - redirect to tabs
         router.replace('/(tabs)');
@@ -174,12 +209,16 @@ export default function RootLayout() {
       }
     } else if (isAuthenticated && !inAuthGroup && !inAuthScreens && !inProtectedRoute && !inLegalScreen && !inOnboarding && segments.length > 0) {
       // User is authenticated but not in any defined route, redirect to home
+      console.log('[Layout] Redirecting to /(tabs) (unknown route)');
       router.replace('/(tabs)');
-    } else if (!isAuthenticated && hasCompletedOnboarding && !inAuthScreens && !inLegalScreen && !inOnboarding && segments.length > 0) {
+    } else if (!isAuthenticated && !shouldShowOnboarding && !inAuthScreens && !inLegalScreen && !inOnboarding && segments.length > 0) {
       // User has completed onboarding but not logged in - redirect to auth
+      console.log('[Layout] Redirecting to /auth (completed but not logged in)');
       router.replace('/auth');
+    } else {
+      console.log('[Layout] No redirect needed');
     }
-  }, [isAuthenticated, hasCompletedOnboarding, segments, isInitialized]);
+  }, [isAuthenticated, hasCompletedOnboarding, segments, isInitialized, forceOnboarding]);
 
   if (!fontsLoaded || !isInitialized) {
     return (
@@ -189,12 +228,18 @@ export default function RootLayout() {
     );
   }
 
-  const renderRoot = () => (
+  const renderRoot = () => {
+    const superwallKey = Constants.expoConfig?.extra?.superwall?.publicApiKey;
+    if (!superwallKey) {
+      console.warn('[RootLayout] WARNING: EXPO_PUBLIC_SUPERWALL_API_KEY is not configured. Paywalls will not function.');
+    }
+
+    return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SuperwallProvider
         apiKeys={{
-          ios: Constants.expoConfig?.extra?.superwall?.publicApiKey || '',
-          android: Constants.expoConfig?.extra?.superwall?.publicApiKey || '',
+          ios: superwallKey || '',
+          android: superwallKey || '',
         }}
       >
         <StripeProvider
@@ -228,7 +273,8 @@ export default function RootLayout() {
         </StripeProvider>
       </SuperwallProvider>
     </GestureHandlerRootView>
-  );
+    );
+  };
 
   return (
     <ErrorBoundary>

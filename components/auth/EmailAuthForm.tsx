@@ -247,10 +247,10 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
       {/* Password Input */}
       <View style={styles.inputContainer}>
         <Text weight="bold" style={[styles.label, { color: colors.text }]}>
-          Password
+          password
         </Text>
         <TextInput
-          placeholder={mode === 'signup' ? 'Min 6 characters' : 'Enter your password'}
+          placeholder={mode === 'signup' ? 'min 6 characters' : 'enter your password'}
           value={password}
           onChangeText={setPassword}
           onBlur={() => validatePassword(password)}
@@ -293,10 +293,10 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
       {mode === 'signup' && (
         <View style={styles.inputContainer}>
           <Text weight="bold" style={[styles.label, { color: colors.text }]}>
-            Confirm Password
+            confirm password
           </Text>
           <TextInput
-            placeholder="Re-enter your password"
+            placeholder="re-enter your password"
             value={confirmPassword}
             onChangeText={setConfirmPassword}
             onBlur={() => validateConfirmPassword(confirmPassword, password)}
