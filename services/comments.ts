@@ -35,27 +35,6 @@ export async function getRecipeComments(
 }
 
 /**
- * Get comment count for a recipe
- */
-export async function getRecipeCommentCount(recipeId: string): Promise<number> {
-  try {
-    const { data, error } = await supabase.rpc('get_recipe_comment_count', {
-      p_recipe_id: recipeId,
-    });
-
-    if (error) {
-      console.error('Error getting comment count:', error);
-      return 0;
-    }
-
-    return data || 0;
-  } catch (error) {
-    console.error('getRecipeCommentCount failed:', error);
-    return 0;
-  }
-}
-
-/**
  * Create a new comment on a recipe
  */
 export async function createComment(
@@ -139,29 +118,3 @@ export async function deleteComment(
     return { success: false, error };
   }
 }
-
-/**
- * Check if a user can delete a comment (is the author)
- */
-export async function canDeleteComment(
-  commentId: string,
-  userId: string
-): Promise<boolean> {
-  try {
-    const { data, error } = await supabase
-      .from('comments')
-      .select('user_id')
-      .eq('id', commentId)
-      .single();
-
-    if (error || !data) {
-      return false;
-    }
-
-    return data.user_id === userId;
-  } catch (error) {
-    console.error('canDeleteComment failed:', error);
-    return false;
-  }
-}
-
