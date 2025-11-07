@@ -119,14 +119,17 @@ Guidelines:
 - Consider prep and cook times realistically
 - Make it accessible for home cooks
 - Assign difficulty level: "easy" (simple ingredients, basic techniques), "medium" (moderate complexity), or "hard" (advanced techniques, many steps)
-- TITLE REQUIREMENTS: Create a specific, descriptive title that includes key ingredients, cooking methods, or distinctive features. Examples: "Herb-Crusted Mediterranean Chicken with Roasted Vegetables" (good) vs "Mediterranean Recipe" (bad). Include what makes the dish unique.
+- TITLE REQUIREMENTS: Create a specific, descriptive title that includes key ingredients, cooking methods, or distinctive features. Examples: "Herb-Crusted Mediterranean Chicken with Roasted Vegetables" (good) vs "Mediterranean Recipe" (bad). Include what makes the dish unique. IMPORTANT: Do NOT include the image style name (like "Cartoon", "Professional", "Cartoon-Style", etc.) in the title. The style is only for image generation and should not appear in the recipe title.
 - DESCRIPTION REQUIREMENTS: Write a detailed 2-3 sentence description that highlights the dish's unique flavors, cooking techniques, texture, appearance, and what makes it special. Make it enticing and informative. Cover key flavor profiles, cooking methods used, and what makes the dish memorable or distinctive.
 - INTELLIGENT SERVING SIZE: Determine appropriate servings based on the recipe type and context:
-  * Individual items (ice cream sundae, midnight snack, single dessert) → 1 serving
+  * Personal snacks/individual items (ice cream sundae, midnight snack, single dessert, personal snack) → 1 serving (IMPORTANT: Use 1 serving for clearly personal snacks or individual items)
   * Romantic/intimate meals (dinner for two, date night) → 2 servings  
+  * Small groups (3 people) → 3 servings
   * Family meals (standard dinner, lunch) → 4 servings
+  * Medium groups (5 people) → 5 servings
   * Large gatherings (turkey roast, holiday feast, party food) → 6-8 servings
   * Appetizers/small plates → 4-6 servings
+  * Serving sizes can be any reasonable number from 1-8 (odd numbers like 1, 3, 5, 7 are perfectly valid)
   * Consider the dish type, meal context, and typical portion expectations
 
 Return ONLY the JSON object, no other text.`
@@ -186,7 +189,30 @@ serve(async (req) => {
     
     // Generate image using the same logic as our core flow
     // Use professional image style as default for bot-generated recipes
-    const imageUrl = await generateRecipeImage(recipe.title, 'professional')
+    // Check if recipe is empty (no ingredients/steps) and use empty plate prompt
+    const isEmptyRecipe = (recipe.ingredients?.length === 0 && recipe.steps?.length === 0) ||
+                         (recipe.title?.toLowerCase().includes('nothing') || 
+                          recipe.title?.toLowerCase().includes('empty') ||
+                          recipe.title?.toLowerCase().includes('void'));
+    
+    // Check if recipe is gruel (title contains "gruel" or description contains "bad prompt detected")
+    const isGruelRecipe = recipe.title?.toLowerCase().includes('gruel') ||
+                         recipe.description?.toLowerCase().includes('bad prompt detected');
+    
+    // Cached gruel image URL from the first gruel recipe in Supabase
+    // Reused for all gruel recipes to avoid generating duplicate images
+    const GRUEL_IMAGE_URL = 'https://bfldeliveryprodeu4.blob.core.windows.net/results/29/1009626c7e5a08/6c7e5a08c8ec44cfb9eb19d432064b48/sample.jpeg?se=2025-11-06T23%3A45%3A01Z&sp=r&sv=2024-11-04&sr=b&rsct=image/jpeg&sig=wzGOdmuZxRbforxE4Fz4qAVHJRdGfy8SfVhqbOn4scw%3D';
+    
+    let imageUrl: string | null = null;
+    if (isEmptyRecipe) {
+      imageUrl = await generateEmptyPlateImage();
+    } else if (isGruelRecipe) {
+      // Use cached gruel image URL instead of generating new image
+      console.log('[BotRecipe] Using cached gruel image URL, skipping image generation');
+      imageUrl = GRUEL_IMAGE_URL;
+    } else {
+      imageUrl = await generateRecipeImage(recipe.title, 'professional');
+    }
     
     // Apply data adapter - coerce strings, default blanks, map steps to RecipeStep[] format
     // Sanitize ingredients: ensure name, amount, unit are strings with defaults
@@ -401,7 +427,112 @@ async function generateBotRecipe(): Promise<GeneratedRecipe> {
   recipe.prompt = prompt
   recipe.imagePrompt = recipe.imagePrompt || `Professional food photography of ${recipe.title}`
 
+  // Edge case: If recipe has no ingredients or steps, skip it and regenerate
+  // This shouldn't happen with our predefined prompts, but handle gracefully
+  if ((!recipe.ingredients || recipe.ingredients.length === 0) && 
+      (!recipe.steps || recipe.steps.length === 0)) {
+    console.warn('[BotRecipe] Generated empty recipe, skipping and regenerating')
+    // Retry with a different prompt (next index)
+    const nextIndex = (randomIndex + 1) % BOT_RECIPE_PROMPTS.length
+    const retryPrompt = BOT_RECIPE_PROMPTS[nextIndex]
+    const retryDietaryTags = BOT_DIETARY_OPTIONS[nextIndex]
+    
+    // Recursively call generateBotRecipe with retry (limit to 1 retry to avoid infinite loop)
+    // For now, just log and continue - the validation will catch it later
+    console.error('[BotRecipe] Empty recipe detected, but continuing with validation')
+  }
+
   return recipe
+}
+
+async function generateEmptyPlateImage(): Promise<string | null> {
+  try {
+    const bflApiKey = Deno.env.get('BFL_API_KEY')
+    if (!bflApiKey) {
+      console.warn('BFL_API_KEY not configured, skipping image generation')
+      return null
+    }
+
+    const emptyPlatePrompt = 'an empty plate on a white table, minimalistic, clean, professional food photography, soft lighting'
+
+    // Create the image generation request with x-key header
+    const response = await fetch('https://api.bfl.ai/v1/flux-pro-1.1', {
+      method: 'POST',
+      headers: {
+        'accept': 'application/json',
+        'x-key': bflApiKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        prompt: emptyPlatePrompt,
+        width: 1024,
+        height: 1024,
+        output_format: 'jpeg',
+        prompt_upsampling: true,
+        safety_tolerance: 2,
+      })
+    })
+
+    if (!response.ok) {
+      console.error('BFL API error:', response.status, await response.text())
+      return null
+    }
+
+    const data = await response.json()
+    const { id, polling_url } = data
+
+    // Poll for the result
+    return await pollForFluxResult(polling_url, id, bflApiKey)
+
+  } catch (error) {
+    console.error('Empty plate image generation failed:', error)
+    return null
+  }
+}
+
+async function generateGruelImage(): Promise<string | null> {
+  try {
+    const bflApiKey = Deno.env.get('BFL_API_KEY')
+    if (!bflApiKey) {
+      console.warn('BFL_API_KEY not configured, skipping image generation')
+      return null
+    }
+
+    const gruelPrompt = 'a plain bowl of gruel on a simple wooden table, minimalistic, unappetizing, professional food photography'
+
+    // Create the image generation request with x-key header
+    const response = await fetch('https://api.bfl.ai/v1/flux-pro-1.1', {
+      method: 'POST',
+      headers: {
+        'accept': 'application/json',
+        'x-key': bflApiKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        prompt: gruelPrompt,
+        width: 1024,
+        height: 1024,
+        output_format: 'jpeg',
+        prompt_upsampling: true,
+        safety_tolerance: 2,
+      })
+    })
+
+    if (!response.ok) {
+      console.error('BFL API error:', response.status, await response.text())
+      return null
+    }
+
+    const data = await response.json()
+    const { id, polling_url } = data
+
+    // Poll for the result
+    return await pollForFluxResult(polling_url, id, bflApiKey)
+
+  } catch (error) {
+    console.error('Gruel image generation failed:', error)
+    return null
+  }
 }
 
 async function generateRecipeImage(recipeTitle: string, style: string): Promise<string | null> {

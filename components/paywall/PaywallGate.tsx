@@ -13,7 +13,7 @@ interface PaywallGateProps {
 /**
  * PaywallGate Component
  * Renders children and triggers a Superwall paywall on demand via a placement
- * Used to gate premium features like unlimited recipe generation
+ * Used to gate premium features like premium recipe generation
  */
 export function PaywallGate({
   placement,
@@ -22,7 +22,7 @@ export function PaywallGate({
   onDismiss,
   onError,
 }: PaywallGateProps) {
-  const { registerPlacement, isPresenting } = usePlacement({
+  const { registerPlacement } = usePlacement({
     onPresent: (info) => {
       logTelemetry('paywall_presented', { placement });
       console.log(`[PaywallGate] Paywall presented for placement: ${placement}`, info);
@@ -32,10 +32,11 @@ export function PaywallGate({
       console.log(`[PaywallGate] Paywall dismissed for placement: ${placement}`, result);
       onDismiss?.(result);
     },
-    onError: (error) => {
-      logTelemetry('paywall_error', { placement, error: error.message });
+    onError: (error: string) => {
+      logTelemetry('paywall_error', { placement, error });
       console.error(`[PaywallGate] Paywall error for placement: ${placement}`, error);
-      onError?.(error);
+      const errorObj = new Error(error);
+      onError?.(errorObj);
     },
   });
 
@@ -50,10 +51,12 @@ export function PaywallGate({
     }
   };
 
-  return React.cloneElement(children as React.ReactElement, {
-    onShowPaywall: handleShowPaywall,
-    isPaywallPresenting: isPresenting,
-  });
+  if (React.isValidElement(children)) {
+    return React.cloneElement(children as React.ReactElement<any>, {
+      onShowPaywall: handleShowPaywall,
+    });
+  }
+  return children;
 }
 
 

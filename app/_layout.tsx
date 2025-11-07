@@ -1,16 +1,16 @@
 import '../global.css';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack, useRouter, useSegments, usePathname } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts, DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
 import { View, ActivityIndicator, AppState } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ThemeProvider, SuperwallIdentityBridge } from '@contexts';
 import { useAuthStore, useRecipeStore } from '@stores';
 import { migrateLocalDraftsToDb } from '@stores/recipeStore';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { initSentry } from '@services/sentry';
 import NetInfo from '@react-native-community/netinfo';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ErrorBoundary } from '@components/base';
 import { initializePushNotifications } from '@services/pushNotifications';
 import { logTelemetry } from '@utils/telemetry';
@@ -35,8 +35,11 @@ export default function RootLayout() {
 
   const { initialize, isInitialized, isAuthenticated, user, hasCompletedOnboarding } = useAuthStore();
   const segments = useSegments();
+  const pathname = usePathname();
   const router = useRouter();
-  const [forceOnboarding, setForceOnboarding] = useState(false);
+  
+  // Check if force query parameter is in the pathname
+  const forceOnboarding = pathname.includes('force=true');
 
   // Initialize auth store on app startup
   useEffect(() => {
@@ -135,14 +138,10 @@ export default function RootLayout() {
     };
   }, [isAuthenticated, user?.id]);
 
-  // Check for force flag from AsyncStorage (for testing)
+  // Force flag is now read from pathname (query parameter)
   useEffect(() => {
-    AsyncStorage.getItem('forceOnboarding').then(forceFlag => {
-      const isForced = forceFlag === 'true';
-      console.log('[Layout] Checking forceOnboarding flag:', forceFlag, 'isForced:', isForced);
-      setForceOnboarding(isForced);
-    });
-  }, [segments]); // Re-check when segments change (user navigates)
+    console.log('[Layout] Checking pathname for force parameter:', pathname, 'forceOnboarding:', forceOnboarding);
+  }, [pathname, forceOnboarding]);
 
   // Handle navigation based on auth state
   useEffect(() => {
@@ -151,7 +150,7 @@ export default function RootLayout() {
       return;
     }
 
-    // Check if user is in protected routes (tabs)
+    // Check current route
     const inAuthGroup = segments.includes('(tabs)');
     const inAuthScreens = segments.includes('auth');
     const inOnboarding = segments.includes('onboarding');
@@ -178,45 +177,28 @@ export default function RootLayout() {
       inIndex,
     });
 
-    // TEMP: Force onboarding on app launch for testing, but not after completion
-    if (!inOnboarding && (inIndex || inAuthScreens) && shouldShowOnboarding && !forceOnboarding) {
-      console.log('[Layout] Redirecting to onboarding (initial launch)');
-      router.replace('/onboarding');
-      return;
-    }
-
-    if (!isAuthenticated && inAuthGroup) {
-      // User is not authenticated but trying to access protected routes
-      console.log('[Layout] Redirecting to /auth (not authenticated in tabs)');
-      router.replace('/auth');
-    } else if (isAuthenticated && shouldShowOnboarding && !inOnboarding && !forceOnboarding) {
-      // User is authenticated but hasn't completed onboarding
-      console.log('[Layout] Redirecting to /onboarding (not completed)');
-      router.replace('/onboarding');
-    } else if (!shouldShowOnboarding && inOnboarding && !forceOnboarding) {
-      // User has completed onboarding but is on onboarding screen (unless forced)
-      console.log('[Layout] Redirecting away from onboarding (completed, not forced)', {
-        isAuthenticated,
-        shouldShowOnboarding,
-        forceOnboarding,
-      });
-      if (isAuthenticated) {
-        // User is logged in - redirect to tabs
+    // Navigation logic - simplified to prevent loops
+    if (isAuthenticated) {
+      // Authenticated user logic
+      if (shouldShowOnboarding && !inOnboarding && !forceOnboarding) {
+        console.log('[Layout] Redirecting authenticated user to onboarding');
+        router.replace('/onboarding');
+      } else if (!shouldShowOnboarding && inOnboarding && !forceOnboarding) {
+        console.log('[Layout] Redirecting completed user to tabs');
         router.replace('/(tabs)');
-      } else {
-        // User is not logged in - redirect to auth
+      } else if (!inAuthGroup && !inProtectedRoute && !inLegalScreen && !inOnboarding && segments.length > 0) {
+        console.log('[Layout] Redirecting authenticated user to tabs (unknown route)');
+        router.replace('/(tabs)');
+      }
+    } else {
+      // Unauthenticated user logic
+      if (shouldShowOnboarding && !inOnboarding) {
+        console.log('[Layout] Redirecting unauthenticated user to onboarding');
+        router.replace('/onboarding');
+      } else if (!shouldShowOnboarding && !inAuthScreens && !inLegalScreen) {
+        console.log('[Layout] Redirecting completed unauthenticated user to auth');
         router.replace('/auth');
       }
-    } else if (isAuthenticated && !inAuthGroup && !inAuthScreens && !inProtectedRoute && !inLegalScreen && !inOnboarding && segments.length > 0) {
-      // User is authenticated but not in any defined route, redirect to home
-      console.log('[Layout] Redirecting to /(tabs) (unknown route)');
-      router.replace('/(tabs)');
-    } else if (!isAuthenticated && !shouldShowOnboarding && !inAuthScreens && !inLegalScreen && !inOnboarding && segments.length > 0) {
-      // User has completed onboarding but not logged in - redirect to auth
-      console.log('[Layout] Redirecting to /auth (completed but not logged in)');
-      router.replace('/auth');
-    } else {
-      console.log('[Layout] No redirect needed');
     }
   }, [isAuthenticated, hasCompletedOnboarding, segments, isInitialized, forceOnboarding]);
 

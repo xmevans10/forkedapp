@@ -60,3 +60,4 @@ COMMENT ON COLUMN public.user_preferences.diversity_preference IS 'Controls how 
 
 
 
+

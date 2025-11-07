@@ -3,9 +3,9 @@ import { View, Alert, ScrollView, RefreshControl } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, EmptyState, BannerNotification } from '@components/base';
-import { RemixModal, GeneratingModal } from '@components/recipe';
+import { RemixModal } from '@components/recipe';
 import { SearchModal } from '@components/search';
-import { CookbookTabs, DraftsSectionEnhanced, SavedSection } from '@components/cookbook';
+import { CookbookHeader, CookbookTabs, DraftsSectionEnhanced, SavedSection } from '@components/cookbook';
 import { useTheme } from '@contexts';
 import { useAuthStore, useRecipeStore } from '@stores';
 import { publishRecipe, deleteRecipe, bulkDeleteRecipes, bulkPublishRecipes, unsaveRecipe, bulkUnsaveRecipes } from '@services/recipes';
@@ -23,6 +23,7 @@ export default function CookbookScreen() {
 
   const [activeTab, setActiveTab] = useState<Tab>('drafts');
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
 
   // Remix modal state
   const [isRemixModalOpen, setIsRemixModalOpen] = useState(false);
@@ -143,6 +144,9 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
     // Close modal
     setIsRemixModalOpen(false);
 
+    // Navigate to generating screen
+    router.push('/generating');
+
     // Start remix generation
     setWasGeneratingRemix(true);
     const { useRecipeStore } = await import('@stores');
@@ -208,10 +212,30 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
     }
   };
 
+  const handleToggleSelectionMode = () => {
+    setSelectionMode(!selectionMode);
+  };
+
+  const handleSelectionModeChange = (isSelectionMode: boolean) => {
+    setSelectionMode(isSelectionMode);
+  };
+
+  // Reset selection mode when switching tabs
+  useEffect(() => {
+    setSelectionMode(false);
+  }, [activeTab]);
+
   const currentRecipes = activeTab === 'saved' ? savedRecipes : draftRecipes;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
+      {/* Header */}
+      <CookbookHeader
+        selectionMode={selectionMode}
+        onSelectPress={handleToggleSelectionMode}
+        onSearchPress={() => setIsSearchModalOpen(true)}
+      />
+
       {/* Tab Bar */}
       <CookbookTabs
         activeTab={activeTab}
@@ -247,6 +271,8 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
               }}
               onBulkDelete={handleBulkDelete}
               onBulkPublish={handleBulkPublish}
+              externalSelectionMode={selectionMode}
+              onSelectionModeChange={handleSelectionModeChange}
             />
           ) : (
             <SavedSection
@@ -258,6 +284,8 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
               }}
               onUnsave={handleUnsave}
               onBulkUnsave={handleBulkUnsave}
+              externalSelectionMode={selectionMode}
+              onSelectionModeChange={handleSelectionModeChange}
             />
           )}
         </ScrollView>
@@ -275,6 +303,8 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
           onBulkPublish={handleBulkPublish}
           onRefresh={handleRefresh}
           refreshing={isRefreshing}
+          externalSelectionMode={selectionMode}
+          onSelectionModeChange={handleSelectionModeChange}
         />
       ) : (
         <SavedSection
@@ -288,6 +318,8 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
           onBulkUnsave={handleBulkUnsave}
           onRefresh={handleRefresh}
           refreshing={isRefreshing}
+          externalSelectionMode={selectionMode}
+          onSelectionModeChange={handleSelectionModeChange}
         />
       )}
 
@@ -315,11 +347,6 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
         recipe={recipeToRemix}
       />
 
-      {/* Generating Modal */}
-      <GeneratingModal
-        isVisible={wasGeneratingRemix || isGenerating}
-        progress={generationProgress}
-      />
     </SafeAreaView>
   );
 }

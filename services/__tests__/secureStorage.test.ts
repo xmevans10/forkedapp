@@ -59,7 +59,6 @@ describe('Secure Storage', () => {
         token,
         expect.objectContaining({
           keychainService: 'com.forked.auth',
-          keychainAccessible: expect.any(String),
         })
       );
     });

@@ -2,14 +2,14 @@
  * Create Screen - AI Recipe Generation (X-Style Compose)
  */
 import { useState, useEffect, useRef } from 'react';
-import { View, KeyboardAvoidingView, Platform, Keyboard, StyleSheet, SafeAreaView, TouchableOpacity } from 'react-native';
+import { View, KeyboardAvoidingView, Platform, Keyboard, StyleSheet, TouchableOpacity } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { Logo } from '@components/base';
 import { Text } from '@components/base';
 import { BannerNotification } from '@components/base';
-import { GeneratingModal } from '@components/recipe';
 import { ComposeForm } from '@components/create';
 import { useTheme } from '@contexts';
 import { useRecipeStore } from '@stores';
@@ -186,14 +186,6 @@ export default function CreateScreen() {
         duration={bannerType === 'error' ? 5000 : 4000}
       />
 
-      {/* Generating Modal */}
-      <GeneratingModal
-        isVisible={isGenerating}
-        progress={generationProgress}
-        imageSkipped={imageSkipped}
-        imageSkipReason={imageSkipReason}
-        imageRetryTime={imageRetryTime}
-      />
     </SafeAreaView>
   );
 }

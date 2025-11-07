@@ -45,14 +45,17 @@ Guidelines:
 - Consider prep and cook times realistically
 - Make it accessible for home cooks
 - Assign difficulty level: "easy" (simple ingredients, basic techniques), "medium" (moderate complexity), or "hard" (advanced techniques, many steps)
-- TITLE REQUIREMENTS: Create a specific, descriptive title that includes key ingredients, cooking methods, or distinctive features. Examples: "Herb-Crusted Mediterranean Chicken with Roasted Vegetables" (good) vs "Mediterranean Recipe" (bad). Include what makes the dish unique.
+- TITLE REQUIREMENTS: Create a specific, descriptive title that includes key ingredients, cooking methods, or distinctive features. Examples: "Herb-Crusted Mediterranean Chicken with Roasted Vegetables" (good) vs "Mediterranean Recipe" (bad). Include what makes the dish unique. IMPORTANT: Do NOT include the image style name (like "Cartoon", "Professional", "Cartoon-Style", etc.) in the title. The style is only for image generation and should not appear in the recipe title.
 - DESCRIPTION REQUIREMENTS: Write a detailed 2-3 sentence description that highlights the dish's unique flavors, cooking techniques, texture, appearance, and what makes it special. Make it enticing and informative. Cover key flavor profiles, cooking methods used, and what makes the dish memorable or distinctive.
 - INTELLIGENT SERVING SIZE: Determine appropriate servings based on the recipe type and context:
-  * Individual items (ice cream sundae, midnight snack, single dessert) → 1 serving
+  * Personal snacks/individual items (ice cream sundae, midnight snack, single dessert, personal snack) → 1 serving (IMPORTANT: Use 1 serving for clearly personal snacks or individual items)
   * Romantic/intimate meals (dinner for two, date night) → 2 servings  
+  * Small groups (3 people) → 3 servings
   * Family meals (standard dinner, lunch) → 4 servings
+  * Medium groups (5 people) → 5 servings
   * Large gatherings (turkey roast, holiday feast, party food) → 6-8 servings
   * Appetizers/small plates → 4-6 servings
+  * Serving sizes can be any reasonable number from 1-8 (odd numbers like 1, 3, 5, 7 are perfectly valid)
   * Consider the dish type, meal context, and typical portion expectations
 
 Return ONLY the JSON object, no other text.
@@ -83,32 +86,5 @@ export const BOT_RECIPE_PROMPTS = [
   "Create a meal prep recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: make-ahead, freezer-friendly. Make it practical, nutritious, and perfect for weekly planning.",
   "Create a kids-friendly recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: kid-approved, fun presentation. Make it simple, colorful, and perfect for picky eaters.",
   "Create a date night recipe that serves 2 people. Make it medium difficulty and suitable as a main. Dietary considerations: romantic, impressive. Make it elegant, delicious, and perfect for special evenings.",
-];
-
-/**
- * Dietary options for bot recipe generation
- * Paired with prompts for diverse dietary considerations
- */
-export const BOT_DIETARY_OPTIONS = [
-  ['keto', 'paleo', 'dairy-free'],
-  ['vegetarian', 'gluten-free'],
-  ['low-carb', 'high-protein'],
-  ['vegan', 'nut-free'],
-  ['pescatarian', 'low-sodium'],
-  ['keto', 'dairy-free'],
-  ['paleo', 'whole30'],
-  ['vegetarian', 'soy-free'],
-  ['vegan', 'gluten-free'],
-  ['omnivore', 'no-restrictions'],
-  ['mediterranean-diet', 'olive-oil'],
-  ['asian-inspired', 'umami-rich'],
-  ['latin-flavors', 'spicy'],
-  ['italian-inspired', 'herbs'],
-  ['french-cuisine', 'elegant'],
-  ['bbq-style', 'smoky'],
-  ['baked-goods', 'sweet'],
-  ['raw-food', 'fresh'],
-  ['soup-stew', 'comfort'],
-  ['pasta-dish', 'creamy'],
 ];
 

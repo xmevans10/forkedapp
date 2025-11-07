@@ -75,7 +75,7 @@ export const RemixModal: React.FC<RemixModalProps> = ({
                 {recipe.title}
               </Text>
               {recipe.description && (
-                <Text size="sm" style={{ color: colors.textSecondary }}>
+                <Text size="sm" style={{ color: colors.textSecondary, fontStyle: 'italic' }}>
                   {recipe.description}
                 </Text>
               )}

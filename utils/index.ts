@@ -16,7 +16,7 @@ export {
 export { formatServingsMultiplier, formatLikeCount } from './formatting';
 
 // Export security utilities
-export { sanitizeInput, containsPromptInjection, containsSensitiveModelOutput } from './security';
+export { sanitizeInput, containsPromptInjection, containsSensitiveModelOutput, isEmptyLikePrompt, isNonFoodPrompt, containsInappropriateContent } from './security';
 
 // Export analytics utilities
 export { RecipeAnalytics, useRecipeAnalytics } from './analytics';

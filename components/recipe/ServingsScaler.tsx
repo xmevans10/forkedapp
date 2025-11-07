@@ -12,7 +12,7 @@ interface ServingsScalerProps {
   disabled?: boolean;
 }
 
-const SERVING_OPTIONS = [2, 4, 6, 8] as const;
+const SERVING_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 
 export const ServingsScaler: React.FC<ServingsScalerProps> = ({
   initialServings = 4,

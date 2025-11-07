@@ -3,3 +3,4 @@
 # This is needed for web crawlers (iMessage, Twitter, etc.) to access Open Graph meta tags
 verify_jwt = false
 
+

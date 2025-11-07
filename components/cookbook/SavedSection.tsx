@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { View, ScrollView, RefreshControl, Alert, TouchableOpacity } from 'react-native';
+import { View, ScrollView, RefreshControl, Alert } from 'react-native';
 import { EmptyState, SearchBar, Text } from '@components/base';
 import { SelectableRecipeCard } from './SelectableRecipeCard';
 import { BulkActionsBar } from './BulkActionsBar';
@@ -17,6 +17,9 @@ interface SavedSectionProps {
   onBulkUnsave: (ids: string[]) => void;
   onRefresh?: () => void;
   refreshing?: boolean;
+  onSelectionModeChange?: (isSelectionMode: boolean) => void;
+  externalSelectionMode?: boolean;
+  onToggleSelectionMode?: () => void;
 }
 
 export function SavedSection({
@@ -27,12 +30,29 @@ export function SavedSection({
   onBulkUnsave,
   onRefresh,
   refreshing = false,
+  onSelectionModeChange,
+  externalSelectionMode,
+  onToggleSelectionMode,
 }: SavedSectionProps) {
   const { colors } = useTheme();
   const { user } = useAuthStore();
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectionMode, setSelectionMode] = useState(false);
+  const [internalSelectionMode, setInternalSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  
+  // Use external selection mode if provided, otherwise use internal
+  const selectionMode = externalSelectionMode !== undefined ? externalSelectionMode : internalSelectionMode;
+  
+  // Update selection mode
+  const updateSelectionMode = (newMode: boolean) => {
+    if (externalSelectionMode === undefined) {
+      setInternalSelectionMode(newMode);
+    }
+    onSelectionModeChange?.(newMode);
+    if (!newMode) {
+      setSelectedIds(new Set());
+    }
+  };
 
   // Filter recipes based on search query
   const filteredRecipes = useMemo(() => {
@@ -75,7 +95,7 @@ export function SavedSection({
   const handleLongPress = (recipeId: string) => {
     if (!selectionMode) {
       // Enter selection mode and select the pressed card
-      setSelectionMode(true);
+      updateSelectionMode(true);
       setSelectedIds(new Set([recipeId]));
       
       // Track when selection mode is enabled via long press
@@ -104,7 +124,7 @@ export function SavedSection({
           onPress: () => {
             onBulkUnsave(Array.from(selectedIds));
             setSelectedIds(new Set());
-            setSelectionMode(false);
+            updateSelectionMode(false);
           },
         },
       ]
@@ -112,7 +132,7 @@ export function SavedSection({
   };
 
   const handleCancelSelection = () => {
-    setSelectionMode(false);
+    updateSelectionMode(false);
     setSelectedIds(new Set());
   };
 
@@ -131,49 +151,8 @@ export function SavedSection({
 
   return (
     <View style={{ flex: 1 }}>
-      {/* Header with Select/Cancel button */}
-      <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.sm, alignItems: 'flex-end' }}>
-        <TouchableOpacity
-          onPress={() => {
-            if (selectionMode) {
-              setSelectionMode(false);
-              setSelectedIds(new Set());
-            } else {
-              setSelectionMode(true);
-              // Track when selection mode is enabled via button
-              RecipeAnalytics.trackDraftsManagement({
-                action: 'selection_mode_enabled',
-                user_id: user?.id,
-                timestamp: Date.now(),
-                metadata: {
-                  total_drafts: filteredRecipes.length,
-                  trigger: 'button',
-                },
-              });
-            }
-          }}
-          style={{ 
-            minHeight: 44, 
-            minWidth: 44, 
-            justifyContent: 'center',
-            paddingHorizontal: spacing.md,
-          }}
-          accessible
-          accessibilityRole="button"
-          accessibilityLabel={selectionMode ? 'Cancel selection' : 'Select recipes'}
-        >
-          <Text 
-            size="sm" 
-            weight="semibold" 
-            style={{ color: colors.accentPrimary }}
-          >
-            {selectionMode ? 'cancel' : 'select'}
-          </Text>
-        </TouchableOpacity>
-      </View>
-
       {/* Search Bar - Always visible */}
-      <View style={{ paddingHorizontal: spacing.lg }}>
+      <View style={{ padding: 12 }}>
         <SearchBar
           value={searchQuery}
           onChangeText={setSearchQuery}

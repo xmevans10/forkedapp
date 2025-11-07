@@ -15,6 +15,26 @@ const COPY_STRINGS = [
   'blending culinary techniques',
   'creating delicious magic',
   'making something extraordinary',
+  'selecting premium ingredients',
+  'balancing flavors perfectly',
+  'perfecting the technique',
+  'adding the finishing touches',
+  'bringing it all together',
+  'creating culinary harmony',
+  'developing rich flavors',
+  'mastering the craft',
+  'transforming simple ingredients',
+  'elevating every detail',
+  'crafting with precision',
+  'building complex flavors',
+  'refining the recipe',
+  'combining techniques',
+  'enhancing the experience',
+  'perfecting the balance',
+  'creating something special',
+  'bringing flavors to life',
+  'developing the perfect dish',
+  'crafting your recipe',
 ];
 
 // Wallpaper asset provided by the user (project root)
@@ -30,12 +50,21 @@ interface CopyItem {
 export default function GeneratingScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { currentRecipe, isGenerating, generationProgress, generationStep, error, clearCurrentRecipe, imageSkipped, imageSkipReason, imageRetryTime } = useRecipeStore();
+  const { currentRecipe, isGenerating, error, clearCurrentRecipe, originalRecipeId } = useRecipeStore();
   
   // Animation refs
   const backgroundOffset = useRef(new Animated.Value(0)).current;
+  const animatedProgress = useRef(new Animated.Value(0)).current;
+  const [displayProgress, setDisplayProgress] = useState(0);
   const [copyItems, setCopyItems] = useState<CopyItem[]>([]);
   const copyIndexRef = useRef(0);
+  const currentProgressRef = useRef(0);
+  
+  // Time-based progress refs
+  const startTimeRef = useRef<number | null>(null);
+  const timeBasedProgressRef = useRef(0);
+  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const hasCompletedRef = useRef(false);
 
   // Initialize copy animation items
   useEffect(() => {
@@ -53,7 +82,7 @@ export default function GeneratingScreen() {
     const backgroundAnimation = Animated.loop(
       Animated.timing(backgroundOffset, {
         toValue: 1,
-        duration: 20000,
+        duration: 10000,
         easing: Easing.linear,
         useNativeDriver: true,
       })
@@ -110,12 +139,127 @@ export default function GeneratingScreen() {
     return () => clearInterval(copyInterval);
   }, [copyItems]);
 
-  // Auto-redirect when generation is complete
+  // Reset progress state when generation starts
   useEffect(() => {
-    if (!isGenerating && currentRecipe && !error) {
-      router.replace('/recipe/current');
+    if (isGenerating) {
+      startTimeRef.current = null;
+      timeBasedProgressRef.current = 0;
+      hasCompletedRef.current = false;
+      currentProgressRef.current = 0;
+      animatedProgress.setValue(0);
+      setDisplayProgress(0);
+      
+      // Clean up any existing interval
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
     }
-  }, [isGenerating, currentRecipe, error, router]);
+  }, [isGenerating]);
+
+  // Time-based progress: 0-80% over 10 seconds while generating
+  useEffect(() => {
+    if (!isGenerating) {
+      // Clean up interval when generation stops
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+      return;
+    }
+
+    // Start timer when generation begins
+    if (startTimeRef.current === null && isGenerating) {
+      startTimeRef.current = Date.now();
+      timeBasedProgressRef.current = 0;
+      hasCompletedRef.current = false;
+    }
+
+    // Set up interval to gradually increase progress to 80% over 10 seconds
+    if (!intervalRef.current && startTimeRef.current !== null) {
+      const DURATION = 10000; // 10 seconds
+      const TARGET_PROGRESS = 80; // Cap at 80% during generation
+      const UPDATE_INTERVAL = 50; // Update every 50ms for smooth animation
+
+      intervalRef.current = setInterval(() => {
+        if (!isGenerating || hasCompletedRef.current) {
+          if (intervalRef.current) {
+            clearInterval(intervalRef.current);
+            intervalRef.current = null;
+          }
+          return;
+        }
+
+        const elapsed = Date.now() - (startTimeRef.current || Date.now());
+        const timeBasedProgress = Math.min(TARGET_PROGRESS, (elapsed / DURATION) * TARGET_PROGRESS);
+        timeBasedProgressRef.current = timeBasedProgress;
+
+        // Animate to the time-based progress
+        const current = currentProgressRef.current ?? 0;
+        if (Math.abs(timeBasedProgress - current) > 0.5) {
+          currentProgressRef.current = timeBasedProgress;
+          Animated.timing(animatedProgress, {
+            toValue: timeBasedProgress,
+            duration: 300,
+            easing: Easing.out(Easing.ease),
+            useNativeDriver: false,
+          }).start();
+        }
+      }, UPDATE_INTERVAL);
+    }
+
+    return () => {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+    };
+  }, [isGenerating]);
+
+  // When generation completes, animate to 100%
+  useEffect(() => {
+    if (!isGenerating && currentRecipe && !error && !hasCompletedRef.current) {
+      hasCompletedRef.current = true;
+      
+      // Clean up time-based interval
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+
+      // Animate to 100%
+      currentProgressRef.current = 100;
+      Animated.timing(animatedProgress, {
+        toValue: 100,
+        duration: 500,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: false,
+      }).start(() => {
+        // Redirect after animation completes
+        setTimeout(() => {
+          // Navigate to cookbook for remixes, otherwise to recipe detail
+          if (originalRecipeId) {
+            router.replace('/(tabs)/cookbook');
+          } else {
+            router.replace('/recipe/current');
+          }
+        }, 300);
+      });
+    }
+  }, [isGenerating, currentRecipe, error, router, originalRecipeId]);
+
+  // Update display progress text and track current progress
+  useEffect(() => {
+    const listener = animatedProgress.addListener(({ value }) => {
+      const rounded = Math.round(value);
+      setDisplayProgress(rounded);
+      currentProgressRef.current = value;
+    });
+    return () => {
+      animatedProgress.removeListener(listener);
+    };
+  }, [animatedProgress]);
+
 
   const handleCancel = () => {
     router.back();
@@ -171,10 +315,11 @@ export default function GeneratingScreen() {
         {/* Animated diagonal wallpaper */}
         <Animated.Image
           source={WALLPAPER_SOURCE}
-          resizeMode="cover"
+          resizeMode="repeat"
           style={[
             styles.wallpaperContainer,
             {
+              opacity: 0.33,
               transform: [
                 {
                   translateY: backgroundOffset.interpolate({
@@ -251,9 +396,6 @@ export default function GeneratingScreen() {
             ))}
           </View>
 
-          {/* Spacer */}
-          <View style={{ flex: 1 }} />
-
           {/* Bottom progress bar section */}
           <View style={styles.bottomSection}>
             {/* Minimal progress bar */}
@@ -263,7 +405,10 @@ export default function GeneratingScreen() {
                   styles.progressFill,
                   {
                     backgroundColor: colors.accentPrimary,
-                    width: `${generationProgress}%`,
+                    width: animatedProgress.interpolate({
+                      inputRange: [0, 100],
+                      outputRange: ['0%', '100%'],
+                    }),
                   },
                 ]}
               />
@@ -278,7 +423,7 @@ export default function GeneratingScreen() {
                 marginTop: 8,
               }}
             >
-              {generationProgress}% complete
+              {displayProgress}% complete
             </Text>
           </View>
         </View>
@@ -297,8 +442,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -100,
     left: -100,
-    width: screenWidth + 300,
-    height: screenHeight + 300,
+    width: screenWidth * 1.5,
+    height: screenHeight * 1.5,
   },
   patternGrid: {
     flexWrap: 'wrap',
@@ -336,15 +481,23 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   copyContainer: {
-    height: 80,
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 24,
+    width: '100%',
+    position: 'relative',
   },
   copyText: {
     position: 'absolute',
-    textAlign: 'center',
+    left: 24,
+    right: 24,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
     maxWidth: screenWidth - 48,
+    width: screenWidth - 48,
   },
   errorContainer: {
     flex: 1,

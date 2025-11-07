@@ -1,35 +1,44 @@
-import { View, StyleSheet } from 'react-native';
-import { Text } from '@components/base';
+import { View, TouchableOpacity } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@contexts';
-import { spacing } from '@constants';
 
 interface CookbookHeaderProps {
+  selectionMode?: boolean;
+  onSelectPress?: () => void;
   onSearchPress?: () => void;
 }
 
-export function CookbookHeader(_props: CookbookHeaderProps) {
+export function CookbookHeader({ selectionMode = false, onSelectPress, onSearchPress }: CookbookHeaderProps) {
   const { colors } = useTheme();
 
   return (
-    <View style={styles.container}>
-      <Text size="xxl" weight="bold" style={{ color: colors.text }}>
-        my cookbook
-      </Text>
-      <View style={[styles.divider, { backgroundColor: colors.border }]} />
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 12,
+        paddingTop: 0,
+        paddingBottom: 0,
+        position: 'relative',
+      }}
+    >
+      <TouchableOpacity
+        onPress={selectionMode ? onSelectPress : onSearchPress}
+        style={{
+          padding: 8,
+          position: 'absolute',
+          right: 12,
+        }}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      >
+        <Ionicons
+          name={selectionMode ? 'close' : 'search'}
+          size={24}
+          color={colors.text}
+        />
+      </TouchableOpacity>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  divider: {
-    height: 1,
-    marginTop: spacing.sm,
-    opacity: 0.3,
-  },
-});
 

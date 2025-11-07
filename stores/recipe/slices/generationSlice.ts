@@ -20,6 +20,7 @@ interface GenerationState {
   isGenerating: boolean;
   generationProgress: number;
   generationStep: string;
+  originalRecipeId: string | null; // Track if current generation is a remix
   imageSkipped: boolean;
   imageSkipReason: string | null;
   imageRetryTime: number | null;
@@ -49,6 +50,7 @@ export function createGenerationSlice(
     isGenerating: false,
     generationProgress: 0,
     generationStep: '',
+    originalRecipeId: null,
     imageSkipped: false,
     imageSkipReason: null,
     imageRetryTime: null,
@@ -151,6 +153,7 @@ export function createGenerationSlice(
         isGenerating: true,
         generationProgress: 0,
         generationStep: GENERATION_STEPS[0],
+        originalRecipeId: options.originalRecipeId || null,
         error: null,
         imageSkipped: false,
         imageSkipReason: null,
@@ -221,6 +224,7 @@ export function createGenerationSlice(
           generationProgress: 100,
           generationStep: 'Recipe generated successfully!',
           isGenerating: false,
+          originalRecipeId: null, // Clear after successful generation
           imageSkipped,
           imageSkipReason,
           imageRetryTime,
@@ -294,6 +298,7 @@ export function createGenerationSlice(
         set({
           error: error instanceof Error ? error.message : 'Unknown error occurred',
           isGenerating: false,
+          originalRecipeId: null, // Clear on error
           generationProgress: 0,
           generationStep: '',
         });
@@ -361,7 +366,7 @@ export function createGenerationSlice(
     },
 
     clearCurrentRecipe: () => {
-      set({ currentRecipe: null });
+      set({ currentRecipe: null, originalRecipeId: null });
     },
 
     clearError: () => {

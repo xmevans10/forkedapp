@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet, SafeAreaView, Dimensions, FlatList, Pressable, Animated } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '@contexts';
@@ -32,6 +32,8 @@ interface SlideConfig {
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ force?: string }>();
+  const forceTest = params.force === 'true';
   const { colors: theme } = useTheme();
   const { completeOnboarding, hasCompletedOnboarding, user } = useAuthStore();
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -39,8 +41,6 @@ export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
   const [aiTypedOnce, setAiTypedOnce] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermissionStatus>('not-determined');
-  const [forceTest, setForceTest] = useState(false);
-  const [hasCheckedForceFlag, setHasCheckedForceFlag] = useState(false);
 
   const slides: SlideConfig[] = useMemo(
     () => [
@@ -56,25 +56,13 @@ export default function OnboardingScreen() {
 
   const isLast = currentIndex === slides.length - 1;
 
-  // Check for force flag from AsyncStorage (must complete before redirect check)
+  // Check for force query parameter
   useEffect(() => {
-    console.log('[Onboarding] Checking for forceOnboarding flag...');
-    AsyncStorage.getItem('forceOnboarding').then(value => {
-      console.log('[Onboarding] forceOnboarding flag value:', value);
-      if (value === 'true') {
-        console.log('[Onboarding] Force flag detected, setting forceTest to true');
-        setForceTest(true);
-        // Clear the flag after reading it
-        AsyncStorage.removeItem('forceOnboarding').then(() => {
-          console.log('[Onboarding] Force flag cleared');
-        });
-      } else {
-        console.log('[Onboarding] No force flag, forceTest remains false');
-      }
-      // Mark that we've checked the flag so redirect can proceed
-      setHasCheckedForceFlag(true);
-    });
-  }, []);
+    console.log('[Onboarding] Checking for force parameter:', params.force);
+    if (forceTest) {
+      console.log('[Onboarding] Force parameter detected, bypassing redirect');
+    }
+  }, [params.force, forceTest]);
 
   // Initialize push notifications
   useEffect(() => {
@@ -104,36 +92,43 @@ export default function OnboardingScreen() {
   }, []);
 
   // Navigate away when onboarding is completed (but not if forced from settings)
-  // Wait for force flag check to complete before redirecting
+  // Special case: Force onboarding for user 'xmevans10' every time
   useEffect(() => {
-    // Don't redirect until we've checked the force flag
-    if (!hasCheckedForceFlag) {
-      console.log('[Onboarding] Waiting for force flag check to complete...');
-      return;
-    }
-
+    const isXmevans10 = user?.username === 'xmevans10';
     console.log('[Onboarding] Redirect check:', {
       hasCompletedOnboarding,
       forceTest,
       hasUser: !!user,
-      hasCheckedForceFlag,
+      forceParam: params.force,
+      username: user?.username,
+      isXmevans10,
     });
-    if (hasCompletedOnboarding && !forceTest) {
-      console.log('[Onboarding] Redirecting away (completed, not forced)');
-      // If user is logged in, go to tabs; otherwise go to auth
-      if (user) {
-        console.log('[Onboarding] Redirecting to /(tabs)');
-        router.replace('/(tabs)');
-      } else {
-        console.log('[Onboarding] Redirecting to /auth');
-        router.replace('/auth');
-      }
-    } else {
-      console.log('[Onboarding] Staying on onboarding screen', {
-        reason: hasCompletedOnboarding ? 'forced test' : 'not completed',
-      });
+
+    // Special handling for xmevans10: always keep them in onboarding once authenticated
+    if (isXmevans10) {
+      console.log('[Onboarding] Forcing onboarding for xmevans10 - staying on screen');
+      return;
     }
-  }, [hasCompletedOnboarding, router, user, forceTest, hasCheckedForceFlag]);
+
+    // If user has completed onboarding and is authenticated, redirect to tabs
+    if (hasCompletedOnboarding && !forceTest && user) {
+      console.log('[Onboarding] Redirecting to /(tabs) (completed and authenticated)');
+      router.replace('/(tabs)');
+      return;
+    }
+
+    // If user has completed onboarding but is not authenticated, redirect to auth
+    if (hasCompletedOnboarding && !forceTest && !user) {
+      console.log('[Onboarding] Redirecting to /auth (completed but not authenticated)');
+      router.replace('/auth');
+      return;
+    }
+
+    // Stay on onboarding screen for other cases
+    console.log('[Onboarding] Staying on onboarding screen', {
+      reason: forceTest ? 'forced test' : hasCompletedOnboarding ? 'authenticated user' : 'not completed',
+    });
+  }, [hasCompletedOnboarding, router, user, forceTest, params.force]);
 
   const handleComplete = useCallback(async () => {
     try {

@@ -6,7 +6,7 @@ import { useRecipeStore } from '@stores';
 import { useAuthStore } from '@stores/authStore';
 import { useSocialStore } from '@stores/socialStore';
 import { useRouter } from 'expo-router';
-import { RemixModal, SearchModal, GeneratingModal } from '@components/recipe';
+import { RemixModal, SearchModal } from '@components/recipe';
 import { SearchModal as SearchModalBase } from '@components/search';
 import { FeedHeader, FeedTabs, FeedList } from '@components/feed';
 import { useFeedData, useImpressionTracking, useRecipeActions } from '@hooks';
@@ -102,6 +102,9 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
     // Close modal
     setIsRemixModalOpen(false);
 
+    // Navigate to generating screen
+    router.push('/generating');
+
     // Start remix generation
     setWasGeneratingRemix(true);
     const { generateRecipeWithImage } = useRecipeStore.getState();
@@ -166,11 +169,6 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
         searchType="feed"
       />
 
-      {/* Generating Modal */}
-      <GeneratingModal
-        isVisible={wasGeneratingRemix || isGenerating}
-        progress={generationProgress}
-      />
     </SafeAreaView>
   );
 }

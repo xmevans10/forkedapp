@@ -1,7 +1,6 @@
 // Barrel export for recipe components
 export * from './RecipeModal';
 export * from './RemixModal';
-export * from './GeneratingModal';
 export { RecipeCard } from './RecipeCard';
 export { RecipeCardSkeleton } from './RecipeCardSkeleton';
 export { RecipeGridItem } from './RecipeGridItem';

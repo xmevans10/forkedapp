@@ -5,14 +5,14 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { Text, Divider, Spinner, Input, TextArea, ComboBox, TagInput } from '@components/base';
-import { CommentList, CommentInput, RemixModal, GeneratingModal } from '@components/recipe';
+import { CommentList, CommentInput, RemixModal } from '@components/recipe';
 import { RecipeHeader, RecipeInfo, RecipeMetadata } from '@components/recipe-detail';
 import { useTheme } from '@contexts';
 import { useRecipeStore, useAuthStore } from '@stores';
 import { useRecipeDetail } from '@hooks';
 import { DIETARY_TAGS } from '@services/recipeGeneration';
 import { getRecipeComments, createComment, deleteComment } from '@services/comments';
-import { publishRecipe, updateRecipe, deleteRecipe } from '@services/recipes';
+import { publishRecipe, updateRecipe, deleteRecipe, getRemixSource } from '@services/recipes';
 import { safeArray, formatIngredientDisplay } from '@utils/index';
 import { MEAL_TYPES, SPICE_LEVELS, COURSE_TYPES } from '@types/database';
 import { CookingModal } from '@components/recipe';
@@ -43,6 +43,7 @@ export default function RecipeDetailScreen() {
 
   // Remix generation tracking
   const [wasGeneratingRemix, setWasGeneratingRemix] = useState(false);
+  const [isRemix, setIsRemix] = useState(false);
 
   // Edit state
   const [editTitle, setEditTitle] = useState('');
@@ -72,6 +73,22 @@ export default function RecipeDetailScreen() {
     }
   }, [isGenerating, currentRecipe, wasGeneratingRemix, router]);
 
+  // Check if recipe is a remix
+  useEffect(() => {
+    const checkIfRemix = async () => {
+      if (recipe?.id) {
+        try {
+          const remixSource = await getRemixSource(recipe.id);
+          setIsRemix(!!remixSource);
+        } catch (error) {
+          console.error('Error checking if recipe is remix:', error);
+          setIsRemix(false);
+        }
+      }
+    };
+    checkIfRemix();
+  }, [recipe?.id]);
+
   if (isLoading) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -85,6 +102,15 @@ export default function RecipeDetailScreen() {
   if (!recipe) return null;
 
   const isOwner = user?.id === recipe.user_id;
+
+  const handleBack = () => {
+    // If this is a remix and user is the owner, navigate to cookbook
+    if (isRemix && isOwner) {
+      router.push('/(tabs)/cookbook');
+    } else {
+      router.back();
+    }
+  };
 
   const handleShare = async () => {
     try {
@@ -200,7 +226,7 @@ export default function RecipeDetailScreen() {
         {/* Recipe Header - Image + back button */}
         <RecipeHeader
           imageUrl={recipe.imageUrl}
-          onBackPress={() => router.back()}
+          onBackPress={handleBack}
           onActionMenuPress={() => setShowActionMenu(true)}
           isOwner={isOwner}
         />
@@ -391,6 +417,9 @@ export default function RecipeDetailScreen() {
         logTelemetry('remix_started', { original_recipe_id: recipeToRemix.id });
         setIsRemixModalOpen(false);
 
+        // Navigate to generating screen
+        router.push('/generating');
+
         // Start remix generation
         setWasGeneratingRemix(true);
         const { generateRecipeWithImage } = useRecipeStore.getState();
@@ -417,11 +446,6 @@ export default function RecipeDetailScreen() {
         steps={recipe.steps || []}
       />
 
-      {/* Generating Modal */}
-      <GeneratingModal
-        isVisible={wasGeneratingRemix || isGenerating}
-        progress={generationProgress}
-      />
     </SafeAreaView>
   );
 }

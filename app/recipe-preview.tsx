@@ -296,7 +296,7 @@ export default function RecipePreviewScreen() {
           <Text size="lg" weight="bold" style={{ color: colors.text, marginBottom: 4 }}>
             {title}
           </Text>
-          <Text size="sm" style={{ color: colors.textSecondary, marginBottom: 12 }}>
+          <Text size="sm" style={{ color: colors.textSecondary, marginBottom: 12, fontStyle: 'italic' }}>
             {description}
           </Text>
 

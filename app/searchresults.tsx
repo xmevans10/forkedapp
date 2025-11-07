@@ -6,7 +6,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { Text, EmptyState, ErrorState } from '@components/base';
-import { RecipeCard, RecipeModal, RemixModal, GeneratingModal } from '@components/recipe';
+import { RecipeCard, RecipeModal, RemixModal } from '@components/recipe';
 import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores/authStore';
 import { useRecipeStore } from '@stores';
@@ -260,6 +260,9 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
     // Close modal
     setIsRemixModalOpen(false);
 
+    // Navigate to generating screen
+    router.push('/generating');
+
     // Start remix generation
     setWasGeneratingRemix(true);
     const { useRecipeStore } = await import('@stores');
@@ -457,11 +460,6 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
         onSubmit={handleRemixSubmit}
       />
 
-      {/* Generating Modal */}
-      <GeneratingModal
-        isVisible={wasGeneratingRemix || isGenerating}
-        progress={generationProgress}
-      />
     </SafeAreaView>
   );
 }

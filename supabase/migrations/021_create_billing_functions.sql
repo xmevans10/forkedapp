@@ -174,7 +174,7 @@ BEGIN
     CASE 
       WHEN p_tier = 'free' THEN 10
       WHEN p_tier = 'plus' THEN 100
-      WHEN p_tier = 'pro' THEN 500
+      WHEN p_tier = 'pro' THEN 100
       ELSE 10
     END AS recipes_quota,
     CASE 

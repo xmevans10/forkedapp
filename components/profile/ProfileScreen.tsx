@@ -305,23 +305,6 @@ export function ProfileScreen({
           </View>
         </View>
       )}
-
-      {/* Edit icon overlay when banner exists and viewing own profile */}
-      {isViewingOwnProfile && profileUser.cover_url && (
-        <View 
-          style={{ 
-            position: 'absolute', 
-            top: SPACING_SM,
-            right: SPACING_SM,
-            backgroundColor: 'rgba(0, 0, 0, 0.5)',
-            borderRadius: 20,
-            padding: 8,
-            zIndex: 15,
-          }}
-        >
-          <Ionicons name="pencil" size={16} color={colors.background} />
-        </View>
-      )}
     </>
   );
 

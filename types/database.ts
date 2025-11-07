@@ -26,6 +26,7 @@ export interface User {
   home_locale: string | null;
   preferred_time_of_day: string[];
   portion_size_preference: string | null;
+  last_username_change_at: Timestamp | null;
   created_at: Timestamp;
   updated_at: Timestamp;
 }

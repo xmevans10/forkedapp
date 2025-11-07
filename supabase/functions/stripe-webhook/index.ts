@@ -25,7 +25,7 @@ const PRICE_TO_TIER: Record<string, string> = {
 const TIER_QUOTAS: Record<string, { recipes: number; images: number; unlimited_images: boolean }> = {
   free: { recipes: 10, images: 3, unlimited_images: false },
   plus: { recipes: 100, images: 30, unlimited_images: false },
-  pro: { recipes: 500, images: 999999, unlimited_images: true },
+  pro: { recipes: 100, images: 999999, unlimited_images: true },
 };
 
 serve(async (req: Request) => {

@@ -96,7 +96,7 @@ async function updateRecipeCount(userId: string, increment: number = 1): Promise
 
 /**
  * Check if user can generate more recipes
- * Returns quota status for free users, unlimited for Pro users
+ * Returns quota status for free users (daily limit) and Pro users (monthly limit)
  */
 export async function checkRecipeQuota(userId: string): Promise<{
   canGenerate: boolean;
@@ -135,16 +135,82 @@ export async function checkRecipeQuota(userId: string): Promise<{
     }
   }
 
-  // Pro users have unlimited recipes
+  // Pro users: Check monthly quota from database
   if (isPro) {
-    console.log('[UserQuota] User is Pro - unlimited recipes');
-    return {
-      canGenerate: true,
-      reason: 'pro_user',
-    };
+    console.log('[UserQuota] Checking monthly quota for Pro user');
+    try {
+      // Get quota check result
+      const { data: quotaData, error: quotaError } = await supabase.rpc('can_user_generate_recipe', {
+        p_user_id: userId,
+      });
+
+      if (quotaError) {
+        console.error('[UserQuota] Error checking database quota:', quotaError);
+        // Fallback: allow generation if database check fails
+        return {
+          canGenerate: true,
+          reason: 'pro_user',
+        };
+      }
+
+      // Get period end from entitlements
+      const { data: entitlementData, error: entitlementError } = await supabase
+        .from('user_entitlements')
+        .select('current_period_end')
+        .eq('user_id', userId)
+        .single();
+
+      if (quotaData && quotaData.length > 0) {
+        const result = quotaData[0];
+        const allowed = result.allowed as boolean;
+        const recipesUsed = result.recipes_used as number;
+        const recipesQuota = result.recipes_quota as number;
+        const periodEnd = entitlementData?.current_period_end as string | null;
+
+        console.log('[UserQuota] Database quota check result:', {
+          allowed,
+          recipesUsed,
+          recipesQuota,
+          periodEnd,
+        });
+
+        if (allowed) {
+          const remaining = recipesQuota - recipesUsed;
+          const resetTime = periodEnd ? new Date(periodEnd).getTime() : undefined;
+          return {
+            canGenerate: true,
+            remainingRecipes: remaining - 1, // Remaining after this generation
+            quotaResetTime: resetTime,
+            reason: 'quota_available',
+          };
+        } else {
+          // Quota exceeded
+          const resetTime = periodEnd ? new Date(periodEnd).getTime() : undefined;
+          return {
+            canGenerate: false,
+            remainingRecipes: 0,
+            quotaResetTime: resetTime,
+            reason: 'quota_exceeded',
+          };
+        }
+      }
+
+      // Fallback if no data returned
+      return {
+        canGenerate: true,
+        reason: 'pro_user',
+      };
+    } catch (error) {
+      console.error('[UserQuota] Error checking Pro user quota:', error);
+      // Fallback: allow generation if check fails
+      return {
+        canGenerate: true,
+        reason: 'pro_user',
+      };
+    }
   }
 
-  // Check quota for free users
+  // Check quota for free users (daily limit)
   console.log('[UserQuota] Checking quota for free user');
   const quotaState = await getUserQuotaState(userId);
   console.log('[UserQuota] Quota state:', quotaState);
@@ -174,11 +240,14 @@ export async function checkRecipeQuota(userId: string): Promise<{
 /**
  * Record a recipe generation and update quota
  * Should be called after successful recipe generation
+ * Note: Pro users are tracked in the database via usage_logs (logged in recipeGeneration.ts)
+ * Free users are tracked in AsyncStorage for daily quota management
  */
 export async function recordRecipeGeneration(userId: string): Promise<void> {
   const { isPro } = useAuthStore.getState();
 
-  // Only track quota for free users
+  // Track quota in AsyncStorage for free users (daily limit)
+  // Pro users are tracked in database via usage_logs table (monthly limit)
   if (!isPro) {
     await updateRecipeCount(userId, 1);
 
@@ -187,6 +256,7 @@ export async function recordRecipeGeneration(userId: string): Promise<void> {
       is_pro: false,
     });
   } else {
+    // Pro users are already tracked in database via logUsage in recipeGeneration.ts
     logTelemetry('recipe_generated_pro_user', {
       user_id: userId,
       is_pro: true,
@@ -226,9 +296,46 @@ export async function getQuotaDisplayInfo(userId: string): Promise<{
   const { isPro } = useAuthStore.getState();
 
   if (isPro) {
-    return { isPro: true };
+    // Get monthly quota info from database for Pro users
+    try {
+      const { data: quotaData, error: quotaError } = await supabase.rpc('can_user_generate_recipe', {
+        p_user_id: userId,
+      });
+
+      if (quotaError || !quotaData || quotaData.length === 0) {
+        console.error('[UserQuota] Error getting Pro quota display info:', quotaError);
+        return { isPro: true };
+      }
+
+      const result = quotaData[0];
+      const recipesUsed = result.recipes_used as number;
+      const recipesQuota = result.recipes_quota as number;
+      const remaining = Math.max(0, recipesQuota - recipesUsed);
+
+      // Get period end from entitlements
+      const { data: entitlementData } = await supabase
+        .from('user_entitlements')
+        .select('current_period_end')
+        .eq('user_id', userId)
+        .single();
+
+      const resetTime = entitlementData?.current_period_end
+        ? new Date(entitlementData.current_period_end).getTime()
+        : undefined;
+
+      return {
+        isPro: true,
+        recipesRemaining: remaining,
+        nextResetTime: resetTime,
+        totalLimit: recipesQuota,
+      };
+    } catch (error) {
+      console.error('[UserQuota] Error getting Pro quota display info:', error);
+      return { isPro: true };
+    }
   }
 
+  // Free users: daily quota from AsyncStorage
   const quotaState = await getUserQuotaState(userId);
   const remaining = Math.max(0, FREE_USER_DAILY_LIMIT - quotaState.recipesGenerated);
   const resetTime = quotaState.periodStart + (QUOTA_RESET_HOURS * 60 * 60 * 1000);

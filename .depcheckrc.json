@@ -1,0 +1,42 @@
+{
+  "ignoreMatches": [
+    "@components/*",
+    "@stores/*",
+    "@services/*",
+    "@types/*",
+    "@constants/*",
+    "@utils/*",
+    "@hooks/*",
+    "@contexts/*",
+    "@assets/*"
+  ],
+  "ignoreDirs": [
+    "node_modules",
+    "ios",
+    "android",
+    ".expo",
+    "dist",
+    "build",
+    "coverage"
+  ],
+  "ignorePatterns": [
+    "*.test.ts",
+    "*.test.tsx",
+    "*.spec.ts",
+    "*.spec.tsx",
+    "__tests__",
+    "__mocks__"
+  ],
+  "parsers": {
+    "*.ts": "typescript",
+    "*.tsx": "typescript",
+    "*.js": "es6",
+    "*.jsx": "es6"
+  },
+  "detectors": [
+    "depcheck-detector-typescript",
+    "depcheck-detector-importCallExpression"
+  ]
+}
+
+

@@ -219,3 +219,99 @@ git restore -SW . && git checkout -
    - Documents output format and how to use for future audits
 
 **Note**: ESLint `@typescript-eslint/no-unused-vars` strict mode was already enabled and clean - no changes needed.
+
+## H) False Positives Explained - Updated January 2025
+
+### ts-prune False Positives
+
+The following categories of "unused" exports are **expected false positives** and should be ignored:
+
+#### 1. Expo Router Screens (`app/*.tsx`)
+
+**Why flagged**: `ts-prune` sees default exports like `export default function ScreenName()` that aren't explicitly imported.
+
+**Why safe to ignore**: 
+- Expo Router uses **file-based routing** - filenames themselves register routes
+- Default exports are automatically discovered by the router at runtime
+- Examples: `app/index.tsx`, `app/(tabs)/create.tsx`, `app/recipe/[id].tsx`
+
+**Action**: Keep all screen components - they're required for routing.
+
+#### 2. Barrel Files (`**/index.ts`)
+
+**Why flagged**: Barrel files like `components/base/index.ts`, `services/index.ts` export many symbols that aren't directly imported by filename.
+
+**Why safe to ignore**:
+- Barrel files provide **import ergonomics** - `import { Button } from '@components/base'` instead of `import { Button } from '@components/base/Button'`
+- They're used extensively via path aliases (`@components/*`, `@services/*`, etc.)
+- Removing them would break hundreds of imports
+
+**Action**: Keep all barrel files - they're part of the module system architecture.
+
+#### 3. Type Definitions and Constants
+
+**Why flagged**: Types, interfaces, and constants may not show up in static analysis if:
+- Used via dynamic imports (`await import('@services/...')`)
+- Used at runtime but not detected by static analysis
+- Used by TypeScript compiler but not visible to `ts-prune`
+
+**Why safe to ignore**:
+- TypeScript types are used by the compiler for type checking
+- Constants are used at runtime (e.g., `constants/config.ts` values)
+- Dynamic imports are common in this codebase (e.g., `stores/recipeStore.ts`)
+
+**Action**: Keep all types and constants - they're essential for type safety and runtime behavior.
+
+### depcheck False Positives
+
+#### 1. Path Aliases (`@stores/*`, `@services/*`, etc.)
+
+**Why flagged**: `depcheck` doesn't understand TypeScript path aliases configured in `tsconfig.json`.
+
+**Why safe to ignore**:
+- Path aliases are configured in:
+  - `tsconfig.json` (paths)
+  - `babel.config.js` (module-resolver plugin)
+  - `metro.config.js` (resolver.alias)
+  - `jest.config.js` (moduleNameMapper)
+- They work correctly at build/runtime/test time
+- All 56 "missing dependency" warnings are path aliases
+
+**Action**: Configured `.depcheckrc.json` to ignore path aliases. These warnings are now suppressed.
+
+#### 2. Expo Dependencies (Some flagged as unused)
+
+**Why flagged**: Some Expo packages may not show direct imports if:
+- Used by Expo's build system (e.g., `expo-build-properties` in `app.config.ts`)
+- Required by other Expo packages at runtime
+- Used via native modules (not visible to static analysis)
+
+**Why safe to ignore**:
+- `expo-build-properties` - Used in `app.config.ts` plugins array (build-time configuration)
+- `expo-file-system` - May be required by Expo image handling or other native modules
+- `expo-sharing` - May be polyfilled by React Native's Share API in some contexts
+- `expo-dev-client` - Required for development builds and Expo Go compatibility
+
+**Action**: Keep Expo dependencies - they're required for the Expo ecosystem to function.
+
+### Recent Cleanup (January 2025)
+
+#### Removed Dependencies
+- **`openai`** - No imports found, marked as "legacy" in docs. Removed from `package.json`.
+- **`prop-types`** - No imports found, TypeScript project doesn't need runtime prop types. Removed from `package.json`.
+- **`eslint-config-expo`** - Not used in custom `eslint.config.js`. Removed from `package.json`.
+
+#### Added Configuration
+- **`.depcheckrc.json`** - Created to ignore path aliases and reduce false positive warnings from depcheck.
+
+### Recommended Approach
+
+When running `npm run lint:unused`:
+
+1. **Focus on code-level unused exports** (functions, classes) - these are actionable
+2. **Ignore screen defaults** (`app/*.tsx`) - required for routing
+3. **Ignore barrel file exports** (`**/index.ts`) - required for import ergonomics
+4. **Ignore path alias warnings** - now suppressed via `.depcheckrc.json`
+5. **Verify before removing** any dependency flagged by depcheck - check if it's used at build/runtime
+
+The goal is to reduce noise and focus on **truly unused code** that can be safely removed.

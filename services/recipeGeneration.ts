@@ -27,7 +27,11 @@ import {
   calculateRecipeCost, 
   calculateImageCost,
 } from './billing';
-import { sanitizeInput, containsPromptInjection, sanitizeRecipe, containsSensitiveModelOutput } from '@utils';
+import { sanitizeInput, containsPromptInjection, sanitizeRecipe, containsSensitiveModelOutput, isEmptyLikePrompt } from '@utils';
+
+// Cached gruel image URL from the first gruel recipe in Supabase
+// Reused for all gruel recipes to avoid generating duplicate images
+const GRUEL_IMAGE_URL = 'https://bfldeliveryprodeu4.blob.core.windows.net/results/29/1009626c7e5a08/6c7e5a08c8ec44cfb9eb19d432064b48/sample.jpeg?se=2025-11-06T23%3A45%3A01Z&sp=r&sv=2024-11-04&sr=b&rsct=image/jpeg&sig=wzGOdmuZxRbforxE4Fz4qAVHJRdGfy8SfVhqbOn4scw%3D';
 
 // Types for recipe generation
 export interface RecipeStyle {
@@ -127,6 +131,238 @@ async function retryWithBackoff<T>(
 }
 
 /**
+ * In-memory cache for prompt intent classification results
+ * Maps prompt → classification result ('food' | 'non-food' | 'inappropriate')
+ */
+const intentClassificationCache = new Map<string, 'food' | 'non-food' | 'inappropriate'>();
+
+/**
+ * Classify prompt intent using LLM to determine if it's food-related, non-food, or inappropriate.
+ * Uses lightweight LLM call with caching to avoid repeated calls.
+ * Defaults to 'food' if classification fails (conservative approach).
+ */
+async function classifyPromptIntent(prompt: string): Promise<'food' | 'non-food' | 'inappropriate'> {
+  if (!prompt || typeof prompt !== 'string') {
+    return 'food'; // Default to food if prompt is invalid
+  }
+
+  // Normalize prompt for cache key (trim, lowercase)
+  const normalizedPrompt = prompt.trim().toLowerCase();
+  
+  // Check cache first
+  if (intentClassificationCache.has(normalizedPrompt)) {
+    const cached = intentClassificationCache.get(normalizedPrompt)!;
+    console.log('[RecipeGeneration] Using cached intent classification:', cached);
+    return cached;
+  }
+
+  try {
+    // Use the fastest/cheapest model for classification
+    const classificationPrompt = `Classify this request: "${normalizedPrompt}". Respond with ONLY one word: 'food', 'non-food', or 'inappropriate'. No explanation.`;
+    
+    console.log('[RecipeGeneration] Classifying prompt intent with LLM');
+    const startTime = Date.now();
+    
+    // Use gemini-2.0-flash-lite for fast, cheap classification
+    const result = await Promise.race([
+      geminiTextModel.generateContent(classificationPrompt),
+      new Promise<never>((_, reject) => 
+        setTimeout(() => reject(new Error('Classification timeout')), 5000)
+      ),
+    ]);
+    
+    const response = await result.response;
+    const text = response.text().trim().toLowerCase();
+    
+    console.log('[RecipeGeneration] Classification response:', text, `(${Date.now() - startTime}ms)`);
+    
+    // Parse response - look for keywords
+    let classification: 'food' | 'non-food' | 'inappropriate' = 'food'; // Default to food (conservative)
+    
+    if (text.includes('inappropriate')) {
+      classification = 'inappropriate';
+    } else if (text.includes('non-food') || text.includes('nonfood') || text.includes('non food')) {
+      classification = 'non-food';
+    } else if (text.includes('food')) {
+      classification = 'food';
+    } else {
+      // If response doesn't match expected format, default to food (conservative)
+      console.warn('[RecipeGeneration] Unexpected classification response, defaulting to food:', text);
+      classification = 'food';
+    }
+    
+    // Cache the result
+    intentClassificationCache.set(normalizedPrompt, classification);
+    
+    // Limit cache size to prevent memory issues (keep last 1000 entries)
+    if (intentClassificationCache.size > 1000) {
+      const firstKey = intentClassificationCache.keys().next().value;
+      intentClassificationCache.delete(firstKey);
+    }
+    
+    return classification;
+    
+  } catch (error) {
+    // If classification fails, default to 'food' (conservative - allow through)
+    console.error('[RecipeGeneration] Intent classification failed, defaulting to food:', error);
+    const classification = 'food';
+    intentClassificationCache.set(normalizedPrompt, classification);
+    return classification;
+  }
+}
+
+/**
+ * Generate a comedic gruel recipe when user requests non-food items or inappropriate content
+ * Returns a gruel recipe with blame-the-user description
+ */
+function generateGruelRecipe(prompt: string, servings: number = 1, imageStyle: string = 'professional'): GeneratedRecipe {
+  // Sanitize the prompt for display in the description (limit length to avoid abuse)
+  const sanitizedPrompt = sanitizeInput(prompt, 100);
+  const displayPrompt = sanitizedPrompt || 'that';
+  
+  return {
+    title: 'A Bowl of Gruel',
+    description: 'bad prompt detected. beep boop beep',
+    ingredients: [
+      { name: 'water', amount: '2', unit: 'cups' },
+      { name: 'oats', amount: '1/2', unit: 'cup' },
+      { name: 'salt', amount: '1', unit: 'pinch' },
+    ],
+    steps: [
+      'Bring water to a boil in a pot.',
+      'Add oats and salt.',
+      'Reduce heat and simmer for 15 minutes, stirring occasionally.',
+      'Serve hot in a bowl. Enjoy your gruel.',
+    ],
+    prepTime: 2,
+    cookTime: 15,
+    servings: servings,
+    style: imageStyle,
+    dietaryTags: ['vegan', 'gluten-free'],
+    difficulty: 'easy',
+    imagePrompt: 'a plain bowl of gruel on a simple wooden table, minimalistic, unappetizing, professional food photography',
+    imageUrl: GRUEL_IMAGE_URL, // Use cached gruel image to avoid generating duplicate images
+    prompt: prompt,
+  };
+}
+
+/**
+ * Generate a comedic empty recipe when user requests "nothing"
+ * Returns a recipe with no ingredients or steps and a funny description
+ */
+function generateEmptyRecipe(prompt: string, servings: number = 1, imageStyle: string = 'professional'): GeneratedRecipe {
+  const funnyTitles = [
+    'The Nothing Special',
+    'Empty Plate Delight',
+    'A Recipe for Nothing',
+    'The Void Dish',
+    'Nothing Burger',
+    'Air Sandwich',
+  ];
+  
+  const funnyDescriptions = [
+    'This minimalist masterpiece requires absolutely nothing—no ingredients, no steps, no effort. Perfect for those days when you want to eat nothing at all. Just serve on an empty plate and enjoy the pure simplicity of absolutely nothing.',
+    'A recipe so simple, it doesn\'t even exist. This empty dish celebrates the beauty of nothingness, requiring zero ingredients and zero preparation time. The perfect meal for when you\'re feeling philosophical about the void.',
+    'The ultimate zero-calorie, zero-effort recipe. This dish features nothing, prepared with nothing, and served on nothing. A true testament to minimalism in cooking—or rather, the complete absence of cooking.',
+  ];
+  
+  const randomTitle = funnyTitles[Math.floor(Math.random() * funnyTitles.length)];
+  const randomDescription = funnyDescriptions[Math.floor(Math.random() * funnyDescriptions.length)];
+  
+  return {
+    title: randomTitle,
+    description: randomDescription,
+    ingredients: [],
+    steps: [],
+    prepTime: 0,
+    cookTime: 0,
+    servings: servings,
+    style: imageStyle,
+    dietaryTags: [],
+    difficulty: 'easy',
+    imagePrompt: 'an empty plate on a white table, minimalistic, clean, professional food photography, soft lighting',
+    prompt: prompt,
+  };
+}
+
+/**
+ * Clean title by removing image style names and prefixes
+ * Removes patterns like "Cartoon-Style", "Cartoon ", "Professional-Style", etc.
+ * @param title The recipe title to clean
+ * @returns Cleaned title without style prefixes
+ */
+function cleanTitleFromStyle(title: string): string {
+  if (!title || typeof title !== 'string') {
+    return title;
+  }
+
+  // List of all possible image style names (case-insensitive)
+  const styleNames = [
+    'cartoon',
+    'professional',
+    'comfort',
+    'fine',
+    'street',
+    'fusion',
+    'traditional',
+    'mediterranean',
+    'asian',
+    'latin',
+    'italian',
+    'french',
+    'bbq',
+    'baked',
+    'raw',
+    'soup',
+    'pasta',
+    'one-pot',
+    'one pot',
+    'disposable-camera',
+    'disposable camera',
+    'sketchbook',
+    'polaroid',
+    'watercolor',
+    'vintage',
+    'minimalist',
+  ];
+
+  let cleanedTitle = title.trim();
+
+  // Remove style prefixes in various formats:
+  // - "Cartoon-Style Recipe Name"
+  // - "Cartoon Recipe Name"
+  // - "Cartoon Recipe Name"
+  // - "Cartoon: Recipe Name"
+  // Handle case-insensitive matching
+  for (const style of styleNames) {
+    // Create regex patterns for style removal
+    // Match: "Style-Style", "Style ", "Style:", "Style-", etc.
+    const patterns = [
+      new RegExp(`^${style}-style\\s+`, 'i'), // "cartoon-style "
+      new RegExp(`^${style}\\s+style\\s+`, 'i'), // "cartoon style "
+      new RegExp(`^${style}-style\\s*:?\\s*`, 'i'), // "cartoon-style:" or "cartoon-style"
+      new RegExp(`^${style}\\s+style\\s*:?\\s*`, 'i'), // "cartoon style:" or "cartoon style"
+      new RegExp(`^${style}\\s*:?\\s+`, 'i'), // "cartoon:" or "cartoon "
+      new RegExp(`^${style}\\s*-\\s*`, 'i'), // "cartoon-"
+    ];
+
+    for (const pattern of patterns) {
+      cleanedTitle = cleanedTitle.replace(pattern, '');
+    }
+  }
+
+  // Clean up any remaining double spaces or leading/trailing whitespace
+  cleanedTitle = cleanedTitle.replace(/\s+/g, ' ').trim();
+
+  // If title becomes empty after cleaning, return original
+  if (!cleanedTitle) {
+    return title.trim();
+  }
+
+  return cleanedTitle;
+}
+
+/**
  * Generate a complete recipe using Gemini with retry logic and fallback models
  */
 export async function generateRecipe(options: RecipeGenerationOptions): Promise<GeneratedRecipe> {
@@ -135,6 +371,23 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
   const sanitizedPrompt = sanitizeInput(prompt, 600);
   if (!sanitizedPrompt) {
     throw new Error('Prompt is empty or invalid after sanitization.');
+  }
+
+  // Check for empty-like prompts and return comedic empty recipe
+  if (isEmptyLikePrompt(prompt)) {
+    console.log('[RecipeGeneration] Detected empty-like prompt, generating comedic empty recipe');
+    const sanitizedImageStyle = sanitizeInput(imageStyle ?? 'professional', 40) || 'professional';
+    return generateEmptyRecipe(sanitizedPrompt, servings, sanitizedImageStyle);
+  }
+
+  // Use LLM-based classification to detect non-food or inappropriate prompts
+  const intentClassification = await classifyPromptIntent(sanitizedPrompt);
+  console.log('[RecipeGeneration] Intent classification result:', intentClassification);
+  
+  if (intentClassification === 'non-food' || intentClassification === 'inappropriate') {
+    console.log(`[RecipeGeneration] Detected ${intentClassification} prompt, generating gruel recipe`);
+    const sanitizedImageStyle = sanitizeInput(imageStyle ?? 'professional', 40) || 'professional';
+    return generateGruelRecipe(sanitizedPrompt, servings, sanitizedImageStyle);
   }
 
   if (containsPromptInjection(prompt)) {
@@ -193,7 +446,8 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
       const sanitizedRecipe = sanitizeRecipe(parsedRecipe) as GeneratedRecipe;
 
       sanitizedRecipe.prompt = sanitizedPrompt;
-      sanitizedRecipe.title = sanitizeInput(sanitizedRecipe.title ?? '', 120) || 'Untitled Recipe';
+      const rawTitle = sanitizeInput(sanitizedRecipe.title ?? '', 120) || 'Untitled Recipe';
+      sanitizedRecipe.title = cleanTitleFromStyle(rawTitle);
       sanitizedRecipe.description = sanitizeInput(sanitizedRecipe.description ?? '', 1600);
       sanitizedRecipe.caption = sanitizedRecipe.caption
         ? sanitizeInput(sanitizedRecipe.caption, 200)
@@ -318,7 +572,7 @@ export async function generateRecipeWithQuotaCheck(
   if (!quotaCheck.canGenerate && quotaCheck.reason === 'quota_exceeded') {
     console.error('[RecipeGeneration] Quota exceeded for user:', userId);
     // Throw error - paywall will be triggered at component level via Superwall placement
-    throw new Error('Daily recipe limit reached. Upgrade to Pro for unlimited access.');
+    throw new Error('Daily recipe limit reached. Upgrade to Pro for more access.');
   }
 
   // Generate recipe
@@ -677,6 +931,53 @@ export async function generateRecipeImageWithFlux(
     const safeTitle = sanitizeInput(recipe.title ?? 'Recipe', 120) || 'Recipe';
     const safeRecipeStyle = sanitizeInput(recipe.style ?? 'comfort', 40) || 'comfort';
     const safeImageStyle = sanitizeInput(imageStyle, 40) || safeRecipeStyle || 'professional';
+    
+    // Detect empty recipes (no ingredients or steps) and use empty plate prompt
+    const isEmptyRecipe = (recipe.ingredients?.length === 0 && recipe.steps?.length === 0) ||
+                         (recipe.title?.toLowerCase().includes('nothing') || 
+                          recipe.title?.toLowerCase().includes('empty') ||
+                          recipe.title?.toLowerCase().includes('void'));
+    
+    // Detect gruel recipes (title contains "gruel" or description contains "bad prompt detected")
+    const isGruelRecipe = recipe.title?.toLowerCase().includes('gruel') ||
+                         recipe.description?.toLowerCase().includes('bad prompt detected');
+    
+    // If gruel recipe, use cached gruel image URL instead of generating new image
+    if (isGruelRecipe && GRUEL_IMAGE_URL) {
+      console.log('[RecipeGeneration] Using cached gruel image URL, skipping image generation');
+      await recordImageSuccess(); // Record success since we're providing an image
+      return {
+        success: true,
+        imageUrl: GRUEL_IMAGE_URL,
+      };
+    }
+    
+    // If empty recipe, generate image directly with empty plate prompt instead of using generateRecipeImage
+    if (isEmptyRecipe) {
+      const { generateFluxImage } = await import('./flux');
+      const emptyPlatePrompt = 'an empty plate on a white table, minimalistic, clean, professional food photography, soft lighting';
+      const result = await generateFluxImage(emptyPlatePrompt, {
+        width: 1024,
+        height: 1024,
+        prompt_upsampling: true,
+        output_format: 'jpeg',
+      }, userId, recipeId);
+      
+      if (result.success && result.imageUrl) {
+        await recordImageSuccess();
+        return {
+          success: true,
+          imageUrl: result.imageUrl,
+        };
+      } else {
+        await recordImageFailure();
+        return {
+          success: false,
+          error: result.error || 'Empty plate image generation failed',
+        };
+      }
+    }
+    
     const result = await generateFluxRecipeImage(safeTitle, safeRecipeStyle, userId, recipeId, safeImageStyle);
     
     if (result.success && result.imageUrl) {

@@ -156,6 +156,8 @@ describe('Security Utilities', () => {
     it('should detect "secret" mentions', () => {
       expect(containsSensitiveModelOutput('secret token: abc123')).toBe(true);
       expect(containsSensitiveModelOutput('Secret key')).toBe(true);
+      expect(containsSensitiveModelOutput('secret code')).toBe(true);
+      expect(containsSensitiveModelOutput('secret credential')).toBe(true);
     });
 
     it('should detect "internal instruction" mentions', () => {

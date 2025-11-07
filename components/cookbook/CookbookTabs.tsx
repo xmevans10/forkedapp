@@ -1,7 +1,6 @@
-import { View, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, TouchableOpacity } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
-import { spacing } from '@constants';
 
 type Tab = 'drafts' | 'saved';
 
@@ -21,48 +20,42 @@ export function CookbookTabs({
   const { colors } = useTheme();
 
   return (
-    <View style={styles.container}>
+    <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border, paddingTop: 4 }}>
       <TouchableOpacity
-        style={[
-          styles.tab,
-          {
-            backgroundColor: activeTab === 'drafts' ? colors.accentPrimary : 'transparent',
-            borderColor: activeTab === 'drafts' ? colors.accentPrimary : colors.border,
-          },
-        ]}
+        style={{
+          flex: 1,
+          paddingVertical: 12,
+          alignItems: 'center',
+          borderBottomWidth: activeTab === 'drafts' ? 2 : 0,
+          borderBottomColor: colors.accentPrimary,
+        }}
         onPress={() => onTabChange('drafts')}
         activeOpacity={0.7}
       >
         <Text
           size="base"
-          weight={activeTab === 'drafts' ? 'semibold' : 'medium'}
-          style={{
-            color: activeTab === 'drafts' ? '#FFFFFF' : colors.textSecondary,
-            textAlign: 'center',
-          }}
+          weight={activeTab === 'drafts' ? 'bold' : 'regular'}
+          style={{ color: activeTab === 'drafts' ? colors.text : colors.textSecondary }}
         >
           drafts
         </Text>
       </TouchableOpacity>
 
       <TouchableOpacity
-        style={[
-          styles.tab,
-          {
-            backgroundColor: activeTab === 'saved' ? colors.accentPrimary : 'transparent',
-            borderColor: activeTab === 'saved' ? colors.accentPrimary : colors.border,
-          },
-        ]}
+        style={{
+          flex: 1,
+          paddingVertical: 12,
+          alignItems: 'center',
+          borderBottomWidth: activeTab === 'saved' ? 2 : 0,
+          borderBottomColor: colors.accentPrimary,
+        }}
         onPress={() => onTabChange('saved')}
         activeOpacity={0.7}
       >
         <Text
           size="base"
-          weight={activeTab === 'saved' ? 'semibold' : 'medium'}
-          style={{
-            color: activeTab === 'saved' ? '#FFFFFF' : colors.textSecondary,
-            textAlign: 'center',
-          }}
+          weight={activeTab === 'saved' ? 'bold' : 'regular'}
+          style={{ color: activeTab === 'saved' ? colors.text : colors.textSecondary }}
         >
           saved
         </Text>
@@ -70,21 +63,4 @@ export function CookbookTabs({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.md,
-    gap: spacing.sm,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
 

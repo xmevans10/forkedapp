@@ -10,6 +10,7 @@ import type { UserUpdate } from '@types';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { pickAndCompressImage, uriToBlob } from '@utils/imagePickerCompat';
+import { containsProfanity } from '@utils/security';
 
 export default function EditProfileScreen() {
   const { colors } = useTheme();
@@ -46,6 +47,17 @@ export default function EditProfileScreen() {
 
     if (!user?.id) {
       Alert.alert('error', 'user not found');
+      return;
+    }
+
+    // Client-side validation for profanity
+    if (containsProfanity(username)) {
+      Alert.alert('error', 'Username contains inappropriate content. Please choose a different username.');
+      return;
+    }
+
+    if (containsProfanity(displayName)) {
+      Alert.alert('error', 'Display name contains inappropriate content. Please choose a different name.');
       return;
     }
 

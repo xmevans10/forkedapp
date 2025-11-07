@@ -82,6 +82,7 @@ const styles = StyleSheet.create({
   stepItem: {
     flexDirection: 'row',
     paddingVertical: 16,
+    paddingHorizontal: 4,
     borderBottomWidth: 1,
   },
   stepNumber: {

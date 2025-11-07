@@ -33,9 +33,13 @@ describe('ServingsScaler', () => {
     );
 
     // Check that each serving option appears (may appear multiple times due to multiplier text)
+    expect(queryAllByText('1').length).toBeGreaterThan(0);
     expect(queryAllByText('2').length).toBeGreaterThan(0);
+    expect(queryAllByText('3').length).toBeGreaterThan(0);
     expect(queryAllByText('4').length).toBeGreaterThan(0);
+    expect(queryAllByText('5').length).toBeGreaterThan(0);
     expect(queryAllByText('6').length).toBeGreaterThan(0);
+    expect(queryAllByText('7').length).toBeGreaterThan(0);
     expect(queryAllByText('8').length).toBeGreaterThan(0);
   });
 
@@ -89,5 +93,43 @@ describe('ServingsScaler', () => {
     // The first one should be the main serving option
     fireEvent.press(fourButtons[0]);
     expect(mockOnServingsChange).toHaveBeenCalledWith(4, 2); // 4 / 2 = 2
+  });
+
+  it('should handle 1 serving correctly', () => {
+    const { getByText } = render(
+      <ServingsScaler 
+        initialServings={1}
+        onServingsChange={mockOnServingsChange} 
+      />
+    );
+    
+    // Test selecting 1 serving (should be 1x multiplier)
+    fireEvent.press(getByText('1'));
+    expect(mockOnServingsChange).toHaveBeenCalledWith(1, 1); // 1 / 1 = 1
+    
+    // Test selecting 3 servings from 1 serving (should be 3x multiplier)
+    fireEvent.press(getByText('3'));
+    expect(mockOnServingsChange).toHaveBeenCalledWith(3, 3); // 3 / 1 = 3
+  });
+
+  it('should handle odd number servings correctly', () => {
+    const { getByText } = render(
+      <ServingsScaler 
+        initialServings={4}
+        onServingsChange={mockOnServingsChange} 
+      />
+    );
+    
+    // Test selecting 3 servings (should be 0.75x multiplier)
+    fireEvent.press(getByText('3'));
+    expect(mockOnServingsChange).toHaveBeenCalledWith(3, 0.75); // 3 / 4 = 0.75
+    
+    // Test selecting 5 servings (should be 1.25x multiplier)
+    fireEvent.press(getByText('5'));
+    expect(mockOnServingsChange).toHaveBeenCalledWith(5, 1.25); // 5 / 4 = 1.25
+    
+    // Test selecting 7 servings (should be 1.75x multiplier)
+    fireEvent.press(getByText('7'));
+    expect(mockOnServingsChange).toHaveBeenCalledWith(7, 1.75); // 7 / 4 = 1.75
   });
 });

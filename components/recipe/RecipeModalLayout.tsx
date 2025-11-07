@@ -64,7 +64,7 @@ export function RecipeModalLayout({
           <Text size="xl" weight="bold" style={{ color: 'white', marginBottom: 4 }}>
             {titleText.toLowerCase()}
           </Text>
-          <Text size="sm" style={{ color: 'rgba(255,255,255,0.8)' }}>
+          <Text size="sm" style={{ color: 'rgba(255,255,255,0.8)', fontStyle: 'italic' }}>
             {descriptionText}
           </Text>
         </View>

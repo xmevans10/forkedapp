@@ -181,3 +181,4 @@ When adding animations:
 - `components/profile/ProfileScreen.tsx` - Example implementation
 - `components/recipe/RecipeActions.tsx` - Example implementation
 
+

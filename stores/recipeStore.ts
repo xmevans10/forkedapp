@@ -52,6 +52,7 @@ interface RecipeState {
   isGenerating: boolean;
   generationProgress: number;
   generationStep: string;
+  originalRecipeId: string | null; // Track if current generation is a remix
 
   // Image generation state
   imageSkipped: boolean;
@@ -112,6 +113,7 @@ export const useRecipeStore = create<RecipeState>()(
       isGenerating: false,
       generationProgress: 0,
       generationStep: '',
+      originalRecipeId: null,
       imageSkipped: false,
       imageSkipReason: null,
       imageRetryTime: null,
@@ -136,21 +138,50 @@ export const useRecipeStore = create<RecipeState>()(
             throw new Error('You must be logged in to generate recipes');
           }
 
-          // Step 1: Generate recipe with quota check (0-40% progress)
-          set({ generationStep: GENERATION_STEPS[0] });
+          // Step 1: Generate recipe with quota check (10% checkpoint)
+          set({ 
+            generationStep: GENERATION_STEPS[0],
+            generationProgress: 10,
+          });
           const recipe = await generateRecipeWithQuotaCheck(user.id, options);
 
+          // Gradual progression after recipe generation: 25% → 30% → 35%
           set({
             currentRecipe: recipe,
-            generationProgress: 40,
+            generationProgress: 25,
             generationStep: GENERATION_STEPS[1],
           });
+          
+          // Small delay to show gradual progression
+          await new Promise(resolve => setTimeout(resolve, 200));
+          set({ generationProgress: 30 });
+          
+          await new Promise(resolve => setTimeout(resolve, 200));
+          set({ generationProgress: 35 });
 
-          // Step 2: Enhance image prompt (40-60% progress)
-          set({ generationStep: GENERATION_STEPS[2] });
+          // Step 2: Enhance image prompt (50% → 60% → 70% checkpoints)
+          set({ 
+            generationStep: GENERATION_STEPS[2],
+            generationProgress: 50,
+          });
+          
+          await new Promise(resolve => setTimeout(resolve, 200));
+          set({ generationProgress: 60 });
+          
+          await new Promise(resolve => setTimeout(resolve, 200));
+          set({ generationProgress: 70 });
 
-          // Step 3: Generate infographic (60-90% progress) - Optional, non-blocking
-          set({ generationStep: GENERATION_STEPS[3] });
+          // Step 3: Generate infographic (75% → 85% → 90% checkpoints) - Optional, non-blocking
+          set({ 
+            generationStep: GENERATION_STEPS[3],
+            generationProgress: 75,
+          });
+          
+          await new Promise(resolve => setTimeout(resolve, 200));
+          set({ generationProgress: 85 });
+          
+          await new Promise(resolve => setTimeout(resolve, 200));
+          set({ generationProgress: 90 });
           
           let imageUrl = '';
           let imageSkipped = false;
@@ -221,6 +252,7 @@ export const useRecipeStore = create<RecipeState>()(
           isGenerating: true,
           generationProgress: 0,
           generationStep: GENERATION_STEPS[0],
+          originalRecipeId: options.originalRecipeId || null,
           error: null,
           imageSkipped: false,
           imageSkipReason: null,
@@ -237,9 +269,12 @@ export const useRecipeStore = create<RecipeState>()(
             throw new Error('You must be logged in to generate recipes');
           }
 
-          // Step 1: Generate recipe with quota check (0-40% progress)
+          // Step 1: Generate recipe with quota check (10% checkpoint)
           console.log('[RecipeStore] Step 1: Starting recipe generation with quota check');
-          set({ generationStep: GENERATION_STEPS[0] });
+          set({ 
+            generationStep: GENERATION_STEPS[0],
+            generationProgress: 10,
+          });
           
           let recipe;
           try {
@@ -250,23 +285,49 @@ export const useRecipeStore = create<RecipeState>()(
               stepsCount: recipe?.steps?.length 
             });
 
+            // Gradual progression after recipe generation: 25% → 30% → 35%
             set({
               currentRecipe: recipe,
-              generationProgress: 40,
+              generationProgress: 25,
               generationStep: GENERATION_STEPS[1],
             });
+            
+            // Small delay to show gradual progression
+            await new Promise(resolve => setTimeout(resolve, 200));
+            set({ generationProgress: 30 });
+            
+            await new Promise(resolve => setTimeout(resolve, 200));
+            set({ generationProgress: 35 });
           } catch (recipeError) {
             console.error('[RecipeStore] Recipe generation failed:', recipeError);
             throw recipeError;
           }
 
-          // Step 2: Enhance image prompt (40-60% progress)
+          // Step 2: Enhance image prompt (50% → 60% → 70% checkpoints)
           console.log('[RecipeStore] Step 2: Enhancing image prompt');
-          set({ generationStep: GENERATION_STEPS[2] });
+          set({ 
+            generationStep: GENERATION_STEPS[2],
+            generationProgress: 50,
+          });
+          
+          await new Promise(resolve => setTimeout(resolve, 200));
+          set({ generationProgress: 60 });
+          
+          await new Promise(resolve => setTimeout(resolve, 200));
+          set({ generationProgress: 70 });
 
-          // Step 3: Generate infographic (60-90% progress) - Optional, non-blocking
+          // Step 3: Generate infographic (75% → 85% → 90% checkpoints) - Optional, non-blocking
           console.log('[RecipeStore] Step 3: Generating infographic image');
-          set({ generationStep: GENERATION_STEPS[3] });
+          set({ 
+            generationStep: GENERATION_STEPS[3],
+            generationProgress: 75,
+          });
+          
+          await new Promise(resolve => setTimeout(resolve, 200));
+          set({ generationProgress: 85 });
+          
+          await new Promise(resolve => setTimeout(resolve, 200));
+          set({ generationProgress: 90 });
           
           let imageUrl = '';
           let imageSkipped = false;
@@ -320,6 +381,7 @@ export const useRecipeStore = create<RecipeState>()(
             generationProgress: 100,
             generationStep: 'Recipe generated successfully!',
             isGenerating: false,
+            originalRecipeId: null, // Clear after successful generation
             imageSkipped,
             imageSkipReason,
             imageRetryTime,
@@ -403,6 +465,7 @@ export const useRecipeStore = create<RecipeState>()(
           set({
             error: error instanceof Error ? error.message : 'Unknown error occurred',
             isGenerating: false,
+            originalRecipeId: null, // Clear on error
             generationProgress: 0,
             generationStep: '',
           });
@@ -471,7 +534,7 @@ export const useRecipeStore = create<RecipeState>()(
       },
 
       clearCurrentRecipe: () => {
-        set({ currentRecipe: null });
+        set({ currentRecipe: null, originalRecipeId: null });
       },
 
       clearError: () => {

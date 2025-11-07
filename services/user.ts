@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import type { User, UserUpdate, UserOnboardingUpdate, PaginatedResponse } from '@types';
+import { containsProfanity } from '@utils/security';
 
 export interface UserServiceResponse<T> {
   data?: T;
@@ -63,6 +64,47 @@ export const updateUserProfile = async (
   updates: UserUpdate
 ): Promise<UserServiceResponse<User>> => {
   try {
+    // Get current user to check if username changed
+    const { data: currentUser, error: fetchError } = await supabase
+      .from('users')
+      .select('username, last_username_change_at')
+      .eq('id', userId)
+      .single();
+
+    if (fetchError) {
+      return { error: new Error(fetchError.message) };
+    }
+
+    // Validate NSFW content in username and display_name
+    if (updates.username !== undefined && containsProfanity(updates.username)) {
+      return { error: new Error('Username contains inappropriate content. Please choose a different username.') };
+    }
+
+    if (updates.display_name !== undefined && containsProfanity(updates.display_name)) {
+      return { error: new Error('Display name contains inappropriate content. Please choose a different name.') };
+    }
+
+    // Check username change limit (1 per month)
+    if (updates.username !== undefined && updates.username !== currentUser?.username) {
+      const lastChange = currentUser?.last_username_change_at;
+      
+      if (lastChange) {
+        const lastChangeDate = new Date(lastChange);
+        const now = new Date();
+        const daysSinceLastChange = Math.floor((now.getTime() - lastChangeDate.getTime()) / (1000 * 60 * 60 * 24));
+        
+        if (daysSinceLastChange < 30) {
+          const daysRemaining = 30 - daysSinceLastChange;
+          return { 
+            error: new Error(`You can only change your username once per month. You can change it again in ${daysRemaining} day${daysRemaining !== 1 ? 's' : ''}.`) 
+          };
+        }
+      }
+
+      // Update last_username_change_at when username changes
+      updates.last_username_change_at = new Date().toISOString();
+    }
+
     const { data, error } = await supabase
       .from('users')
       .update(updates)
@@ -81,6 +123,56 @@ export const updateUserProfile = async (
 };
 
 /**
+ * Convert file/blob to base64 string
+ */
+async function fileToBase64(file: File | Blob | Uint8Array): Promise<string> {
+  let uint8Array: Uint8Array;
+  
+  if (file instanceof Uint8Array) {
+    uint8Array = file;
+  } else {
+    // For File or Blob, read as array buffer then convert
+    const arrayBuffer = await file.arrayBuffer();
+    uint8Array = new Uint8Array(arrayBuffer);
+  }
+  
+  // Convert Uint8Array to base64 efficiently
+  // Use chunking for large arrays to avoid stack overflow
+  const chunkSize = 0x8000; // 32KB chunks
+  let binary = '';
+  
+  for (let i = 0; i < uint8Array.length; i += chunkSize) {
+    const chunk = uint8Array.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+  
+  return btoa(binary);
+}
+
+/**
+ * Moderate image using Edge Function
+ */
+async function moderateImage(imageBase64: string): Promise<{ safe: boolean; reason?: string }> {
+  try {
+    const { data, error } = await supabase.functions.invoke('moderate-image', {
+      body: { imageBase64 },
+    });
+
+    if (error) {
+      console.error('[Moderation] Edge Function error:', error);
+      // Fail open on errors
+      return { safe: true };
+    }
+
+    return data || { safe: true };
+  } catch (error) {
+    console.error('[Moderation] Error calling moderation function:', error);
+    // Fail open on errors
+    return { safe: true };
+  }
+}
+
+/**
  * Upload user avatar
  */
 export const uploadAvatar = async (
@@ -88,6 +180,16 @@ export const uploadAvatar = async (
   file: File | Blob | Uint8Array
 ): Promise<UserServiceResponse<string>> => {
   try {
+    // Moderate image before uploading
+    const imageBase64 = await fileToBase64(file);
+    const moderationResult = await moderateImage(imageBase64);
+
+    if (!moderationResult.safe) {
+      return { 
+        error: new Error(moderationResult.reason || 'Image contains inappropriate content. Please choose a different image.') 
+      };
+    }
+
     const fileExt = file instanceof File ? file.name.split('.').pop() : 'jpg';
     const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
     // Store avatars under <userId>/... so Supabase storage policies pass
@@ -436,6 +538,16 @@ export const uploadCover = async (
   file: File | Blob | Uint8Array
 ): Promise<UserServiceResponse<string>> => {
   try {
+    // Moderate image before uploading
+    const imageBase64 = await fileToBase64(file);
+    const moderationResult = await moderateImage(imageBase64);
+
+    if (!moderationResult.safe) {
+      return { 
+        error: new Error(moderationResult.reason || 'Image contains inappropriate content. Please choose a different image.') 
+      };
+    }
+
     const fileExt = file instanceof File ? file.name.split('.').pop() : 'jpg';
     const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
     // Store covers under <userId>/... so Supabase storage policies pass

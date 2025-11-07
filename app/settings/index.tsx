@@ -6,7 +6,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { usePlacement } from 'expo-superwall';
 import { useAuthStore } from '@stores/authStore';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function SettingsIndexScreen() {
   const { colors } = useTheme();
@@ -174,14 +173,10 @@ export default function SettingsIndexScreen() {
             {/* Test Onboarding (Dev Only) */}
             <TouchableOpacity
               style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.backgroundSecondary, borderRadius: 8, marginBottom: 12 }}
-              onPress={async () => {
-                // Set a flag to bypass onboarding redirect checks
-                console.log('[Settings] Setting forceOnboarding flag...');
-                await AsyncStorage.setItem('forceOnboarding', 'true');
-                const verify = await AsyncStorage.getItem('forceOnboarding');
-                console.log('[Settings] Flag set, verified:', verify);
-                console.log('[Settings] Navigating to /onboarding...');
-                router.push('/onboarding');
+              onPress={() => {
+                // Navigate with force query parameter to bypass redirect checks
+                console.log('[Settings] Navigating to /onboarding?force=true...');
+                router.push('/onboarding?force=true');
               }}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -218,7 +213,8 @@ export default function SettingsIndexScreen() {
                   
                 } catch (error) {
                   console.error('Migration error:', error);
-                  alert('migration failed: ' + error.message);
+                  const errorMessage = error instanceof Error ? error.message : String(error);
+                  alert('migration failed: ' + errorMessage);
                 }
               }}
             >
@@ -282,7 +278,8 @@ export default function SettingsIndexScreen() {
                   
                 } catch (error) {
                   console.error('Clear storage error:', error);
-                  alert('failed to clear storage: ' + error.message);
+                  const errorMessage = error instanceof Error ? error.message : String(error);
+                  alert('failed to clear storage: ' + errorMessage);
                 }
               }}
             >
