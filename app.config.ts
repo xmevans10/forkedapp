@@ -33,7 +33,8 @@ export default () => ({
         {
           CFBundleURLName: 'Google OAuth',
           CFBundleURLSchemes: [
-            'com.googleusercontent.apps.27382360457-dqm25taegut2h60omri18tb07us1uh1n'
+            'com.googleusercontent.apps.27382360457-dqm25taegut2h60omri18tb07us1uh1n',
+            'com.googleusercontent.apps.27382360457-moqnqob0e3ovjdu92ffulefl6f3q7m3k'
           ],
         },
       ],

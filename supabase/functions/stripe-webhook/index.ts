@@ -118,6 +118,10 @@ async function handleSubscriptionUpsert(
     const tier = PRICE_TO_TIER[priceId] || 'free';
     const quotas = TIER_QUOTAS[tier];
 
+    // For trial users, grant full tier quotas (same as active subscription)
+    // Trial status means user gets full Pro features during the 7-day trial
+    const isTrialing = subscription.status === 'trialing';
+
     // Update or create entitlement
     const { error: upsertError } = await supabase
       .from('user_entitlements')
@@ -143,7 +147,15 @@ async function handleSubscriptionUpsert(
     }
 
     // Log subscription history
-    const event_type = subscription.status === 'active' ? 'subscribed' : 'updated';
+    let event_type = 'updated';
+    if (subscription.status === 'trialing') {
+      event_type = 'trial_started';
+    } else if (subscription.status === 'active') {
+      // Check if this is a trial conversion by looking at previous status
+      // For now, we'll log as 'subscribed' if active, 'trial_ended' will be handled separately
+      event_type = 'subscribed';
+    }
+    
     const { error: historyError } = await supabase
       .from('subscription_history')
       .insert({
@@ -155,6 +167,7 @@ async function handleSubscriptionUpsert(
           subscription_id: subscription.id,
           status: subscription.status,
           price_id: priceId,
+          is_trial: isTrialing,
         },
       });
 
@@ -162,7 +175,7 @@ async function handleSubscriptionUpsert(
       console.error('[Stripe Webhook] Failed to log subscription history:', historyError);
     }
 
-    console.log(`[Stripe Webhook] Successfully updated entitlement for user ${userId} to ${tier}`);
+    console.log(`[Stripe Webhook] Successfully updated entitlement for user ${userId} to ${tier} (status: ${subscription.status})`);
   } catch (error) {
     console.error('[Stripe Webhook] Error in handleSubscriptionUpsert:', error);
   }

@@ -65,6 +65,7 @@ interface AuthState {
   schemaHealthError: string | null;
   hasCompletedOnboarding: boolean;
   isPro: boolean;
+  isTrial: boolean;
   subscriptionExpiry: Date | null;
   lastSubscriptionSyncAt: number | null;
 
@@ -81,8 +82,8 @@ interface AuthState {
   setSession: (session: Session | null) => void;
   setLoading: (isLoading: boolean) => void;
   setHasCompletedOnboarding: (completed: boolean) => void;
-  setProStatus: (isPro: boolean, expiry?: Date | null) => void;
-  updateSubscriptionStatus: (isPro: boolean, expiry?: Date | null) => Promise<void>;
+  setProStatus: (isPro: boolean, expiry?: Date | null, isTrial?: boolean) => void;
+  updateSubscriptionStatus: (isPro: boolean, expiry?: Date | null, isTrial?: boolean) => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -95,6 +96,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   schemaHealthError: null,
   hasCompletedOnboarding: false,
   isPro: false,
+  isTrial: false,
   subscriptionExpiry: null,
   lastSubscriptionSyncAt: null,
 
@@ -571,21 +573,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setSession: (session) => set({ session }),
   setLoading: (isLoading) => set({ isLoading }),
   setHasCompletedOnboarding: (completed) => set({ hasCompletedOnboarding: completed }),
-  setProStatus: (isPro, expiry) => set({
+  setProStatus: (isPro, expiry, isTrial = false) => set({
     isPro,
+    isTrial,
     subscriptionExpiry: expiry ?? null,
   }),
 
   // Update subscription status (syncs with client state and logs telemetry)
-  updateSubscriptionStatus: async (isPro, expiry) => {
+  updateSubscriptionStatus: async (isPro, expiry, isTrial = false) => {
     const userId = get().user?.id;
     if (!userId) return;
 
     try {
       const wasPro = get().isPro;
-      set({ isPro, subscriptionExpiry: expiry ?? null, lastSubscriptionSyncAt: Date.now() });
+      set({ 
+        isPro, 
+        isTrial,
+        subscriptionExpiry: expiry ?? null, 
+        lastSubscriptionSyncAt: Date.now() 
+      });
 
-      // Unlock premium quota if user just became Pro
+      // Unlock premium quota if user just became Pro (including trial users)
       if (isPro && !wasPro) {
         const { unlockPremiumQuota } = await import('@services/userQuota');
         await unlockPremiumQuota(userId);
@@ -593,6 +601,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       logTelemetry('subscription_status_updated', {
         isPro,
+        isTrial,
         expiry: expiry?.toISOString(),
         user_id: userId,
         was_pro: wasPro,
@@ -601,6 +610,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       console.error('[AuthStore] Error updating subscription status:', error);
       logTelemetry('subscription_status_update_error', {
         isPro,
+        isTrial,
         expiry: expiry?.toISOString(),
         error: error instanceof Error ? error.message : String(error),
         user_id: userId,

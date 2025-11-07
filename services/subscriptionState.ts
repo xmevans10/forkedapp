@@ -21,13 +21,54 @@ export interface SubscriptionRecord {
 
 /**
  * Fetch current subscription status from Supabase
+ * Checks user_entitlements table for subscription status including trial status
  */
 export async function getSubscriptionStatus(userId: string): Promise<{
   isPro: boolean;
+  isTrial?: boolean;
   expiryDate?: Date;
   subscription?: SubscriptionRecord;
 }> {
   try {
+    // First check user_entitlements for subscription status (includes trial status)
+    const { data: entitlement, error: entitlementError } = await supabase
+      .from('user_entitlements')
+      .select('*')
+      .eq('user_id', userId)
+      .single();
+
+    if (!entitlementError && entitlement) {
+      const subscriptionStatus = entitlement.subscription_status;
+      const isTrialing = subscriptionStatus === 'trialing';
+      const isActive = subscriptionStatus === 'active';
+      
+      // Treat trial and active status as Pro access
+      const isPro = isTrialing || isActive;
+      
+      if (isPro) {
+        const expiryDate = entitlement.current_period_end
+          ? new Date(entitlement.current_period_end)
+          : undefined;
+
+        return {
+          isPro: true,
+          isTrial: isTrialing,
+          expiryDate,
+          subscription: entitlement.subscription_id ? {
+            id: entitlement.subscription_id,
+            user_id: userId,
+            platform: 'ios' as const, // Default, not used for Stripe subscriptions
+            product_id: entitlement.tier,
+            status: isTrialing ? 'trial' : 'active',
+            expires_at: entitlement.current_period_end || undefined,
+            created_at: entitlement.created_at,
+            updated_at: entitlement.updated_at,
+          } : undefined,
+        };
+      }
+    }
+
+    // Fallback: Check subscriptions table for legacy support
     const { data, error } = await supabase
       .from('subscriptions')
       .select('*')
@@ -70,9 +111,11 @@ export async function getSubscriptionStatus(userId: string): Promise<{
 
     const expiryDate = data.expires_at ? new Date(data.expires_at) : undefined;
     const isPro = expiryDate ? expiryDate > new Date() : false;
+    const isTrial = data.status === 'trial';
 
     return {
       isPro,
+      isTrial,
       expiryDate,
       subscription: data,
     };
@@ -92,14 +135,15 @@ export async function getSubscriptionStatus(userId: string): Promise<{
  */
 export async function syncSubscriptionStatus(userId: string): Promise<void> {
   try {
-    const { isPro, expiryDate } = await getSubscriptionStatus(userId);
+    const { isPro, isTrial, expiryDate } = await getSubscriptionStatus(userId);
 
-    // Update auth store
-    await useAuthStore.getState().updateSubscriptionStatus(isPro, expiryDate);
+    // Update auth store with trial status
+    await useAuthStore.getState().updateSubscriptionStatus(isPro, expiryDate, isTrial);
 
     logTelemetry('subscription_synced', {
       user_id: userId,
       isPro,
+      isTrial,
       expiry: expiryDate?.toISOString(),
     });
   } catch (error) {
@@ -156,9 +200,10 @@ export async function isUserPro(userId: string): Promise<boolean> {
 export async function getSubscriptionDetails(userId: string): Promise<{
   subscription?: SubscriptionRecord;
   isPro: boolean;
+  isTrial?: boolean;
   daysUntilExpiry?: number;
 }> {
-  const { isPro, expiryDate, subscription } = await getSubscriptionStatus(userId);
+  const { isPro, isTrial, expiryDate, subscription } = await getSubscriptionStatus(userId);
 
   const daysUntilExpiry = expiryDate
     ? Math.ceil((expiryDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
@@ -167,6 +212,7 @@ export async function getSubscriptionDetails(userId: string): Promise<{
   return {
     subscription,
     isPro,
+    isTrial,
     daysUntilExpiry,
   };
 }

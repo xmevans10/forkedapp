@@ -91,7 +91,7 @@ serve(async (req: Request) => {
       customerId = customer.id;
     }
 
-    // Create checkout session
+    // Create checkout session with 7-day free trial
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
       mode: 'subscription',
@@ -105,6 +105,7 @@ serve(async (req: Request) => {
       success_url: successUrl || `${req.headers.get('origin')}/settings/account?payment=success`,
       cancel_url: cancelUrl || `${req.headers.get('origin')}/settings/account?payment=canceled`,
       subscription_data: {
+        trial_period_days: 7,
         metadata: {
           user_id: userId,
         },
