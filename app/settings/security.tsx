@@ -1,11 +1,17 @@
-import { View, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { View, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert, ActivityIndicator, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { updatePassword } from '@services/auth';
+import { 
+  isBiometricAvailable, 
+  isBiometricEnabled, 
+  setBiometricEnabled, 
+  getBiometricName 
+} from '@services/biometric';
 
 export default function SecuritySettingsScreen() {
   const { colors } = useTheme();
@@ -13,9 +19,54 @@ export default function SecuritySettingsScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [biometricEnabled, setBiometricEnabledState] = useState(false);
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [biometricName, setBiometricName] = useState('Biometric');
+  const [isLoadingBiometric, setIsLoadingBiometric] = useState(true);
+  const [isTogglingBiometric, setIsTogglingBiometric] = useState(false);
 
   const handleBack = () => {
     router.back();
+  };
+
+  // Check biometric availability and current state
+  useEffect(() => {
+    async function checkBiometric() {
+      try {
+        const [available, enabled, name] = await Promise.all([
+          isBiometricAvailable(),
+          isBiometricEnabled(),
+          getBiometricName(),
+        ]);
+        setBiometricAvailable(available);
+        setBiometricEnabledState(enabled);
+        setBiometricName(name);
+      } catch (error) {
+        console.error('Error checking biometric:', error);
+      } finally {
+        setIsLoadingBiometric(false);
+      }
+    }
+    checkBiometric();
+  }, []);
+
+  const handleBiometricToggle = async (value: boolean) => {
+    setIsTogglingBiometric(true);
+    try {
+      await setBiometricEnabled(value);
+      setBiometricEnabledState(value);
+      Alert.alert(
+        'Success',
+        value 
+          ? `${biometricName} authentication has been enabled`
+          : `${biometricName} authentication has been disabled`
+      );
+    } catch (error) {
+      console.error('Error toggling biometric:', error);
+      Alert.alert('Error', 'Failed to update biometric settings. Please try again.');
+    } finally {
+      setIsTogglingBiometric(false);
+    }
   };
 
   const validatePassword = () => {
@@ -84,6 +135,38 @@ export default function SecuritySettingsScreen() {
 
         <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
           <View style={{ paddingHorizontal: 20 }}>
+            {/* Biometric Authentication Section */}
+            {biometricAvailable && (
+              <>
+                <Text size="xs" weight="semibold" style={{ color: colors.textSecondary, marginBottom: 12, marginTop: 8 }}>
+                  BIOMETRIC AUTHENTICATION
+                </Text>
+                <View style={[styles.inputContainer, { backgroundColor: colors.backgroundSecondary }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <View style={{ flex: 1 }}>
+                      <Text size="sm" weight="semibold" style={{ color: colors.text, marginBottom: 4 }}>
+                        {biometricName}
+                      </Text>
+                      <Text size="xs" style={{ color: colors.textSecondary }}>
+                        Use {biometricName} to unlock the app
+                      </Text>
+                    </View>
+                    {isLoadingBiometric ? (
+                      <ActivityIndicator size="small" color={colors.accentPrimary} />
+                    ) : (
+                      <Switch
+                        value={biometricEnabled}
+                        onValueChange={handleBiometricToggle}
+                        disabled={isTogglingBiometric}
+                        trackColor={{ false: colors.surfaceAlt, true: colors.accentPrimary }}
+                        thumbColor={biometricEnabled ? '#FFFFFF' : colors.textSecondary}
+                      />
+                    )}
+                  </View>
+                </View>
+              </>
+            )}
+
             {/* Change Password Section */}
             <Text size="xs" weight="semibold" style={{ color: colors.textSecondary, marginBottom: 12, marginTop: 8 }}>
               CHANGE PASSWORD

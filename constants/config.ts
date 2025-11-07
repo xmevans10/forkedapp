@@ -51,7 +51,7 @@ export const EXPO_ACCESS_TOKEN = process.env.EXPO_ACCESS_TOKEN || '';
 export const FEATURES = {
   ENABLE_ANALYTICS: false, // Will enable later
   ENABLE_PUSH_NOTIFICATIONS: false, // Will enable later
-  ENABLE_BIOMETRIC_AUTH: false, // Will enable later
+  ENABLE_BIOMETRIC_AUTH: true, // Biometric authentication enabled
   VISUAL_EXTRACTION_V2: true, // New generation pipeline (disable for rollback to legacy)
 };
 

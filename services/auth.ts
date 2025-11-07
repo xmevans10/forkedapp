@@ -260,12 +260,28 @@ export const updateEmail = async (newEmail: string): Promise<{ error: Error | nu
  */
 export const updatePassword = async (newPassword: string): Promise<{ error: Error | null }> => {
   try {
-    const { error } = await supabase.auth.updateUser({
+    // Validate password length
+    if (!newPassword || newPassword.length < 6) {
+      return { error: new Error('Password must be at least 6 characters long') };
+    }
+
+    const { data, error } = await supabase.auth.updateUser({
       password: newPassword,
     });
 
     if (error) {
+      // Provide more user-friendly error messages
+      if (error.message?.includes('same')) {
+        return { error: new Error('New password must be different from your current password') };
+      } else if (error.message?.includes('weak')) {
+        return { error: new Error('Password is too weak. Please choose a stronger password.') };
+      }
       return { error };
+    }
+
+    // If session was updated, persist it
+    if (data?.session) {
+      await persistSessionCredentials(data.session);
     }
 
     return { error: null };
@@ -297,6 +313,96 @@ export const resetPassword = async (email: string): Promise<{ error: Error | nul
   } catch (error) {
     console.error('Reset password error:', error);
     return { error: error as Error };
+  }
+};
+
+/**
+ * Send OTP (one-time password) to email for passwordless sign-in
+ */
+export const sendOTP = async (email: string): Promise<{ error: Error | null }> => {
+  try {
+    const redirectTo = makeRedirectUri({
+      scheme: 'forked',
+      path: 'auth/callback',
+    });
+
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: {
+        emailRedirectTo: redirectTo,
+      },
+    });
+
+    if (error) {
+      return { error };
+    }
+
+    return { error: null };
+  } catch (error) {
+    console.error('Send OTP error:', error);
+    return { error: error as Error };
+  }
+};
+
+/**
+ * Verify OTP code and sign in
+ */
+export const verifyOTP = async (email: string, token: string): Promise<AuthResponse> => {
+  try {
+    const { data, error } = await supabase.auth.verifyOtp({
+      email,
+      token,
+      type: 'email',
+    });
+
+    if (error) {
+      return { user: null, error };
+    }
+
+    if (!data.user) {
+      return { user: null, error: new Error('OTP verification failed') };
+    }
+
+    if (!data.session) {
+      return { user: null, error: new Error('Failed to create session') };
+    }
+
+    // Persist session credentials
+    await persistSessionCredentials(data.session);
+
+    // Fetch user profile
+    const { data: userData, error: userError } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', data.user.id)
+      .single();
+
+    if (userError && userError.code !== 'PGRST116') {
+      console.error('Error fetching user profile:', userError);
+      return { user: null, error: userError };
+    }
+
+    // If no user profile exists, create one
+    if (!userData) {
+      const newUser = await createOAuthUserProfile(
+        data.user.id,
+        data.user.email || email,
+        null,
+        null
+      );
+      
+      // Ensure session is persisted for new users too
+      if (newUser.user && data.session) {
+        await persistSessionCredentials(data.session);
+      }
+      
+      return newUser;
+    }
+
+    return { user: userData, error: null };
+  } catch (error) {
+    console.error('Verify OTP error:', error);
+    return { user: null, error: error as Error };
   }
 };
 
@@ -373,7 +479,17 @@ configureGoogleSignIn();
 export const signInWithGoogle = async (): Promise<AuthResponse> => {
   try {
     // Check if Google Play Services are available (Android)
-    await GoogleSignin.hasPlayServices();
+    if (Platform.OS === 'android') {
+      try {
+        await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+      } catch (playServicesError: any) {
+        console.error('Google Play Services error:', playServicesError);
+        return { 
+          user: null, 
+          error: new Error('Google Play Services is required but not available. Please update Google Play Services.') 
+        };
+      }
+    }
 
     // Sign in with Google
     const result = await GoogleSignin.signIn();
@@ -382,7 +498,7 @@ export const signInWithGoogle = async (): Promise<AuthResponse> => {
     if (!idToken) {
       console.error('❌ No ID token received from Google');
       console.error('   Full response:', JSON.stringify(result, null, 2));
-      return { user: null, error: new Error('No ID token received from Google') };
+      return { user: null, error: new Error('No ID token received from Google. Please try again.') };
     }
 
     // Sign in to Supabase with Google credential
@@ -393,12 +509,23 @@ export const signInWithGoogle = async (): Promise<AuthResponse> => {
 
     if (error) {
       console.error('❌ Supabase authentication error:', error);
+      // Provide more user-friendly error messages
+      if (error.message?.includes('email')) {
+        return { user: null, error: new Error('Unable to sign in. Please ensure your Google account has an email address.') };
+      }
       return { user: null, error };
     }
 
     if (!data.user) {
-      return { user: null, error: new Error('Google sign in failed') };
+      return { user: null, error: new Error('Google sign in failed. Please try again.') };
     }
+
+    if (!data.session) {
+      return { user: null, error: new Error('Failed to create session. Please try again.') };
+    }
+
+    // Persist session credentials for proper session restoration
+    await persistSessionCredentials(data.session);
 
     // Fetch user profile
     const { data: userData, error: userError } = await supabase
@@ -420,6 +547,12 @@ export const signInWithGoogle = async (): Promise<AuthResponse> => {
         user.name || null,
         user.photo || null
       );
+      
+      // Ensure session is persisted for new users too
+      if (newUser.user && data.session) {
+        await persistSessionCredentials(data.session);
+      }
+      
       return newUser;
     }
 
@@ -432,13 +565,17 @@ export const signInWithGoogle = async (): Promise<AuthResponse> => {
       stack: error.stack,
     });
     
-    // Handle specific Google Sign-In errors
+    // Handle specific Google Sign-In errors with user-friendly messages
     if (error.code === 'SIGN_IN_CANCELLED') {
-      return { user: null, error: new Error('Google sign in cancelled by user') };
+      return { user: null, error: new Error('Sign in was cancelled') };
     } else if (error.code === 'IN_PROGRESS') {
-      return { user: null, error: new Error('Google sign in already in progress') };
+      return { user: null, error: new Error('Sign in is already in progress. Please wait.') };
     } else if (error.code === 'PLAY_SERVICES_NOT_AVAILABLE') {
-      return { user: null, error: new Error('Google Play Services not available') };
+      return { user: null, error: new Error('Google Play Services is not available. Please update Google Play Services.') };
+    } else if (error.code === 'DEVELOPER_ERROR') {
+      return { user: null, error: new Error('Google Sign-In configuration error. Please contact support.') };
+    } else if (error.code === 'NETWORK_ERROR') {
+      return { user: null, error: new Error('Network error. Please check your connection and try again.') };
     }
     
     return { user: null, error: error as Error };
@@ -452,28 +589,55 @@ export const signInWithApple = async (): Promise<AuthResponse> => {
   try {
     // On iOS, use native Apple Sign In
     if (Platform.OS === 'ios') {
-      const credential = await AppleAuthentication.signInAsync({
-        requestedScopes: [
-          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
-          AppleAuthentication.AppleAuthenticationScope.EMAIL,
-        ],
-      });
+      let credential;
+      try {
+        credential = await AppleAuthentication.signInAsync({
+          requestedScopes: [
+            AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+            AppleAuthentication.AppleAuthenticationScope.EMAIL,
+          ],
+        });
+      } catch (appleError: any) {
+        // Handle Apple Sign-In specific errors
+        if (appleError.code === 'ERR_CANCELED') {
+          return { user: null, error: new Error('Sign in was cancelled') };
+        } else if (appleError.code === 'ERR_INVALID_RESPONSE') {
+          return { user: null, error: new Error('Invalid response from Apple. Please try again.') };
+        } else if (appleError.code === 'ERR_NOT_AVAILABLE') {
+          return { user: null, error: new Error('Apple Sign In is not available on this device.') };
+        }
+        throw appleError;
+      }
+
+      if (!credential.identityToken) {
+        return { user: null, error: new Error('No identity token received from Apple. Please try again.') };
+      }
 
       // Sign in to Supabase with Apple credential
       const { data, error } = await supabase.auth.signInWithIdToken({
         provider: 'apple',
-        token: credential.identityToken!,
+        token: credential.identityToken,
         nonce: credential.nonce,
       });
 
       if (error) {
         console.error('Apple OAuth error:', error);
+        if (error.message?.includes('email')) {
+          return { user: null, error: new Error('Unable to sign in. Please ensure your Apple ID has an email address.') };
+        }
         return { user: null, error };
       }
 
       if (!data.user) {
-        return { user: null, error: new Error('Apple sign in failed') };
+        return { user: null, error: new Error('Apple sign in failed. Please try again.') };
       }
+
+      if (!data.session) {
+        return { user: null, error: new Error('Failed to create session. Please try again.') };
+      }
+
+      // Persist session credentials for proper session restoration
+      await persistSessionCredentials(data.session);
 
       // Fetch user profile
       const { data: userData, error: userError } = await supabase
@@ -491,10 +655,16 @@ export const signInWithApple = async (): Promise<AuthResponse> => {
       if (!userData) {
         const newUser = await createOAuthUserProfile(
           data.user.id,
-          data.user.email || '',
-          credential.fullName?.givenName || null,
+          data.user.email || credential.email || '',
+          credential.fullName?.givenName || credential.fullName?.familyName || null,
           null
         );
+        
+        // Ensure session is persisted for new users too
+        if (newUser.user && data.session) {
+          await persistSessionCredentials(data.session);
+        }
+        
         return newUser;
       }
 
@@ -520,7 +690,7 @@ export const signInWithApple = async (): Promise<AuthResponse> => {
       }
 
       if (!data?.url) {
-        return { user: null, error: new Error('No OAuth URL returned') };
+        return { user: null, error: new Error('No OAuth URL returned. Please try again.') };
       }
 
       // Open OAuth URL in browser
@@ -530,15 +700,35 @@ export const signInWithApple = async (): Promise<AuthResponse> => {
       );
 
       if (result.type === 'success' && result.url) {
-        return await handleOAuthCallback(result.url);
+        const callbackResult = await handleOAuthCallback(result.url);
+        
+        // Ensure session is persisted after OAuth callback
+        if (callbackResult.user) {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session) {
+            await persistSessionCredentials(session);
+          }
+        }
+        
+        return callbackResult;
       } else if (result.type === 'cancel') {
-        return { user: null, error: new Error('OAuth cancelled by user') };
+        return { user: null, error: new Error('Sign in was cancelled') };
       }
 
-      return { user: null, error: new Error('OAuth flow failed') };
+      return { user: null, error: new Error('OAuth flow failed. Please try again.') };
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error('Sign in with Apple error:', error);
+    
+    // Provide more user-friendly error messages
+    if (error.code === 'ERR_CANCELED' || error.message?.includes('cancel')) {
+      return { user: null, error: new Error('Sign in was cancelled') };
+    } else if (error.code === 'ERR_NOT_AVAILABLE') {
+      return { user: null, error: new Error('Apple Sign In is not available on this device.') };
+    } else if (error.message?.includes('network') || error.message?.includes('Network')) {
+      return { user: null, error: new Error('Network error. Please check your connection and try again.') };
+    }
+    
     return { user: null, error: error as Error };
   }
 };

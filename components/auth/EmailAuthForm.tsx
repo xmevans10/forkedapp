@@ -3,14 +3,14 @@ import { View, TextInput, TouchableOpacity, Alert, StyleSheet, ActivityIndicator
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores';
-import { resetPassword } from '@services/auth';
+import { resetPassword, sendOTP, verifyOTP } from '@services/auth';
 import { logTelemetry } from '@utils/telemetry';
 
 interface EmailAuthFormProps {
   onSuccess?: (mode: 'signin' | 'signup') => void;
 }
 
-type AuthMode = 'signin' | 'signup';
+type AuthMode = 'signin' | 'signup' | 'otp';
 
 export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
   const { colors } = useTheme();
@@ -20,12 +20,17 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
   
   // Validation errors
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [confirmPasswordError, setConfirmPasswordError] = useState('');
+  const [otpError, setOtpError] = useState('');
   const [isResettingPassword, setIsResettingPassword] = useState(false);
+  const [isSendingOTP, setIsSendingOTP] = useState(false);
+  const [isVerifyingOTP, setIsVerifyingOTP] = useState(false);
 
   const validateEmail = (email: string): boolean => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -72,7 +77,62 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
   };
 
   const handleSubmit = async () => {
-    // Validate fields
+    // Handle OTP mode
+    if (mode === 'otp') {
+      if (!otpSent) {
+        // Send OTP
+        const isEmailValid = validateEmail(email);
+        if (!isEmailValid) return;
+
+        setIsSendingOTP(true);
+        try {
+          const normalizedEmail = email.trim().toLowerCase();
+          const { error } = await sendOTP(normalizedEmail);
+
+          if (error) {
+            Alert.alert('Error', error.message || 'Failed to send code. Please try again.');
+            logTelemetry('otp_send_error', { emailDomain: normalizedEmail.split('@')[1] });
+          } else {
+            setOtpSent(true);
+            setOtpCode('');
+            logTelemetry('otp_send_success', { emailDomain: normalizedEmail.split('@')[1] });
+          }
+        } catch (error) {
+          console.error('Send OTP error:', error);
+          Alert.alert('Error', 'Failed to send code. Please try again.');
+        } finally {
+          setIsSendingOTP(false);
+        }
+      } else {
+        // Verify OTP
+        if (!otpCode || otpCode.length < 6) {
+          setOtpError('Please enter the 6-digit code');
+          return;
+        }
+
+        setIsVerifyingOTP(true);
+        try {
+          const normalizedEmail = email.trim().toLowerCase();
+          const { user, error } = await verifyOTP(normalizedEmail, otpCode.trim());
+
+          if (error) {
+            setOtpError(error.message || 'Invalid code. Please try again.');
+            logTelemetry('otp_verify_error', { emailDomain: normalizedEmail.split('@')[1] });
+          } else if (user) {
+            logTelemetry('otp_verify_success', { emailDomain: normalizedEmail.split('@')[1] });
+            onSuccess?.('signin');
+          }
+        } catch (error) {
+          console.error('Verify OTP error:', error);
+          setOtpError('Failed to verify code. Please try again.');
+        } finally {
+          setIsVerifyingOTP(false);
+        }
+      }
+      return;
+    }
+
+    // Validate fields for password-based auth
     const isEmailValid = validateEmail(email);
     const isPasswordValid = validatePassword(password);
     const isUsernameValid = validateUsername();
@@ -114,9 +174,25 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
   };
 
   const toggleMode = () => {
-    setMode(mode === 'signin' ? 'signup' : 'signin');
+    if (mode === 'otp') {
+      setMode('signin');
+    } else {
+      setMode(mode === 'signin' ? 'signup' : 'signin');
+    }
     // Clear errors when switching modes
     setEmailError('');
+    setPasswordError('');
+    setConfirmPasswordError('');
+    setOtpError('');
+    setOtpSent(false);
+    setOtpCode('');
+  };
+
+  const switchToOTP = () => {
+    setMode('otp');
+    setOtpSent(false);
+    setOtpCode('');
+    setOtpError('');
     setPasswordError('');
     setConfirmPasswordError('');
   };
@@ -170,48 +246,63 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
   return (
     <View style={styles.container}>
       {/* Mode Toggle */}
-      <View style={styles.toggleContainer}>
-        <TouchableOpacity
-          onPress={() => setMode('signin')}
-          style={[
-            styles.toggleButton,
-            {
-              backgroundColor: mode === 'signin' ? colors.accentPrimary : 'transparent',
-            },
-          ]}
-          activeOpacity={0.7}
-        >
-          <Text
-            weight="semibold"
+      {mode !== 'otp' && (
+        <View style={styles.toggleContainer}>
+          <TouchableOpacity
+            onPress={() => setMode('signin')}
             style={[
-              styles.toggleText,
-              { color: mode === 'signin' ? '#FFFFFF' : colors.textSecondary },
+              styles.toggleButton,
+              {
+                backgroundColor: mode === 'signin' ? colors.accentPrimary : 'transparent',
+              },
             ]}
+            activeOpacity={0.7}
           >
-            Sign In
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() => setMode('signup')}
-          style={[
-            styles.toggleButton,
-            {
-              backgroundColor: mode === 'signup' ? colors.accentPrimary : 'transparent',
-            },
-          ]}
-          activeOpacity={0.7}
-        >
-          <Text
-            weight="semibold"
+            <Text
+              weight="semibold"
+              style={[
+                styles.toggleText,
+                { color: mode === 'signin' ? '#FFFFFF' : colors.textSecondary },
+              ]}
+            >
+              Sign In
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setMode('signup')}
             style={[
-              styles.toggleText,
-              { color: mode === 'signup' ? '#FFFFFF' : colors.textSecondary },
+              styles.toggleButton,
+              {
+                backgroundColor: mode === 'signup' ? colors.accentPrimary : 'transparent',
+              },
             ]}
+            activeOpacity={0.7}
           >
-            Sign Up
+            <Text
+              weight="semibold"
+              style={[
+                styles.toggleText,
+                { color: mode === 'signup' ? '#FFFFFF' : colors.textSecondary },
+              ]}
+            >
+              Sign Up
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {mode === 'otp' && (
+        <View style={styles.otpHeader}>
+          <Text weight="bold" style={[styles.otpTitle, { color: colors.text }]}>
+            {otpSent ? 'Enter verification code' : 'Sign in with code'}
           </Text>
-        </TouchableOpacity>
-      </View>
+          <Text size="sm" style={[styles.otpSubtitle, { color: colors.textSecondary }]}>
+            {otpSent
+              ? `We sent a 6-digit code to ${email}`
+              : `We'll send a code to your email`}
+          </Text>
+        </View>
+      )}
 
       {/* Email Input */}
       <View style={styles.inputContainer}>
@@ -244,50 +335,113 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
 
       {/* Username is no longer collected during signup */}
 
-      {/* Password Input */}
-      <View style={styles.inputContainer}>
-        <Text weight="bold" style={[styles.label, { color: colors.text }]}>
-          password
-        </Text>
-        <TextInput
-          placeholder={mode === 'signup' ? 'min 6 characters' : 'enter your password'}
-          value={password}
-          onChangeText={setPassword}
-          onBlur={() => validatePassword(password)}
-          secureTextEntry
-          autoCapitalize="none"
-          style={[
-            styles.input,
-            {
-              backgroundColor: colors.backgroundSecondary,
-              color: colors.text,
-              borderColor: passwordError ? colors.error : 'transparent',
-            },
-          ]}
-          placeholderTextColor={colors.textTertiary}
-        />
-        {passwordError ? (
-          <Text size="sm" style={[styles.errorText, { color: colors.error }]}>
-            {passwordError}
+      {/* OTP Code Input (shown when OTP is sent) */}
+      {mode === 'otp' && otpSent && (
+        <View style={styles.inputContainer}>
+          <Text weight="bold" style={[styles.label, { color: colors.text }]}>
+            Verification Code
           </Text>
-        ) : null}
-        {mode === 'signin' && (
+          <TextInput
+            placeholder="Enter 6-digit code"
+            value={otpCode}
+            onChangeText={(text) => {
+              // Only allow digits and limit to 6 characters
+              const digitsOnly = text.replace(/[^0-9]/g, '').slice(0, 6);
+              setOtpCode(digitsOnly);
+              setOtpError('');
+            }}
+            keyboardType="number-pad"
+            maxLength={6}
+            style={[
+              styles.input,
+              styles.otpInput,
+              {
+                backgroundColor: colors.backgroundSecondary,
+                color: colors.text,
+                borderColor: otpError ? colors.error : 'transparent',
+              },
+            ]}
+            placeholderTextColor={colors.textTertiary}
+            editable={!isVerifyingOTP}
+          />
+          {otpError ? (
+            <Text size="sm" style={[styles.errorText, { color: colors.error }]}>
+              {otpError}
+            </Text>
+          ) : null}
           <TouchableOpacity
-            onPress={handlePasswordReset}
-            style={styles.forgotPasswordButton}
+            onPress={() => {
+              setOtpSent(false);
+              setOtpCode('');
+              setOtpError('');
+            }}
+            style={styles.resendButton}
             activeOpacity={0.7}
-            disabled={isLoading || isResettingPassword}
           >
-            {isResettingPassword ? (
-              <ActivityIndicator size="small" color={colors.accentPrimary} />
-            ) : (
-              <Text size="xs" weight="semibold" style={{ color: colors.accentPrimary }}>
-                Forgot password?
-              </Text>
-            )}
+            <Text size="xs" weight="semibold" style={{ color: colors.accentPrimary }}>
+              Change email or resend code
+            </Text>
           </TouchableOpacity>
-        )}
-      </View>
+        </View>
+      )}
+
+      {/* Password Input (hidden in OTP mode) */}
+      {mode !== 'otp' && (
+        <View style={styles.inputContainer}>
+          <Text weight="bold" style={[styles.label, { color: colors.text }]}>
+            password
+          </Text>
+          <TextInput
+            placeholder={mode === 'signup' ? 'min 6 characters' : 'enter your password'}
+            value={password}
+            onChangeText={setPassword}
+            onBlur={() => validatePassword(password)}
+            secureTextEntry
+            autoCapitalize="none"
+            style={[
+              styles.input,
+              {
+                backgroundColor: colors.backgroundSecondary,
+                color: colors.text,
+                borderColor: passwordError ? colors.error : 'transparent',
+              },
+            ]}
+            placeholderTextColor={colors.textTertiary}
+          />
+          {passwordError ? (
+            <Text size="sm" style={[styles.errorText, { color: colors.error }]}>
+              {passwordError}
+            </Text>
+          ) : null}
+          {mode === 'signin' && (
+            <View style={styles.forgotPasswordRow}>
+              <TouchableOpacity
+                onPress={handlePasswordReset}
+                style={styles.forgotPasswordButton}
+                activeOpacity={0.7}
+                disabled={isLoading || isResettingPassword}
+              >
+                {isResettingPassword ? (
+                  <ActivityIndicator size="small" color={colors.accentPrimary} />
+                ) : (
+                  <Text size="xs" weight="semibold" style={{ color: colors.accentPrimary }}>
+                    Forgot password?
+                  </Text>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={switchToOTP}
+                style={styles.forgotPasswordButton}
+                activeOpacity={0.7}
+              >
+                <Text size="xs" weight="semibold" style={{ color: colors.accentPrimary }}>
+                  Use code instead
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      )}
 
       {/* Confirm Password Input (signup only) */}
       {mode === 'signup' && (
@@ -323,26 +477,48 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
       {/* Submit Button */}
       <TouchableOpacity
         onPress={handleSubmit}
-        disabled={isLoading}
+        disabled={isLoading || isSendingOTP || isVerifyingOTP}
         style={[
           styles.submitButton,
           {
             backgroundColor: colors.accentPrimary,
-            opacity: isLoading ? 0.7 : 1,
+            opacity: isLoading || isSendingOTP || isVerifyingOTP ? 0.7 : 1,
           },
         ]}
         activeOpacity={0.8}
       >
-        <Text weight="bold" style={styles.submitButtonText}>
-          {isLoading
-            ? mode === 'signup'
-              ? 'Creating account...'
-              : 'Signing in...'
-            : mode === 'signup'
-            ? 'Create Account'
-            : 'Sign In'}
-        </Text>
+        {isLoading || isSendingOTP || isVerifyingOTP ? (
+          <ActivityIndicator size="small" color="#FFFFFF" />
+        ) : (
+          <Text weight="bold" style={styles.submitButtonText}>
+            {mode === 'otp'
+              ? otpSent
+                ? 'Verify Code'
+                : 'Send Code'
+              : mode === 'signup'
+              ? 'Create Account'
+              : 'Sign In'}
+          </Text>
+        )}
       </TouchableOpacity>
+
+      {/* Back to password auth (shown in OTP mode) */}
+      {mode === 'otp' && (
+        <TouchableOpacity
+          onPress={() => {
+            setMode('signin');
+            setOtpSent(false);
+            setOtpCode('');
+            setOtpError('');
+          }}
+          style={styles.backToPassword}
+          activeOpacity={0.7}
+        >
+          <Text size="xs" weight="semibold" style={{ color: colors.accentPrimary }}>
+            Use password instead
+          </Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 };
@@ -384,9 +560,39 @@ const styles = StyleSheet.create({
   errorText: {
     marginTop: 4,
   },
+  forgotPasswordRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 8,
+  },
   forgotPasswordButton: {
     marginTop: 8,
-    alignSelf: 'flex-end',
+  },
+  resendButton: {
+    marginTop: 8,
+    alignSelf: 'flex-start',
+  },
+  backToPassword: {
+    marginTop: 16,
+    alignItems: 'center',
+  },
+  otpHeader: {
+    marginBottom: 24,
+    alignItems: 'center',
+  },
+  otpTitle: {
+    fontSize: 20,
+    marginBottom: 8,
+  },
+  otpSubtitle: {
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  otpInput: {
+    textAlign: 'center',
+    fontSize: 24,
+    letterSpacing: 8,
+    fontWeight: 'bold',
   },
   submitButton: {
     paddingVertical: 18,

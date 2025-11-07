@@ -17,6 +17,8 @@ import { logTelemetry } from '@utils/telemetry';
 import Constants from 'expo-constants';
 import { SuperwallProvider } from 'expo-superwall';
 import { StripeProvider } from '@stripe/stripe-react-native';
+import { shouldRequireBiometric, authenticateWithBiometric } from '@services/biometric';
+import { Alert } from 'react-native';
 
 // Initialize Sentry error monitoring on app start
 initSentry();
@@ -129,6 +131,32 @@ export default function RootLayout() {
           } catch (error) {
             console.error('[AppLayout] Error syncing subscription on foreground:', error);
           }
+        }
+
+        // Check if biometric authentication is required
+        try {
+          const requiresBiometric = await shouldRequireBiometric(5 * 60 * 1000); // 5 minutes
+          if (requiresBiometric) {
+            const biometricName = await import('@services/biometric').then(m => m.getBiometricName());
+            const result = await authenticateWithBiometric(`Use ${await biometricName} to unlock Forked`);
+            
+            if (!result.success) {
+              // If biometric fails, sign out the user for security
+              if (result.error && !result.error.includes('cancelled')) {
+                console.warn('[AppLayout] Biometric authentication failed, signing out:', result.error);
+                useAuthStore.getState().signOut();
+                logTelemetry('biometric_auth_failed', { 
+                  user_id: user.id,
+                  error: result.error 
+                });
+              }
+            } else {
+              logTelemetry('biometric_auth_success', { user_id: user.id });
+            }
+          }
+        } catch (error) {
+          console.error('[AppLayout] Error checking biometric authentication:', error);
+          // Don't block app usage if biometric check fails
         }
       }
     });

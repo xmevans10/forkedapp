@@ -116,7 +116,40 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
 
       // 2. Get current session from Supabase
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      let { data: { session }, error: sessionError } = await supabase.auth.getSession();
+
+      // If Supabase doesn't have a session, try to restore from SecureStore
+      if (!session && !sessionError) {
+        try {
+          const storedSessionStr = await SecureStore.getItemAsync(SESSION_KEY);
+          if (storedSessionStr) {
+            const storedSession = JSON.parse(storedSessionStr);
+            // Try to restore session using refresh token
+            if (storedSession.refresh_token) {
+              const { data: refreshedSession, error: refreshError } = await supabase.auth.refreshSession({
+                refresh_token: storedSession.refresh_token,
+              });
+              
+              if (!refreshError && refreshedSession?.session) {
+                session = refreshedSession.session;
+                console.log('[Auth Store] Restored session from SecureStore');
+              } else {
+                console.warn('[Auth Store] Failed to refresh stored session:', refreshError);
+                // Clear invalid stored session
+                await SecureStore.deleteItemAsync(SESSION_KEY);
+              }
+            }
+          }
+        } catch (error) {
+          console.error('[Auth Store] Error restoring session from SecureStore:', error);
+          // Clear corrupted stored session
+          try {
+            await SecureStore.deleteItemAsync(SESSION_KEY);
+          } catch (clearError) {
+            console.error('[Auth Store] Error clearing corrupted session:', clearError);
+          }
+        }
+      }
 
       if (sessionError) {
         console.error('Error getting session:', sessionError);
