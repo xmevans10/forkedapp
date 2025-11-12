@@ -447,10 +447,10 @@ export const getUserStats = async (userId: string): Promise<UserServiceResponse<
 
     return {
       data: {
-        recipeCount: recipeCount || 0,
-        followersCount: followersCount || 0,
-        followingCount: followingCount || 0,
-        totalLikes,
+        recipes_count: recipeCount || 0,
+        followers_count: followersCount || 0,
+        following_count: followingCount || 0,
+        total_likes_received: totalLikes,
       }
     };
   } catch (error) {

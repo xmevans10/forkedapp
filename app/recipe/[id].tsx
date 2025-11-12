@@ -5,7 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { Text, Divider, Spinner, Input, TextArea, ComboBox, TagInput } from '@components/base';
-import { CommentList, CommentInput, RemixModal } from '@components/recipe';
+import { CommentList, CommentInput, RemixModal, CommentsModal } from '@components/recipe';
 import { RecipeHeader, RecipeInfo, RecipeMetadata } from '@components/recipe-detail';
 import { useTheme } from '@contexts';
 import { useRecipeStore, useAuthStore } from '@stores';
@@ -40,6 +40,7 @@ export default function RecipeDetailScreen() {
   const [isEditMode, setIsEditMode] = useState(false);
   const [showActionMenu, setShowActionMenu] = useState(false);
   const [showCookingModal, setShowCookingModal] = useState(false);
+  const [showCommentsModal, setShowCommentsModal] = useState(false);
 
   // Remix generation tracking
   const [wasGeneratingRemix, setWasGeneratingRemix] = useState(false);
@@ -104,6 +105,12 @@ export default function RecipeDetailScreen() {
   const isOwner = user?.id === recipe.user_id;
 
   const handleBack = () => {
+    // If viewing a finished recipe from generation, navigate to cookbook instead of going back
+    if (id === 'current' && !isGenerating && currentRecipe) {
+      router.replace('/(tabs)/cookbook');
+      return;
+    }
+    
     // If this is a remix and user is the owner, navigate to cookbook
     if (isRemix && isOwner) {
       router.push('/(tabs)/cookbook');
@@ -236,6 +243,7 @@ export default function RecipeDetailScreen() {
           title={recipe.title}
           caption={recipe.caption}
           description={recipe.description}
+          prompt={recipe.prompt}
           author={{
             username: recipe.author,
             display_name: recipe.authorName,
@@ -255,10 +263,27 @@ export default function RecipeDetailScreen() {
         {/* Tab Navigation */}
         <View style={styles.tabs}>
           {['ingredients', 'steps', 'comments'].map((tab) => (
-            <TouchableOpacity key={tab} style={[styles.tab, activeTab === tab && { borderBottomColor: colors.accentPrimary, borderBottomWidth: 2 }]} onPress={() => setActiveTab(tab as TabType)} activeOpacity={0.7}>
-              <Text size="base" weight={activeTab === tab ? 'bold' : 'regular'} style={{ color: activeTab === tab ? colors.text : colors.textSecondary }}>
-                {tab.charAt(0).toUpperCase() + tab.slice(1)}
-              </Text>
+            <TouchableOpacity
+              key={tab}
+              style={styles.tab}
+              onPress={() => {
+                if (tab === 'comments') {
+                  setShowCommentsModal(true);
+                  loadComments();
+                } else {
+                  setActiveTab(tab as TabType);
+                }
+              }}
+              activeOpacity={0.7}
+            >
+              <View style={[
+                { flex: 1, alignItems: 'center' },
+                activeTab === tab && { borderBottomColor: colors.accentPrimary, borderBottomWidth: 2, marginHorizontal: 4 }
+              ]}>
+                <Text size="base" weight={activeTab === tab ? 'bold' : 'regular'} style={{ color: activeTab === tab ? colors.text : colors.textSecondary }}>
+                  {tab.charAt(0).toUpperCase() + tab.slice(1)}
+                </Text>
+              </View>
             </TouchableOpacity>
           ))}
         </View>
@@ -275,12 +300,6 @@ export default function RecipeDetailScreen() {
                   </Text>
                 </View>
               ))}
-              <View style={styles.calloutBox}>
-                <Ionicons name="restaurant-outline" size={20} color={colors.accentPrimary} />
-                <Text size="sm" style={{ color: colors.textSecondary, marginLeft: 8, flex: 1 }}>
-                  Track progress in cooking mode
-                </Text>
-              </View>
             </View>
           )}
 
@@ -299,29 +318,6 @@ export default function RecipeDetailScreen() {
                   </View>
                 </View>
               ))}
-              <View style={styles.calloutBox}>
-                <Ionicons name="restaurant-outline" size={20} color={colors.accentPrimary} />
-                <Text size="sm" style={{ color: colors.textSecondary, marginLeft: 8, flex: 1 }}>
-                  Track progress in cooking mode
-                </Text>
-              </View>
-            </View>
-          )}
-
-          {activeTab === 'comments' && (
-            <View>
-              <CommentList comments={comments} currentUserId={user?.id} onDelete={async (cId) => {
-                await deleteComment(cId, user!.id);
-                await loadComments();
-              }} isLoading={isLoadingComments} onRefresh={loadComments} />
-              {user && (
-                <View style={{ marginTop: 16 }}>
-                  <CommentInput userAvatarUrl={user.avatar_url} onSubmit={async (text) => {
-                    await createComment(recipe.id, user.id, text);
-                    await loadComments();
-                  }} />
-                </View>
-              )}
             </View>
           )}
         </View>
@@ -404,7 +400,7 @@ export default function RecipeDetailScreen() {
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20 }}>
             <Input value={editTitle} onChangeText={setEditTitle} placeholder="Recipe title" maxLength={200} />
-            <TextArea value={editDescription} onChangeText={setEditDescription} placeholder="Describe your recipe" maxLength={500} />
+            <TextArea value={editDescription} onChangeText={setEditDescription} placeholder="Describe your recipe" maxLength={200} />
             <Input value={editCaption} onChangeText={setEditCaption} placeholder="Add a short caption" maxLength={200} />
           </ScrollView>
         </SafeAreaView>
@@ -444,6 +440,25 @@ export default function RecipeDetailScreen() {
         title={recipe.title || 'cook this recipe'}
         ingredients={recipe.ingredients || []}
         steps={recipe.steps || []}
+      />
+
+      {/* Comments Modal */}
+      <CommentsModal
+        visible={showCommentsModal}
+        onClose={() => setShowCommentsModal(false)}
+        comments={comments}
+        isLoading={isLoadingComments}
+        currentUserId={user?.id}
+        userAvatarUrl={user?.avatar_url}
+        onDelete={async (cId) => {
+          await deleteComment(cId, user!.id);
+          await loadComments();
+        }}
+        onCreate={async (text) => {
+          await createComment(recipe.id, user!.id, text);
+          await loadComments();
+        }}
+        onRefresh={loadComments}
       />
 
     </SafeAreaView>

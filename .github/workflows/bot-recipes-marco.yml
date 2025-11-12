@@ -1,0 +1,24 @@
+name: Marco Rossi Bot Recipe Generator
+
+on:
+  # Run every 6 hours at :30 (staggered 30 minutes after Forked Bot)
+  schedule:
+    - cron: '30 */6 * * *'
+  
+  # Allow manual triggering for testing
+  workflow_dispatch:
+
+jobs:
+  generate-recipe:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Trigger Marco Rossi bot recipe generation
+        run: |
+          curl -X POST \
+            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster?bot_id=a1b2c3d4-e5f6-7890-abcd-ef1234567890" \
+            -H "Content-Type: application/json" \
+            --fail-with-body \
+            -w "\nHTTP Status: %{http_code}\n"
+
+

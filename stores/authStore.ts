@@ -240,86 +240,171 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       // 7. Set up auth state listener
       supabase.auth.onAuthStateChange(async (event, session) => {
+        console.log('🔔 [AuthStore] Auth state change event:', event, {
+          hasSession: !!session,
+          hasUser: !!session?.user,
+          userId: session?.user?.id,
+        });
 
         if (event === 'SIGNED_IN' && session) {
-          const { user, error } = await authService.getCurrentUser();
-          if (!error && user) {
-            // Check if user completed onboarding locally but not in database
-            const localOnboarding = await AsyncStorage.getItem('hasCompletedOnboarding');
-            const shouldSyncOnboarding = localOnboarding === 'true' && !user.has_completed_onboarding;
+          console.log('✅ [AuthStore] SIGNED_IN event received');
+          console.log('🔍 [AuthStore] Session details:', {
+            hasSession: !!session,
+            hasUser: !!session?.user,
+            userId: session?.user?.id,
+            email: session?.user?.email,
+          });
+          
+          // IMMEDIATELY set authenticated state using session data
+          // Don't wait for database query - do that in background
+          if (session.user) {
+            console.log('⚡ [AuthStore] Immediately setting authenticated state from session');
+            const immediateUser = {
+              id: session.user.id,
+              email: session.user.email || '',
+              username: session.user.user_metadata?.username || session.user.email?.split('@')[0] || '',
+              display_name: session.user.user_metadata?.full_name || session.user.user_metadata?.display_name || '',
+              avatar_url: session.user.user_metadata?.avatar_url || null,
+              has_completed_onboarding: session.user.user_metadata?.has_completed_onboarding ?? false,
+            } as User;
             
-            if (shouldSyncOnboarding) {
-              // Sync local onboarding completion to database
-              try {
-                const { data: updatedUser } = await userService.completeOnboarding(user.id, {
-                  has_completed_onboarding: true,
+            // Set state immediately - navigation will happen right away
+            set({ 
+              session, 
+              user: immediateUser, 
+              isAuthenticated: true, 
+              isLoading: false,
+              hasCompletedOnboarding: immediateUser.has_completed_onboarding,
+            });
+            console.log('✅ [AuthStore] Authenticated state set immediately, user:', immediateUser.id);
+            
+            setSentryUser(immediateUser.id, session.user.email, immediateUser.username);
+            
+            // Persist session (trimmed to fit SecureStore 2KB limit) - don't await
+            persistSessionSecurely(session).catch((err) => {
+              console.error('[AuthStore] Error persisting session:', err);
+            });
+            
+            // Now fetch full user profile in background and update when ready
+            // Use a shorter timeout (2 seconds) since we already have session data
+            const getUserPromise = authService.getCurrentUser();
+            const timeoutPromise = new Promise<{ user: any; error: any }>((resolve) => {
+              setTimeout(() => {
+                console.warn('⚠️ [AuthStore] getCurrentUser timeout after 2s, keeping session user');
+                resolve({ 
+                  user: immediateUser, 
+                  error: new Error('getCurrentUser timeout') 
                 });
-                if (updatedUser) {
+              }, 2000); // Reduced from 10s to 2s
+            });
+            
+            // Fetch user profile in background (non-blocking)
+            Promise.race([getUserPromise, timeoutPromise]).then(({ user, error }) => {
+              if (!error && user) {
+                console.log('✅ [AuthStore] Background user fetch completed, updating state');
+                
+                // Check if user completed onboarding locally but not in database
+                AsyncStorage.getItem('hasCompletedOnboarding').then((localOnboarding) => {
+                  const shouldSyncOnboarding = localOnboarding === 'true' && !user.has_completed_onboarding;
+                  
+                  if (shouldSyncOnboarding) {
+                    // Sync local onboarding completion to database
+                    userService.completeOnboarding(user.id, {
+                      has_completed_onboarding: true,
+                    }).then(({ data: updatedUser }) => {
+                      if (updatedUser) {
+                        set({ 
+                          session, 
+                          user: updatedUser, 
+                          isAuthenticated: true, 
+                          isLoading: false,
+                          hasCompletedOnboarding: true,
+                        });
+                        // Clear local storage since it's now in database
+                        AsyncStorage.removeItem('hasCompletedOnboarding');
+                        
+                        // Sync subscription status after onboarding sync
+                        try {
+                          const { syncSubscriptionStatus } = require('@services/subscriptionState');
+                          syncSubscriptionStatus(updatedUser.id).catch((err: any) => {
+                            console.error('[Auth Store] Error syncing subscription status:', err);
+                          });
+                        } catch (error) {
+                          // Ignore import errors
+                        }
+                      } else {
+                        // Update with fetched user even if onboarding sync fails
+                        set({ 
+                          session, 
+                          user, 
+                          isAuthenticated: true, 
+                          isLoading: false,
+                          hasCompletedOnboarding: user.has_completed_onboarding ?? false,
+                        });
+                      }
+                    }).catch((syncError) => {
+                      console.error('Error syncing onboarding to database:', syncError);
+                      // Update with fetched user even if sync fails
+                      set({ 
+                        session, 
+                        user, 
+                        isAuthenticated: true, 
+                        isLoading: false,
+                        hasCompletedOnboarding: user.has_completed_onboarding ?? false,
+                      });
+                    });
+                  } else {
+                    // Update with full user profile
+                    set({ 
+                      session, 
+                      user, 
+                      isAuthenticated: true, 
+                      isLoading: false,
+                      hasCompletedOnboarding: user.has_completed_onboarding ?? false,
+                    });
+                    
+                    // Sync subscription status in background
+                    try {
+                      const { syncSubscriptionStatus } = require('@services/subscriptionState');
+                      syncSubscriptionStatus(user.id).catch((err: any) => {
+                        console.error('[Auth Store] Error syncing subscription status:', err);
+                      });
+                    } catch (error) {
+                      // Ignore import errors
+                    }
+                  }
+                }).catch((err) => {
+                  console.error('[AuthStore] Error checking local onboarding:', err);
+                  // Update with fetched user anyway
                   set({ 
                     session, 
-                    user: updatedUser, 
+                    user, 
                     isAuthenticated: true, 
                     isLoading: false,
-                    hasCompletedOnboarding: true,
+                    hasCompletedOnboarding: user.has_completed_onboarding ?? false,
                   });
-                  // Clear local storage since it's now in database
-                  await AsyncStorage.removeItem('hasCompletedOnboarding');
-                  
-                  // Sync subscription status after onboarding sync
-                  try {
-                    const { syncSubscriptionStatus } = await import('@services/subscriptionState');
-                    await syncSubscriptionStatus(updatedUser.id);
-                  } catch (error) {
-                    console.error('[Auth Store] Error syncing subscription status after onboarding sync:', error);
-                    // Don't block on subscription sync failure
-                  }
-                }
-              } catch (syncError) {
-                console.error('Error syncing onboarding to database:', syncError);
-                // Continue with user data even if sync fails
-                set({ 
-                  session, 
-                  user, 
-                  isAuthenticated: true, 
-                  isLoading: false,
-                  hasCompletedOnboarding: user.has_completed_onboarding ?? false,
                 });
+              } else {
+                console.log('⚠️ [AuthStore] Background user fetch failed, keeping session user');
               }
-            } else {
-              set({ 
-                session, 
-                user, 
-                isAuthenticated: true, 
-                isLoading: false,
-                hasCompletedOnboarding: user.has_completed_onboarding ?? false,
-              });
-            }
+            }).catch((err) => {
+              console.error('[AuthStore] Background user fetch error:', err);
+            });
             
-            // Sync subscription status after sign-in
-            if (user) {
-              try {
-                const { syncSubscriptionStatus } = await import('@services/subscriptionState');
-                await syncSubscriptionStatus(user.id);
-              } catch (error) {
-                console.error('[Auth Store] Error syncing subscription status on sign-in:', error);
-                // Don't block sign-in on subscription sync failure
-              }
-            }
-            
-            setSentryUser(user.id, session.user.email, user.username);
-            
-            // Persist session (trimmed to fit SecureStore 2KB limit)
-            await persistSessionSecurely(session);
+            return; // Exit early - state is already set
           }
         } else if (event === 'SIGNED_OUT') {
+          console.log('🔔 [AuthStore] SIGNED_OUT event received');
           set({ session: null, user: null, isAuthenticated: false, isLoading: false });
           clearSentryUser();
           await clearSessionStorage();
           await SecureStore.deleteItemAsync(SESSION_KEY);
         } else if (event === 'TOKEN_REFRESHED' && session) {
+          console.log('🔔 [AuthStore] TOKEN_REFRESHED event received');
           set({ session });
           await persistSessionSecurely(session);
         } else if (event === 'USER_UPDATED' && session) {
+          console.log('🔔 [AuthStore] USER_UPDATED event received');
           const { user, error } = await authService.getCurrentUser();
           if (!error && user) {
             set({ 
@@ -403,8 +488,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       const { error } = await authService.signInWithGoogle();
 
+      set({ isLoading: false });
+
       if (error) {
-        set({ isLoading: false });
         logTelemetry('auth_oauth_error', {
           provider: 'google',
           message: error.message,
@@ -417,6 +503,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
 
       // User and session will be set by the onAuthStateChange listener
+      // Navigation will happen via _layout.tsx when isAuthenticated becomes true
       return { error: null };
     } catch (error) {
       console.error('Sign in with Google error:', error);
@@ -436,8 +523,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       const { error } = await authService.signInWithApple();
 
+      // ALWAYS reset isLoading, even on success
+      // This prevents buttons from becoming permanently disabled
+      set({ isLoading: false });
+
       if (error) {
-        set({ isLoading: false });
         logTelemetry('auth_oauth_error', {
           provider: 'apple',
           message: error.message,
@@ -453,6 +543,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return { error: null };
     } catch (error) {
       console.error('Sign in with Apple error:', error);
+      // Ensure isLoading is reset even on exception
       set({ isLoading: false });
       logTelemetry('auth_oauth_error', {
         provider: 'apple',
@@ -595,8 +686,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       // Unlock premium quota if user just became Pro (including trial users)
       if (isPro && !wasPro) {
-        const { unlockPremiumQuota } = await import('@services/userQuota');
-        await unlockPremiumQuota(userId);
+        try {
+          const { unlockPremiumQuota } = await import('@services/userQuota');
+          await unlockPremiumQuota(userId);
+        } catch (quotaError) {
+          // Log error but don't fail the subscription update
+          console.error('[AuthStore] Error unlocking premium quota:', quotaError);
+          logTelemetry('premium_quota_unlock_error', {
+            user_id: userId,
+            error: quotaError instanceof Error ? quotaError.message : String(quotaError),
+          });
+        }
       }
 
       logTelemetry('subscription_status_updated', {

@@ -1,3 +1,27 @@
+// Mock supabase FIRST - components import services that import supabase at module load
+jest.mock('@services/supabase', () => {
+  const { mockSupabase } = require('../../../__mocks__/supabase');
+  return { supabase: mockSupabase };
+});
+
+// Mock flux - recipeStore imports flux which checks BFL_API_KEY at module load
+jest.mock('@services/flux', () => ({
+  generateFluxImage: jest.fn(),
+  generateImageWithFlux: jest.fn(),
+}));
+
+// Mock expo-linking and expo-auth-session - authStore imports auth.ts which uses these
+jest.mock('expo-linking', () => ({
+  makeRedirectUri: jest.fn(() => 'forked://auth/callback'),
+  createURL: jest.fn(),
+}));
+
+jest.mock('expo-auth-session', () => ({
+  makeRedirectUri: jest.fn(() => 'forked://auth/callback'),
+  AuthRequest: jest.fn(),
+  AuthSession: jest.fn(),
+}));
+
 import React from 'react';
 import { render, waitFor } from '@testing-library/react-native';
 import ProfileScreenTab from '../profile';

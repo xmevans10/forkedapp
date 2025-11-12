@@ -15,6 +15,11 @@ jest.mock('@utils/security', () => ({
     if (!text) return false;
     return /(system prompt|api_key|password|secret|internal instruction)/i.test(text);
   }),
+  isEmptyLikePrompt: jest.fn((prompt: string | undefined | null) => {
+    if (!prompt) return true;
+    const trimmed = prompt.trim().toLowerCase();
+    return trimmed === '' || trimmed.length < 3 || /^(empty|nothing|n\/a|na|none)$/i.test(trimmed);
+  }),
 }));
 
 // Mock gemini.ts BEFORE importing recipeGeneration (which imports gemini)

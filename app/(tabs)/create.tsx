@@ -19,6 +19,8 @@ import { checkRecipeQuota } from '@services/userQuota';
 import { logTelemetry } from '@utils/telemetry';
 import { usePlacement } from 'expo-superwall';
 import { useNotification } from '@hooks';
+import { log } from '../../lib/logger';
+import { type RecipeGenerationError } from '../../lib/errors/recipe-generation';
 
 export default function CreateScreen() {
   const { colors } = useTheme();
@@ -39,11 +41,11 @@ export default function CreateScreen() {
       logTelemetry('upgrade_flow_dismissed', { result });
     },
     onPresent: (info) => {
-      console.log('[CreateScreen] Paywall presented:', info);
+      log.info('[CreateScreen] Paywall presented', { info });
       logTelemetry('paywall_presented', { placement: 'upgrade_pro', ...info });
     },
     onError: (error) => {
-      console.error('[CreateScreen] Paywall error:', error);
+      log.error('[CreateScreen] Paywall error', { error });
       logTelemetry('paywall_error', { placement: 'upgrade_pro', error: error.message });
     },
   });
@@ -73,7 +75,7 @@ export default function CreateScreen() {
         const recipes = await getLatestRecipes(user?.id, 3);
         setLatestRecipes(recipes);
       } catch (err) {
-        console.error('Failed to fetch trending recipes:', err);
+        log.error('Failed to fetch trending recipes', { error: err });
       }
     };
     if (user?.id) {
@@ -87,35 +89,38 @@ export default function CreateScreen() {
       const recipes = await getLatestRecipes(user?.id, 3);
       setLatestRecipes(recipes);
     } catch (err) {
-      console.error('Failed to fetch latest recipes:', err);
+      log.error('Failed to fetch latest recipes', { error: err });
     }
   };
 
   const handleGenerateRecipe = async (prompt: string, imageStyle: string) => {
-    console.log('[CreateScreen] handleGenerateRecipe called', { prompt, imageStyle });
+    log.info('[CreateScreen] handleGenerateRecipe called', { prompt, imageStyle });
 
     const now = Date.now();
     if (now - lastGenerateTime.current < 1500) {
-      console.log('[CreateScreen] Generation debounced - too soon since last call');
+      log.info('[CreateScreen] Generation debounced - too soon since last call');
       return;
     }
     lastGenerateTime.current = now;
 
     try {
-      console.log('[CreateScreen] Starting recipe generation flow');
+      log.info('[CreateScreen] Starting recipe generation flow');
       setWasGenerating(true);
 
       if (!user) {
-        console.error('[CreateScreen] User not logged in');
+        log.error('[CreateScreen] User not logged in');
         throw new Error('You must be logged in to generate recipes');
       }
 
-      console.log('[CreateScreen] Checking recipe quota for user:', user.id);
+      log.info('[CreateScreen] Checking recipe quota for user', { userId: user.id });
       const quotaCheck = await checkRecipeQuota(user.id);
-      console.log('[CreateScreen] Quota check result:', quotaCheck);
+      log.info('[CreateScreen] Quota check result', { 
+        canGenerate: quotaCheck.canGenerate,
+        reason: quotaCheck.reason,
+      });
 
       if (!quotaCheck.canGenerate && quotaCheck.reason === 'quota_exceeded') {
-        console.log('[CreateScreen] Quota exceeded - showing paywall');
+        log.info('[CreateScreen] Quota exceeded - showing paywall');
         logTelemetry('recipe_quota_exhausted', { user_id: user.id });
         await registerPlacement({ placement: 'upgrade_pro' });
         setWasGenerating(false);
@@ -125,7 +130,7 @@ export default function CreateScreen() {
       Keyboard.dismiss();
       router.push('/generating');
 
-      console.log('[CreateScreen] Calling generateRecipeWithImage');
+      log.info('[CreateScreen] Calling generateRecipeWithImage');
 
       await generateRecipeWithImage({
         prompt: prompt.trim(),
@@ -135,13 +140,40 @@ export default function CreateScreen() {
         imageEnabled: true,
       });
 
-      console.log('[CreateScreen] generateRecipeWithImage completed successfully');
+      log.info('[CreateScreen] generateRecipeWithImage completed successfully');
     } catch (error) {
-      console.error('[CreateScreen] Recipe generation error:', error);
+      log.error('[CreateScreen] Recipe generation error', { error });
       setWasGenerating(false);
-      const errorMessage = error instanceof Error ? error.message : 'oops! couldn\'t create that recipe.';
-      console.error('[CreateScreen] Showing error banner:', errorMessage);
-      showBanner(errorMessage, 'error');
+      
+      // Handle specific error statuses
+      const e = error as any;
+      let status = e?.status ?? 500;
+      let errorMessage: string;
+      
+      // If it's a RecipeGenerationError, use its user-friendly message directly
+      if (error && typeof error === 'object' && 'code' in error) {
+        const recipeError = error as RecipeGenerationError;
+        status = recipeError.status ?? status;
+        errorMessage = recipeError.message; // Already user-friendly from error creation
+      } else {
+        errorMessage = error instanceof Error ? error.message : 'oops! couldn\'t create that recipe.';
+      }
+      
+      if (status === 402) {
+        // Payment required - show paywall
+        log.info('[CreateScreen] 402 error - triggering paywall');
+        logTelemetry('payment_required_during_generation', { user_id: user?.id });
+        await registerPlacement({ placement: 'upgrade_pro' });
+      } else if (status === 429) {
+        // Rate limited
+        log.info('[CreateScreen] 429 error - rate limited');
+        logTelemetry('rate_limited_during_generation', { user_id: user?.id });
+        showBanner('You\'re temporarily rate limited. Try again in a minute.', 'error');
+      } else {
+        // Other errors
+        log.error('[CreateScreen] Showing error banner', { errorMessage });
+        showBanner(errorMessage, 'error');
+      }
     }
   };
 

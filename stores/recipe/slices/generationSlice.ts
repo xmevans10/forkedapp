@@ -11,6 +11,8 @@ import {
 } from '@services/recipeGeneration';
 import { useAuthStore } from '@stores/authStore';
 import { logTelemetry } from '@utils/telemetry';
+import { log } from '../../../lib/logger';
+import { type RecipeGenerationError } from '../../../lib/errors/recipe-generation';
 
 const GENERATION_STEPS = ['Preparing ingredients...', 'Cooking...', 'Plating...', 'Taking photo...'];
 
@@ -138,13 +140,38 @@ export function createGenerationSlice(
         // Database save deferred to recipe-preview screen
       } catch (error) {
         // Handle error
-        console.error('Recipe generation failed:', error);
+        const e = error as any;
+        let errorMessage: string;
+        let errorStatus: number | undefined;
+
+        // If it's a RecipeGenerationError, use its user-friendly message directly
+        if (error && typeof error === 'object' && 'code' in error) {
+          const recipeError = error as RecipeGenerationError;
+          errorStatus = recipeError.status;
+          errorMessage = recipeError.message; // Already user-friendly from error creation
+        } else {
+          errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+          errorStatus = e?.status ?? 500;
+        }
+        
+        log.error('Recipe generation failed', { 
+          errorMessage, 
+          errorStatus,
+          error: error instanceof Error ? error : String(error),
+        });
+        
+        // Propagate error with status for UI handling (402/429)
+        const errorWithStatus = new Error(errorMessage) as any;
+        errorWithStatus.status = errorStatus;
+        
         set({
-          error: error instanceof Error ? error.message : 'Unknown error occurred',
+          error: errorMessage,
           isGenerating: false,
           generationProgress: 0,
           generationStep: '',
         });
+        
+        throw errorWithStatus;
       }
     },
 
@@ -239,7 +266,7 @@ export function createGenerationSlice(
         // Immediately attempt DB save (non-blocking)
         (async () => {
           if (!user) {
-            console.error('[Sync] Cannot save draft: user not authenticated');
+            log.error('[Sync] Cannot save draft: user not authenticated');
             return;
           }
 
@@ -264,10 +291,10 @@ export function createGenerationSlice(
                     set({ currentRecipe: { ...currentRecipe, imageUrl: permanentUrl } });
                   }
                 } else {
-                  console.warn('[ImageStorage] Failed to download and store image');
+                  log.warn('[ImageStorage] Failed to download and store image');
                 }
               } catch (imageError) {
-                console.error('[ImageStorage] Error storing image:', imageError);
+                log.error('[ImageStorage] Error storing image', { error: imageError });
                 // Non-fatal - recipe already saved
               }
             }
@@ -276,9 +303,8 @@ export function createGenerationSlice(
             if (options.originalRecipeId && dbId) {
               const { createRemix } = await import('@services/recipes');
               const success = await createRemix(options.originalRecipeId, dbId);
-              if (success) {
-              } else {
-                console.warn('[Remix] Failed to link remix to original recipe');
+              if (!success) {
+                log.warn('[Remix] Failed to link remix to original recipe');
               }
             }
           } else {
@@ -294,14 +320,39 @@ export function createGenerationSlice(
         })();
       } catch (error) {
         // Handle error
-        console.error('Recipe generation failed:', error);
+        const e = error as any;
+        let errorMessage: string;
+        let errorStatus: number | undefined;
+
+        // If it's a RecipeGenerationError, use its user-friendly message directly
+        if (error && typeof error === 'object' && 'code' in error) {
+          const recipeError = error as RecipeGenerationError;
+          errorStatus = recipeError.status;
+          errorMessage = recipeError.message; // Already user-friendly from error creation
+        } else {
+          errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+          errorStatus = e?.status ?? 500;
+        }
+        
+        log.error('Recipe generation failed', { 
+          errorMessage, 
+          errorStatus,
+          error: error instanceof Error ? error : String(error),
+        });
+        
+        // Propagate error with status for UI handling (402/429)
+        const errorWithStatus = new Error(errorMessage) as any;
+        errorWithStatus.status = errorStatus;
+        
         set({
-          error: error instanceof Error ? error.message : 'Unknown error occurred',
+          error: errorMessage,
           isGenerating: false,
           originalRecipeId: null, // Clear on error
           generationProgress: 0,
           generationStep: '',
         });
+        
+        throw errorWithStatus;
       }
     },
 

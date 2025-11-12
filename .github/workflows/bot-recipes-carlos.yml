@@ -1,0 +1,24 @@
+name: Carlos Mendez Bot Recipe Generator
+
+on:
+  # Run every 6 hours at :30 (1.5 hours after Forked Bot)
+  schedule:
+    - cron: '30 1,7,13,19 * * *'
+  
+  # Allow manual triggering for testing
+  workflow_dispatch:
+
+jobs:
+  generate-recipe:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Trigger Carlos Mendez bot recipe generation
+        run: |
+          curl -X POST \
+            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster?bot_id=c3d4e5f6-a7b8-9012-cdef-345678901234" \
+            -H "Content-Type: application/json" \
+            --fail-with-body \
+            -w "\nHTTP Status: %{http_code}\n"
+
+

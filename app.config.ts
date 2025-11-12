@@ -30,13 +30,6 @@ export default () => ({
           CFBundleURLName: 'App URL',
           CFBundleURLSchemes: ['forked', 'com.forked.app'],
         },
-        {
-          CFBundleURLName: 'Google OAuth',
-          CFBundleURLSchemes: [
-            'com.googleusercontent.apps.27382360457-dqm25taegut2h60omri18tb07us1uh1n',
-            'com.googleusercontent.apps.27382360457-moqnqob0e3ovjdu92ffulefl6f3q7m3k'
-          ],
-        },
       ],
     },
     notification: {
@@ -97,19 +90,11 @@ export default () => ({
     ],
   ],
   extra: {
-    GEMINI_API_KEY: readEnv('GEMINI_API_KEY'),
-    BFL_API_KEY: readEnv('BFL_API_KEY'),
+    // Provider keys are now managed via Edge Functions (supabase/functions/ai-generate-*)
+    // Never ship provider keys to the client
     SUPABASE_URL: readEnv('EXPO_PUBLIC_SUPABASE_URL'),
     SUPABASE_ANON_KEY: readEnv('EXPO_PUBLIC_SUPABASE_ANON_KEY'),
-    GEMINI_TEXT_MODEL: readEnv('EXPO_PUBLIC_GEMINI_TEXT_MODEL', 'gemini-2.0-flash-lite'),
-    GEMINI_TEXT_FALLBACK_1: readEnv('EXPO_PUBLIC_GEMINI_TEXT_FALLBACK_1', 'gemini-2.5-flash-lite'),
-    GEMINI_TEXT_FALLBACK_2: readEnv('EXPO_PUBLIC_GEMINI_TEXT_FALLBACK_2', 'gemini-2.0-flash'),
-    GEMINI_IMAGE_MODEL: readEnv('EXPO_PUBLIC_GEMINI_IMAGE_MODEL', 'gemini-2.5-flash-image-preview'),
-    GEMINI_IMAGE_FALLBACK: readEnv('EXPO_PUBLIC_GEMINI_IMAGE_FALLBACK', 'gemini-2.0-flash-exp-image-generation'),
     // OAuth Configuration
-    GOOGLE_IOS_CLIENT_ID: readEnv('EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID'),
-    GOOGLE_ANDROID_CLIENT_ID: readEnv('EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID'),
-    GOOGLE_WEB_CLIENT_ID: readEnv('EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID'),
     APPLE_SERVICES_ID: readEnv('EXPO_PUBLIC_APPLE_SERVICES_ID', 'com.forked.app.auth'),
     // Superwall Configuration
     superwall: {

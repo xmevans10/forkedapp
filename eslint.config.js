@@ -95,6 +95,9 @@ module.exports = [
       '@typescript-eslint': require('@typescript-eslint/eslint-plugin'),
     },
     rules: {
+      // Security: Ban console.log/info/warn in production (only allow console.error)
+      'no-console': ['error', { allow: ['error'] }],
+      
       // React rules
       'react/react-in-jsx-scope': 'off',
       'react/prop-types': 'off',

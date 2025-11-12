@@ -1,26 +1,14 @@
 /**
  * Black Forest Labs Flux API Integration
- * Used for high-quality food photography image generation
+ * Routes through Supabase Edge Function for API key security
  * 
- * 🚨 SECURITY: Never log bflApiKey or include it in telemetry
+ * 🚨 SECURITY: API keys now managed server-side only
  */
 
-import Constants from 'expo-constants';
-import axios from 'axios';
 import { supabase } from './supabase';
 import { generateStyleBasedImagePrompt } from './flux/prompts';
 import { sanitizeInput, containsPromptInjection } from '@utils';
-
-// Get API key from Expo constants
-const bflApiKey = Constants.expoConfig?.extra?.BFL_API_KEY;
-
-if (!bflApiKey) {
-  throw new Error(
-    'BFL_API_KEY is not configured. Provide it via environment variable before starting the app.'
-  );
-}
-
-const BFL_API_BASE_URL = 'https://api.bfl.ai/v1';
+import { log } from '../lib/logger';
 
 interface FluxRequest {
   prompt: string;
@@ -35,9 +23,9 @@ interface FluxRequest {
 }
 
 interface FluxResponse {
-  id: string;
-  polling_url: string;
-  status: string;
+  success: boolean;
+  imageUrl?: string;
+  error?: string;
 }
 
 interface FluxResult {
@@ -121,6 +109,22 @@ export async function downloadAndStoreImage(
 }
 
 /**
+ * Map Supabase function errors to typed errors with status
+ */
+function mapFunctionError(error: any): Error & { status?: number } {
+  const status = error?.context?.response?.status ?? error?.status ?? 500;
+  const message =
+    status === 402
+      ? 'Payment Required'
+      : status === 429
+      ? 'Rate limited'
+      : 'Generation failed';
+  const e = new Error(message) as any;
+  e.status = status;
+  return e;
+}
+
+/**
  * Generate an image using Black Forest Labs Flux1.1 Pro
  * @param prompt Text description of the desired image
  * @param options Additional generation options
@@ -150,37 +154,48 @@ export async function generateFluxImage(
       };
     }
 
-    // Create the request
-    const requestData: FluxRequest = {
+    // Create the request payload
+    const payload: FluxRequest = {
       prompt: sanitizedPrompt,
       width: 1024,
       height: 1024,
       output_format: 'jpeg',
-      prompt_upsampling: false,
+      prompt_upsampling: true,
       safety_tolerance: 2,
       ...options,
     };
 
-    const response = await axios.post<FluxResponse>(
-      `${BFL_API_BASE_URL}/flux-pro-1.1`,
-      requestData,
-      {
-        headers: {
-          'accept': 'application/json',
-          'x-key': bflApiKey,
-          'Content-Type': 'application/json',
-        },
-      }
-    );
+    log.info('[Flux] Calling ai-generate-image Edge Function', {
+      promptLength: sanitizedPrompt.length,
+    });
 
-    const { id, polling_url } = response.data;
+    const { data, error } = await supabase.functions.invoke('ai-generate-image', {
+      body: {
+        feature: 'image_generate',
+        cost: 1,
+        provider: 'flux',
+        payload,
+      },
+    });
 
-    // Poll for the result
-    return await pollForFluxResult(polling_url, id, userId, recipeId);
+    if (error) {
+      throw mapFunctionError(error);
+    }
 
+    if (!data?.imageUrl) {
+      return {
+        success: false,
+        error: data?.error || 'No image URL returned',
+      };
+    }
+
+    return {
+      success: true,
+      imageUrl: data.imageUrl,
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error occurred';
-    console.error('[Flux] Error creating request:', message);
+    log.error('[Flux] Error generating image', { error: message });
     return {
       success: false,
       error: message,
@@ -189,12 +204,8 @@ export async function generateFluxImage(
 }
 
 /**
- * Poll for the Flux image generation result
- * @param pollingUrl URL to poll for results
- * @param requestId Request ID for logging
- * @param userId User ID for storage (optional)
- * @param recipeId Recipe ID for storage (optional)
- * @returns Promise with the final result
+ * Legacy polling function (deprecated)
+ * @deprecated Polling now handled server-side by Edge Function
  */
 async function pollForFluxResult(
   pollingUrl: string,
@@ -202,78 +213,10 @@ async function pollForFluxResult(
   userId?: string,
   recipeId?: string
 ): Promise<{ success: boolean; imageUrl?: string; error?: string }> {
-  const maxAttempts = 60; // 30 seconds max (0.5s intervals)
-  let attempts = 0;
-
-  while (attempts < maxAttempts) {
-    try {
-      await new Promise(resolve => setTimeout(resolve, 500)); // Wait 0.5 seconds
-      attempts++;
-
-      const response = await axios.get<FluxResult>(pollingUrl, {
-        headers: {
-          'accept': 'application/json',
-          'x-key': bflApiKey,
-        },
-      });
-
-      const { status, result, error } = response.data;
-
-      if (status === 'Ready' && result?.sample) {
-        if (!result.sample.startsWith('https://')) {
-          console.error('[Flux] Received non-HTTPS image URL from API.');
-          return {
-            success: false,
-            error: 'Flux returned an invalid image URL.',
-          };
-        }
-        
-        // If we have userId and recipeId, download and store the image permanently
-        if (userId && recipeId) {
-          const permanentUrl = await downloadAndStoreImage(result.sample, userId, recipeId);
-          
-          if (permanentUrl) {
-            return {
-              success: true,
-              imageUrl: permanentUrl, // Permanent Supabase URL
-            };
-          } else {
-            // Fallback to temporary URL if storage fails
-            return {
-              success: true,
-              imageUrl: result.sample, // Temporary BFL URL as fallback
-            };
-          }
-        } else {
-          // No storage parameters provided, return temporary URL
-          return {
-            success: true,
-            imageUrl: result.sample, // This is a signed URL valid for 10 minutes
-          };
-        }
-      } else if (status === 'Error' || status === 'Failed') {
-        console.error(`[Flux] Generation failed: ${error || 'Unknown error'}`);
-        return {
-          success: false,
-          error: error || 'Image generation failed',
-        };
-      } else if (status === 'Processing') {
-        // Continue polling
-        continue;
-      }
-
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown polling error';
-      console.error(`[Flux] Error polling for result (attempt ${attempts}):`, message);
-      // Continue polling unless it's a critical error
-    }
-  }
-
-  // Timeout
-  console.error(`[Flux] Timeout waiting for image generation (${maxAttempts} attempts)`);
+  redactingLog.warn('[Flux] Legacy pollForFluxResult called - should use Edge Function instead');
   return {
     success: false,
-    error: 'Image generation timed out',
+    error: 'Legacy polling deprecated - use Edge Function',
   };
 }
 

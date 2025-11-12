@@ -72,6 +72,7 @@ jest.mock('expo-constants', () => ({
       extra: {
         SUPABASE_URL: 'https://test-supabase-url.supabase.co',
         SUPABASE_ANON_KEY: 'test-anon-key',
+        BFL_API_KEY: 'test-api-key-12345', // Required for flux tests
       },
     },
   },
@@ -180,12 +181,8 @@ jest.mock('expo-notifications', () => ({
   removeNotificationSubscription: jest.fn(),
 }));
 
-// Mock services/flux.ts to prevent API key errors
-jest.mock('@services/flux', () => ({
-  generateImageWithFlux: jest.fn().mockResolvedValue({
-    imageUrl: 'https://example.com/image.jpg',
-  }),
-}));
+// Note: flux.ts is NOT mocked here to allow flux.test.ts to test the real implementation
+// If other tests need flux mocked, they should mock it locally
 
 // Mock vector icons to prevent font loading issues in tests
 jest.mock('@expo/vector-icons', () => ({

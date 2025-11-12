@@ -15,6 +15,7 @@ config.resolver.alias = {
   '@hooks': path.resolve(__dirname, 'hooks'),
   '@contexts': path.resolve(__dirname, 'contexts'),
   '@assets': path.resolve(__dirname, 'assets'),
+  '@lib': path.resolve(__dirname, 'lib'),
 };
 
 module.exports = withNativeWind(config, { input: './global.css' });

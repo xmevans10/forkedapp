@@ -1,6 +1,8 @@
-import { View, TouchableOpacity, Image } from 'react-native';
+import { useState } from 'react';
+import { View, TouchableOpacity, Image, Text as RNText } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
+import { Ionicons } from '@expo/vector-icons';
 
 interface Author {
   username?: string;
@@ -12,6 +14,7 @@ interface RecipeInfoProps {
   title: string;
   caption?: string;
   description?: string;
+  prompt?: string;
   author: Author;
   onAuthorPress: () => void;
 }
@@ -20,10 +23,21 @@ export function RecipeInfo({
   title,
   caption,
   description,
+  prompt,
   author,
   onAuthorPress,
 }: RecipeInfoProps) {
   const { colors } = useTheme();
+  const [showPrompt, setShowPrompt] = useState(false);
+
+  // Check if this is a gruel recipe (bad prompt fallback)
+  const isGruelRecipe =
+    title?.toLowerCase().includes('gruel') ||
+    description?.toLowerCase().includes('bad prompt detected');
+
+  // Show prompt if it exists, has content, and is not a gruel recipe
+  const shouldShowPrompt =
+    prompt && String(prompt).trim().length > 0 && !isGruelRecipe;
 
   return (
     <View style={{ paddingHorizontal: 24, paddingTop: 24 }}>
@@ -31,13 +45,48 @@ export function RecipeInfo({
         {title.toLowerCase()}
       </Text>
       {caption && (
-        <Text size="sm" style={{ color: colors.textSecondary, fontStyle: 'italic', marginBottom: 8 }}>
+        <Text size="sm" style={{ color: colors.textSecondary, fontStyle: 'italic', marginBottom: 12 }}>
           "{caption}"
         </Text>
       )}
-      <Text size="base" style={{ color: colors.textSecondary, fontStyle: 'italic', marginBottom: 16 }}>
+      <Text size="base" style={{ color: colors.textSecondary, fontStyle: 'italic', marginBottom: 20 }}>
         {description}
       </Text>
+      
+      {shouldShowPrompt && (
+        <View style={{ marginBottom: 16 }}>
+          <TouchableOpacity
+            onPress={() => setShowPrompt(!showPrompt)}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              marginBottom: showPrompt ? 8 : 0,
+            }}
+            activeOpacity={0.7}
+          >
+            <Ionicons
+              name={showPrompt ? 'chevron-down' : 'chevron-forward'}
+              size={16}
+              color={colors.textSecondary}
+              style={{ marginRight: 6 }}
+            />
+            <Text size="sm" style={{ color: colors.textSecondary }}>
+              original prompt
+            </Text>
+          </TouchableOpacity>
+          {showPrompt && (
+            <RNText style={{ 
+              fontSize: 13, 
+              color: colors.textSecondary, 
+              fontStyle: 'italic',
+              lineHeight: 18,
+              paddingLeft: 22,
+            }}>
+              {String(prompt).trim()}
+            </RNText>
+          )}
+        </View>
+      )}
 
       {/* Author Info */}
       {author?.username && author.username !== 'you' && (

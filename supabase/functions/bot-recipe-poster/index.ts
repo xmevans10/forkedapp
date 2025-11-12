@@ -31,56 +31,265 @@ interface GeneratedRecipe {
   customTags?: string[];
 }
 
-// NOTE: BOT_RECIPE_PROMPTS and RECIPE_GENERATION_PROMPT are defined in constants/recipePrompts.ts
-// They must be manually synced with this file until we can share TypeScript types between Deno and Node
-// See /code-bloat-refactoring.plan.md Phase 6 for details
+// Bot configurations - cuisine-specific prompts
+// These are synced with constants/botConfig.ts but duplicated here for Deno edge function
 
-// Shared bot recipe prompts (synced with constants/recipePrompts.ts)
-const BOT_RECIPE_PROMPTS = [
-  "Create a fusion dinner recipe that serves 4 people. Make it mild spice level and suitable as a main. Dietary considerations: keto, paleo, dairy-free. Make it creative, delicious, and shareable on social media.",
-  "Create a comfort food recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: vegetarian, gluten-free. Make it hearty, satisfying, and perfect for a family dinner.",
-  "Create a healthy lunch recipe that serves 2 people. Make it medium difficulty and suitable as a main. Dietary considerations: low-carb, high-protein. Make it nutritious, flavorful, and perfect for meal prep.",
-  "Create a street snack recipe that serves 3 people. Make it easy difficulty and suitable as an appetizer. Dietary considerations: vegan, nut-free. Make it crispy, flavorful, and perfect for sharing.",
-  "Create a fine dinner recipe that serves 4 people. Make it medium difficulty and suitable as a main. Dietary considerations: pescatarian, low-sodium. Make it elegant, sophisticated, and restaurant-quality.",
-  "Create a weekend brunch recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: vegetarian, gluten-free. Make it indulgent, satisfying, and perfect for lazy weekend mornings.",
-  "Create a quick weeknight meal that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: omnivore, no restrictions. Make it fast, flavorful, and perfect for busy families.",
-  "Create a holiday feast recipe that serves 8 people. Make it medium difficulty and suitable as a main. Dietary considerations: omnivore, no restrictions. Make it impressive, celebratory, and perfect for special occasions.",
-  "Create a BBQ and grilling recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: omnivore, no restrictions. Make it smoky, charred, and perfect for outdoor cooking.",
-  "Create a Mediterranean recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: mediterranean diet, olive oil. Make it fresh, healthy, and bursting with Mediterranean flavors.",
-  "Create an Asian fusion recipe that serves 4 people. Make it medium difficulty and suitable as a main. Dietary considerations: asian-inspired, umami-rich. Make it bold, aromatic, and perfect for adventurous eaters.",
-  "Create a Latin American recipe that serves 4 people. Make it medium difficulty and suitable as a main. Dietary considerations: latin flavors, spicy. Make it vibrant, colorful, and full of authentic Latin American taste.",
-  "Create a baked goods recipe that serves 8 people. Make it medium difficulty and suitable as a dessert. Dietary considerations: vegetarian, gluten-free. Make it sweet, indulgent, and perfect for sharing.",
-  "Create a smoothie bowl recipe that serves 2 people. Make it easy difficulty and suitable as breakfast. Dietary considerations: vegan, superfoods. Make it colorful, nutritious, and Instagram-worthy.",
-  "Create a soup and stew recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: comfort food, warming. Make it hearty, comforting, and perfect for cold weather.",
-  "Create a pasta dish recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: italian-inspired, carb-friendly. Make it creamy, satisfying, and perfect for pasta lovers.",
-  "Create a one-pot meal recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: convenient, minimal cleanup. Make it simple, flavorful, and perfect for busy cooks.",
-  "Create a meal prep recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: make-ahead, freezer-friendly. Make it practical, nutritious, and perfect for weekly planning.",
-  "Create a kids-friendly recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: kid-approved, fun presentation. Make it simple, colorful, and perfect for picky eaters.",
-  "Create a date night recipe that serves 2 people. Make it medium difficulty and suitable as a main. Dietary considerations: romantic, impressive. Make it elegant, delicious, and perfect for special evenings.",
+interface BotConfig {
+  prompts: string[];
+  dietaryOptions: string[][];
+}
+
+// Bot IDs from migration
+const BOT_IDS = {
+  FORKED: 'facbfa0d-60b0-43c2-8fb2-28d8192f5670',
+  MARCO: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+  SOFIA: 'b2c3d4e5-f6a7-8901-bcde-f23456789012',
+  CARLOS: 'c3d4e5f6-a7b8-9012-cdef-345678901234',
+  EMMA: 'd4e5f6a7-b8c9-0123-def0-456789012345',
+  JAMES: 'e5f6a7b8-c9d0-1234-ef01-567890123456',
+}
+
+// Forked Bot - General recipes
+const FORKED_BOT_PROMPTS = [
+  "yummy dinner",
+  "tasty meal",
+  "delicious dish",
+  "yummy food",
+  "tasty dinner",
+  "delicious meal",
+  "yummy dish",
+  "tasty food",
+  "delicious dinner",
+  "yummy meal",
+  "tasty dish",
+  "delicious food",
+  "yummy recipe",
+  "tasty recipe",
+  "delicious recipe",
 ]
 
-const BOT_DIETARY_OPTIONS = [
-  ['keto', 'paleo', 'dairy-free'],
-  ['vegetarian', 'gluten-free'],
-  ['low-carb', 'high-protein'],
-  ['vegan', 'nut-free'],
-  ['pescatarian', 'low-sodium'],
-  ['keto', 'dairy-free'],
-  ['paleo', 'whole30'],
-  ['vegetarian', 'soy-free'],
-  ['vegan', 'gluten-free'],
-  ['omnivore', 'no-restrictions'],
-  ['mediterranean-diet', 'olive-oil'],
-  ['asian-inspired', 'umami-rich'],
-  ['latin-flavors', 'spicy'],
-  ['italian-inspired', 'herbs'],
-  ['french-cuisine', 'elegant'],
-  ['bbq-style', 'smoky'],
-  ['baked-goods', 'sweet'],
-  ['raw-food', 'fresh'],
-  ['soup-stew', 'comfort'],
-  ['pasta-dish', 'creamy'],
+const FORKED_DIETARY_OPTIONS = [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
 ]
+
+// Italian Cuisine - Marco Rossi
+const ITALIAN_BOT_PROMPTS = [
+  "yummy Italian dinner",
+  "tasty Italian meal",
+  "delicious Italian dish",
+  "yummy Italian food",
+  "tasty Italian pasta",
+  "delicious Italian recipe",
+  "yummy Italian meal",
+  "tasty Italian dinner",
+  "delicious Italian food",
+  "yummy Italian dish",
+  "tasty Italian recipe",
+  "delicious Italian pasta",
+  "yummy Italian cooking",
+  "tasty Italian cuisine",
+  "delicious Italian meal",
+]
+
+const ITALIAN_DIETARY_OPTIONS = [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+]
+
+// Asian Fusion - Sofia Chen
+const ASIAN_BOT_PROMPTS = [
+  "yummy Asian dinner",
+  "tasty Asian meal",
+  "delicious Asian dish",
+  "yummy Asian food",
+  "tasty Asian stir-fry",
+  "delicious Asian recipe",
+  "yummy Asian meal",
+  "tasty Asian dinner",
+  "delicious Asian food",
+  "yummy Asian dish",
+  "tasty Asian recipe",
+  "delicious Asian cooking",
+  "yummy Asian cuisine",
+  "tasty Asian fusion",
+  "delicious Asian meal",
+]
+
+const ASIAN_DIETARY_OPTIONS = [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+]
+
+// Latin American - Carlos Mendez
+const LATIN_BOT_PROMPTS = [
+  "yummy Latin dinner",
+  "tasty Latin meal",
+  "delicious Latin dish",
+  "yummy Latin food",
+  "tasty Latin recipe",
+  "delicious Latin cooking",
+  "yummy Latin meal",
+  "tasty Latin dinner",
+  "delicious Latin food",
+  "yummy Latin dish",
+  "tasty Latin cuisine",
+  "delicious Latin recipe",
+  "yummy Latin American dinner",
+  "tasty Latin American meal",
+  "delicious Latin American dish",
+]
+
+const LATIN_DIETARY_OPTIONS = [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+]
+
+// Mediterranean - Emma Thompson
+const MEDITERRANEAN_BOT_PROMPTS = [
+  "yummy Mediterranean dinner",
+  "tasty Mediterranean meal",
+  "delicious Mediterranean dish",
+  "yummy Mediterranean food",
+  "tasty Mediterranean recipe",
+  "delicious Mediterranean cooking",
+  "yummy Mediterranean meal",
+  "tasty Mediterranean dinner",
+  "delicious Mediterranean food",
+  "yummy Mediterranean dish",
+  "tasty Mediterranean cuisine",
+  "delicious Mediterranean recipe",
+  "yummy healthy Mediterranean dinner",
+  "tasty fresh Mediterranean meal",
+  "delicious Mediterranean dish",
+]
+
+const MEDITERRANEAN_DIETARY_OPTIONS = [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+]
+
+// BBQ & Grilling - James Mitchell
+const BBQ_BOT_PROMPTS = [
+  "yummy BBQ dinner",
+  "tasty grilled meal",
+  "delicious BBQ dish",
+  "yummy BBQ food",
+  "tasty grilled dinner",
+  "delicious BBQ recipe",
+  "yummy grilled meal",
+  "tasty BBQ dinner",
+  "delicious grilled food",
+  "yummy BBQ dish",
+  "tasty grilled recipe",
+  "delicious BBQ cooking",
+  "yummy smoky BBQ dinner",
+  "tasty grilled meal",
+  "delicious BBQ dish",
+]
+
+const BBQ_DIETARY_OPTIONS = [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+]
+
+// Get bot config by bot ID
+function getBotConfig(botId: string): BotConfig | null {
+  switch (botId) {
+    case BOT_IDS.FORKED:
+      return { prompts: FORKED_BOT_PROMPTS, dietaryOptions: FORKED_DIETARY_OPTIONS }
+    case BOT_IDS.MARCO:
+      return { prompts: ITALIAN_BOT_PROMPTS, dietaryOptions: ITALIAN_DIETARY_OPTIONS }
+    case BOT_IDS.SOFIA:
+      return { prompts: ASIAN_BOT_PROMPTS, dietaryOptions: ASIAN_DIETARY_OPTIONS }
+    case BOT_IDS.CARLOS:
+      return { prompts: LATIN_BOT_PROMPTS, dietaryOptions: LATIN_DIETARY_OPTIONS }
+    case BOT_IDS.EMMA:
+      return { prompts: MEDITERRANEAN_BOT_PROMPTS, dietaryOptions: MEDITERRANEAN_DIETARY_OPTIONS }
+    case BOT_IDS.JAMES:
+      return { prompts: BBQ_BOT_PROMPTS, dietaryOptions: BBQ_DIETARY_OPTIONS }
+    default:
+      return null
+  }
+}
 
 // Shared recipe generation prompt (synced with constants/recipePrompts.ts)
 const RECIPE_GENERATION_PROMPT = `You are a professional chef and recipe developer. Generate a complete recipe based on the user's request.
@@ -120,7 +329,7 @@ Guidelines:
 - Make it accessible for home cooks
 - Assign difficulty level: "easy" (simple ingredients, basic techniques), "medium" (moderate complexity), or "hard" (advanced techniques, many steps)
 - TITLE REQUIREMENTS: Create a specific, descriptive title that includes key ingredients, cooking methods, or distinctive features. Examples: "Herb-Crusted Mediterranean Chicken with Roasted Vegetables" (good) vs "Mediterranean Recipe" (bad). Include what makes the dish unique. IMPORTANT: Do NOT include the image style name (like "Cartoon", "Professional", "Cartoon-Style", etc.) in the title. The style is only for image generation and should not appear in the recipe title.
-- DESCRIPTION REQUIREMENTS: Write a detailed 2-3 sentence description that highlights the dish's unique flavors, cooking techniques, texture, appearance, and what makes it special. Make it enticing and informative. Cover key flavor profiles, cooking methods used, and what makes the dish memorable or distinctive.
+- DESCRIPTION REQUIREMENTS: Write a concise description (maximum 200 characters) that highlights the dish's unique flavors, cooking techniques, texture, appearance, and what makes it special. Make it enticing and informative. Keep it under 200 characters.
 - INTELLIGENT SERVING SIZE: Determine appropriate servings based on the recipe type and context:
   * Personal snacks/individual items (ice cream sundae, midnight snack, single dessert, personal snack) → 1 serving (IMPORTANT: Use 1 serving for clearly personal snacks or individual items)
   * Romantic/intimate meals (dinner for two, date night) → 2 servings  
@@ -148,9 +357,36 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     )
 
-    const botUserId = Deno.env.get('BOT_USER_ID')
+    // Get bot_id from request body or query parameter, fallback to env var
+    let botUserId: string | null = null
+    
+    // Try to get from query parameter first
+    const url = new URL(req.url)
+    botUserId = url.searchParams.get('bot_id')
+    
+    // If not in query, try request body
+    if (!botUserId && req.method === 'POST') {
+      try {
+        const body = await req.json()
+        botUserId = body.bot_id || null
+      } catch {
+        // Body parsing failed, continue
+      }
+    }
+    
+    // Fallback to environment variable for backward compatibility
     if (!botUserId) {
-      throw new Error('BOT_USER_ID not configured')
+      botUserId = Deno.env.get('BOT_USER_ID')
+    }
+    
+    if (!botUserId) {
+      throw new Error('BOT_USER_ID not configured and no bot_id provided')
+    }
+
+    // Get bot config for this bot
+    const botConfig = getBotConfig(botUserId)
+    if (!botConfig) {
+      throw new Error(`Invalid bot_id: ${botUserId}`)
     }
 
     // Check cooldown - prevent generation if last generation was within 30 minutes
@@ -169,7 +405,7 @@ serve(async (req) => {
       const minutesDiff = timeDiff / (1000 * 60)
 
       if (minutesDiff < 30) {
-        console.log(`[Cooldown] Skipping generation - last generation was ${Math.round(minutesDiff)} minutes ago`)
+        console.log(`[Cooldown] Bot ${botUserId} skipping generation - last generation was ${Math.round(minutesDiff)} minutes ago`)
         return new Response(
           JSON.stringify({ 
             success: false, 
@@ -184,8 +420,8 @@ serve(async (req) => {
       }
     }
 
-    // Generate a random recipe using the same logic as our core flow
-    const recipe = await generateBotRecipe()
+    // Generate a random recipe using bot-specific prompts
+    const recipe = await generateBotRecipe(botConfig)
     
     // Generate image using the same logic as our core flow
     // Use professional image style as default for bot-generated recipes
@@ -233,7 +469,7 @@ serve(async (req) => {
     
     // Sanitize text fields with length limits
     const sanitizedTitle = String(recipe.title || 'Untitled Recipe').trim().slice(0, 200);
-    const sanitizedDescription = recipe.description ? String(recipe.description).trim().slice(0, 500) : null;
+    const sanitizedDescription = recipe.description ? String(recipe.description).trim().slice(0, 200) : null;
     const sanitizedCaption = recipe.caption ? String(recipe.caption).trim().slice(0, 200) : null;
     const sanitizedPrompt = recipe.prompt ? String(recipe.prompt).trim().slice(0, 500) : null;
 
@@ -362,10 +598,10 @@ function calculateSimilarity(str1: string, str2: string): number {
   return intersection.size / union.size
 }
 
-async function generateBotRecipe(): Promise<GeneratedRecipe> {
-  const randomIndex = Math.floor(Math.random() * BOT_RECIPE_PROMPTS.length)
-  const prompt = BOT_RECIPE_PROMPTS[randomIndex]
-  const dietaryTags = BOT_DIETARY_OPTIONS[randomIndex]
+async function generateBotRecipe(botConfig: BotConfig): Promise<GeneratedRecipe> {
+  const randomIndex = Math.floor(Math.random() * botConfig.prompts.length)
+  const prompt = botConfig.prompts[randomIndex]
+  const dietaryTags = botConfig.dietaryOptions[randomIndex]
 
   // Generate recipe using Gemini (same as our core flow)
   const geminiApiKey = Deno.env.get('GEMINI_API_KEY')
@@ -373,9 +609,12 @@ async function generateBotRecipe(): Promise<GeneratedRecipe> {
     throw new Error('GEMINI_API_KEY not configured')
   }
 
+  // Handle empty dietary tags
+  const dietaryTagsText = dietaryTags.length > 0 ? dietaryTags.join(', ') : 'none'
+  
   const generationPrompt = RECIPE_GENERATION_PROMPT
     .replace('{USER_PROMPT}', prompt)
-    .replace('{DIETARY_TAGS}', dietaryTags.join(', '))
+    .replace('{DIETARY_TAGS}', dietaryTagsText)
 
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent?key=${geminiApiKey}`, {
     method: 'POST',
@@ -433,9 +672,9 @@ async function generateBotRecipe(): Promise<GeneratedRecipe> {
       (!recipe.steps || recipe.steps.length === 0)) {
     console.warn('[BotRecipe] Generated empty recipe, skipping and regenerating')
     // Retry with a different prompt (next index)
-    const nextIndex = (randomIndex + 1) % BOT_RECIPE_PROMPTS.length
-    const retryPrompt = BOT_RECIPE_PROMPTS[nextIndex]
-    const retryDietaryTags = BOT_DIETARY_OPTIONS[nextIndex]
+    const nextIndex = (randomIndex + 1) % botConfig.prompts.length
+    const retryPrompt = botConfig.prompts[nextIndex]
+    const retryDietaryTags = botConfig.dietaryOptions[nextIndex]
     
     // Recursively call generateBotRecipe with retry (limit to 1 retry to avoid infinite loop)
     // For now, just log and continue - the validation will catch it later

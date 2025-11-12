@@ -46,7 +46,7 @@ Guidelines:
 - Make it accessible for home cooks
 - Assign difficulty level: "easy" (simple ingredients, basic techniques), "medium" (moderate complexity), or "hard" (advanced techniques, many steps)
 - TITLE REQUIREMENTS: Create a specific, descriptive title that includes key ingredients, cooking methods, or distinctive features. Examples: "Herb-Crusted Mediterranean Chicken with Roasted Vegetables" (good) vs "Mediterranean Recipe" (bad). Include what makes the dish unique. IMPORTANT: Do NOT include the image style name (like "Cartoon", "Professional", "Cartoon-Style", etc.) in the title. The style is only for image generation and should not appear in the recipe title.
-- DESCRIPTION REQUIREMENTS: Write a detailed 2-3 sentence description that highlights the dish's unique flavors, cooking techniques, texture, appearance, and what makes it special. Make it enticing and informative. Cover key flavor profiles, cooking methods used, and what makes the dish memorable or distinctive.
+- DESCRIPTION REQUIREMENTS: Write a concise description (maximum 200 characters) that highlights the dish's unique flavors, cooking techniques, texture, appearance, and what makes it special. Make it enticing and informative. Keep it under 200 characters.
 - INTELLIGENT SERVING SIZE: Determine appropriate servings based on the recipe type and context:
   * Personal snacks/individual items (ice cream sundae, midnight snack, single dessert, personal snack) → 1 serving (IMPORTANT: Use 1 serving for clearly personal snacks or individual items)
   * Romantic/intimate meals (dinner for two, date night) → 2 servings  
@@ -62,8 +62,9 @@ Return ONLY the JSON object, no other text.
 `;
 
 /**
- * Bot recipe catalog
- * Diverse prompt variety for bot recipe generation
+ * Bot recipe catalog - Forked Bot (General recipes)
+ * Note: Cuisine-specific prompts are now in constants/botConfig.ts
+ * This is kept for backward compatibility
  */
 export const BOT_RECIPE_PROMPTS = [
   "Create a fusion dinner recipe that serves 4 people. Make it mild spice level and suitable as a main. Dietary considerations: keto, paleo, dairy-free. Make it creative, delicious, and shareable on social media.",
@@ -74,17 +75,26 @@ export const BOT_RECIPE_PROMPTS = [
   "Create a weekend brunch recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: vegetarian, gluten-free. Make it indulgent, satisfying, and perfect for lazy weekend mornings.",
   "Create a quick weeknight meal that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: omnivore, no restrictions. Make it fast, flavorful, and perfect for busy families.",
   "Create a holiday feast recipe that serves 8 people. Make it medium difficulty and suitable as a main. Dietary considerations: omnivore, no restrictions. Make it impressive, celebratory, and perfect for special occasions.",
-  "Create a BBQ and grilling recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: omnivore, no restrictions. Make it smoky, charred, and perfect for outdoor cooking.",
-  "Create a Mediterranean recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: mediterranean diet, olive oil. Make it fresh, healthy, and bursting with Mediterranean flavors.",
-  "Create an Asian fusion recipe that serves 4 people. Make it medium difficulty and suitable as a main. Dietary considerations: asian-inspired, umami-rich. Make it bold, aromatic, and perfect for adventurous eaters.",
-  "Create a Latin American recipe that serves 4 people. Make it medium difficulty and suitable as a main. Dietary considerations: latin flavors, spicy. Make it vibrant, colorful, and full of authentic Latin American taste.",
   "Create a baked goods recipe that serves 8 people. Make it medium difficulty and suitable as a dessert. Dietary considerations: vegetarian, gluten-free. Make it sweet, indulgent, and perfect for sharing.",
   "Create a smoothie bowl recipe that serves 2 people. Make it easy difficulty and suitable as breakfast. Dietary considerations: vegan, superfoods. Make it colorful, nutritious, and Instagram-worthy.",
-  "Create a soup and stew recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: comfort food, warming. Make it hearty, comforting, and perfect for cold weather.",
-  "Create a pasta dish recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: italian-inspired, carb-friendly. Make it creamy, satisfying, and perfect for pasta lovers.",
-  "Create a one-pot meal recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: convenient, minimal cleanup. Make it simple, flavorful, and perfect for busy cooks.",
-  "Create a meal prep recipe that serves 6 people. Make it easy difficulty and suitable as a main. Dietary considerations: make-ahead, freezer-friendly. Make it practical, nutritious, and perfect for weekly planning.",
-  "Create a kids-friendly recipe that serves 4 people. Make it easy difficulty and suitable as a main. Dietary considerations: kid-approved, fun presentation. Make it simple, colorful, and perfect for picky eaters.",
-  "Create a date night recipe that serves 2 people. Make it medium difficulty and suitable as a main. Dietary considerations: romantic, impressive. Make it elegant, delicious, and perfect for special evenings.",
 ];
+
+/**
+ * Re-export cuisine-specific prompts from botConfig for convenience
+ * These are the specialized prompts for each bot niche
+ */
+export {
+  ITALIAN_BOT_PROMPTS,
+  ASIAN_BOT_PROMPTS,
+  LATIN_BOT_PROMPTS,
+  MEDITERRANEAN_BOT_PROMPTS,
+  BBQ_BOT_PROMPTS,
+  FORKED_BOT_PROMPTS,
+  ITALIAN_DIETARY_OPTIONS,
+  ASIAN_DIETARY_OPTIONS,
+  LATIN_DIETARY_OPTIONS,
+  MEDITERRANEAN_DIETARY_OPTIONS,
+  BBQ_DIETARY_OPTIONS,
+  FORKED_DIETARY_OPTIONS,
+} from './botConfig';
 

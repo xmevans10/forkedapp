@@ -581,8 +581,8 @@ function AISlide({ setTypedOnce }: { typedOnce?: boolean; setTypedOnce: (v: bool
                 tagline: r.caption || r.description || undefined,
                 imageUrl: r.image_url || undefined,
                 cuisine: r.style || undefined,
-                authorName: 'Forked chef',
-                author: 'forked',
+                authorName: 'Forked Bot',
+                author: 'forkedbot',
                 timeMinutes:
                   (typeof r.prep_time === 'number' ? r.prep_time : 0) +
                   (typeof r.cook_time === 'number' ? r.cook_time : 0),

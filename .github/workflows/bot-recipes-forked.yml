@@ -1,0 +1,24 @@
+name: Forked Bot Recipe Generator
+
+on:
+  # Run every 6 hours at :00
+  schedule:
+    - cron: '0 */6 * * *'
+  
+  # Allow manual triggering for testing
+  workflow_dispatch:
+
+jobs:
+  generate-recipe:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Trigger Forked Bot recipe generation
+        run: |
+          curl -X POST \
+            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster?bot_id=facbfa0d-60b0-43c2-8fb2-28d8192f5670" \
+            -H "Content-Type: application/json" \
+            --fail-with-body \
+            -w "\nHTTP Status: %{http_code}\n"
+
+

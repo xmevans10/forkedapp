@@ -473,7 +473,7 @@ async function main() {
       .insert([{
         user_id: botUserId,
         title: recipe.title.slice(0, 200),
-        description: recipe.description?.slice(0, 500) || null,
+        description: recipe.description?.slice(0, 200) || null,
         caption: recipe.caption?.slice(0, 200) || null,
         prompt: recipe.prompt?.slice(0, 500) || null,
         image_url: imageUrl || null,

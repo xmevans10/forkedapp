@@ -39,6 +39,7 @@ jest.mock('@services/recipes', () => ({
   publishRecipe: jest.fn(),
   updateRecipe: jest.fn(),
   deleteRecipe: jest.fn(),
+  getRemixSource: jest.fn().mockResolvedValue(null),
 }));
 
 jest.mock('@services/recipeGeneration', () => ({

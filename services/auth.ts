@@ -1,18 +1,44 @@
+/**
+ * Authentication Service
+ * 
+ * ✨ SUPABASE-NATIVE OAUTH:
+ * - Google OAuth via supabase.auth.signInWithOAuth()
+ * - Apple OAuth via expo-apple-authentication
+ * - Email/password authentication
+ * 
+ * ⚠️ SECURITY: Never log URLs with tokens or authentication details
+ * Uses redacting logger for all output
+ */
+
 import { supabase } from './supabase';
-import type { User, UserUpdate } from '@types';
-import type { Session } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
-import * as AppleAuthentication from 'expo-apple-authentication';
 import { makeRedirectUri } from 'expo-auth-session';
-import { Platform } from 'react-native';
-import Constants from 'expo-constants';
-import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import * as QueryParams from 'expo-auth-session/build/QueryParams';
+import type { User, UserUpdate } from '../types';
+import type { Session } from '@supabase/supabase-js';
 import {
   saveAuthToken,
   saveRefreshToken,
   saveSessionMetadata,
   clearSessionStorage,
 } from './secureStorage';
+import { log, logSafeUserId } from '@lib/logger';
+
+// Initialize WebBrowser for OAuth
+WebBrowser.maybeCompleteAuthSession();
+
+// Deep link redirect URI
+const redirectTo = makeRedirectUri({
+  scheme: 'forked',
+  path: 'auth/callback',
+});
+
+// Safe logging: do not log the actual URI (contains scheme info)
+log.info('OAuth redirect configured');
+
+// ============================================================================
+// TYPES
+// ============================================================================
 
 export interface SignUpCredentials {
   email: string;
@@ -31,6 +57,12 @@ export interface AuthResponse {
   error: Error | null;
 }
 
+// OAuth callback is handled by callback screen
+
+// ============================================================================
+// SESSION PERSISTENCE
+// ============================================================================
+
 const persistSessionCredentials = async (session: Session | null | undefined) => {
   if (!session) {
     return;
@@ -43,9 +75,174 @@ const persistSessionCredentials = async (session: Session | null | undefined) =>
   ]);
 };
 
+// ============================================================================
+// GOOGLE OAUTH
+// ============================================================================
+
 /**
- * Sign up a new user with email and password
+ * Sign in with Google using Supabase OAuth
+ * Opens browser, handles OAuth flow, and processes callback URL directly
  */
+export async function signInWithGoogle(): Promise<{ error: Error | null }> {
+  log.info('google_oauth_initiated');
+  
+  try {
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo,
+        skipBrowserRedirect: true,
+      },
+    });
+
+    if (error) {
+      log.error('google_oauth_failed', { code: error.name });
+      return { error };
+    }
+    
+    if (!data?.url) {
+      log.error('google_oauth_no_url');
+      return { error: new Error('No OAuth URL returned from Supabase') };
+    }
+
+    // Force Google to show account selection screen (even if already logged in)
+    const oauthUrl = new URL(data.url);
+    oauthUrl.searchParams.set('prompt', 'select_account');
+    const modifiedUrl = oauthUrl.toString();
+    
+    // Use openAuthSessionAsync - it handles redirects and returns the callback URL
+    const result = await WebBrowser.openAuthSessionAsync(modifiedUrl, redirectTo);
+
+    if (result.type === 'cancel' || result.type === 'dismiss') {
+      log.info('google_oauth_cancelled');
+      return { error: new Error('Sign in cancelled') };
+    }
+
+    if (result.type !== 'success') {
+      log.error('google_oauth_failed', { reason: result.type });
+      return { error: new Error('Auth flow failed') };
+    }
+
+    // Process callback URL directly - we have it from the browser result
+    if (!result.url) {
+      log.error('google_oauth_no_callback_url');
+      return { error: new Error('No callback URL received') };
+    }
+
+    try {
+      // Process the OAuth callback to create session
+      const callbackResult = await handleOAuthCallback(result.url);
+      
+      if (callbackResult.error) {
+        log.error('google_oauth_callback_failed', { code: callbackResult.error.name });
+        return { error: callbackResult.error };
+      }
+
+      if (!callbackResult.user) {
+        log.error('google_oauth_no_user');
+        return { error: new Error('Failed to create user session') };
+      }
+
+      log.info('google_oauth_success', { uid: logSafeUserId(callbackResult.user.id) });
+      
+      // Explicitly update auth store state to ensure isAuthenticated becomes true
+      // This is a fallback in case the onAuthStateChange listener has issues
+      const { useAuthStore } = await import('@stores/authStore');
+      const authStore = useAuthStore.getState();
+      
+      // Get the current session
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) {
+        authStore.setUser(callbackResult.user);
+        authStore.setSession(session);
+        // Force isAuthenticated to true
+        authStore.setLoading(false);
+      }
+      
+      // Session is created, auth state change listener will also handle navigation
+      return { error: null };
+    } catch (error: any) {
+      log.error('google_oauth_exception', { code: error.name });
+      return { error: error as Error };
+    }
+  } catch (error: any) {
+    log.error('google_oauth_exception', { code: error.name });
+    return { error: error as Error };
+  }
+}
+
+// ============================================================================
+// OAUTH FLOW (Shared by Apple OAuth on Android)
+// ============================================================================
+
+/**
+ * Parse OAuth callback URL and create session
+ * Supports both hash-based tokens and PKCE code exchange
+ * 
+ * ⚠️ SECURITY: Never log the URL or token details
+ */
+export async function createSessionFromUrl(url: string): Promise<Session | null> {
+  try {
+    const { params, errorCode } = QueryParams.getQueryParams(url);
+    
+    if (errorCode) {
+      log.error('oauth_error_code', { code: errorCode });
+      throw new Error(errorCode);
+    }
+
+    const error = params['error'] as string | undefined;
+    const errorDescription = params['error_description'] as string | undefined;
+    const accessToken = params['access_token'] as string | undefined;
+    const refreshToken = params['refresh_token'] as string | undefined;
+    const code = params['code'] as string | undefined;
+    
+    if (error) {
+      log.error('oauth_error_param', { code: error });
+      throw new Error(errorDescription || error);
+    }
+
+    // Path 1: Hash-based tokens (implicit flow)
+    if (accessToken) {
+      const { data, error: setSessionError } = await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken || '',
+      });
+
+      if (setSessionError) {
+        log.error('oauth_session_set_failed', { code: setSessionError.name });
+        throw setSessionError;
+      }
+      
+      log.info('oauth_session_created', { method: 'implicit_flow' });
+      return data?.session || null;
+    }
+
+    // Path 2: PKCE code exchange
+    if (code) {
+      const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+      
+      if (exchangeError) {
+        log.error('oauth_code_exchange_failed', { code: exchangeError.name });
+        throw exchangeError;
+      }
+      
+      log.info('oauth_session_created', { method: 'pkce_flow' });
+      return data?.session || null;
+    }
+
+    log.warn('oauth_no_tokens_found');
+    return null;
+  } catch (err: any) {
+    log.error('oauth_session_creation_failed', { code: err?.name });
+    throw err;
+  }
+}
+
+
+// ============================================================================
+// EMAIL AUTH (existing)
+// ============================================================================
+
 export const signUp = async ({
   email,
   password,
@@ -53,13 +250,14 @@ export const signUp = async ({
   displayName,
 }: SignUpCredentials): Promise<AuthResponse> => {
   try {
-    // Generate a temporary handle if username not provided
     const generateTempHandle = (): string => {
       const id = Math.random().toString(36).slice(2, 6);
       return `cook-${id}`;
     };
-    const finalUsername = (username && username.trim()) ? username.trim() : generateTempHandle();
-    // 1. Create auth user in Supabase Auth
+
+    const finalUsername =
+      username && username.trim() ? username.trim() : generateTempHandle();
+
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email,
       password,
@@ -81,9 +279,7 @@ export const signUp = async ({
 
     await persistSessionCredentials(authData.session);
 
-    // 2. The user profile is automatically created via database trigger
-    // Wait a moment and then fetch the profile
-    await new Promise(resolve => setTimeout(resolve, 1000));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
 
     const { data: userData, error: userError } = await supabase
       .from('users')
@@ -103,15 +299,11 @@ export const signUp = async ({
   }
 };
 
-/**
- * Sign in an existing user with email and password
- */
 export const signIn = async ({
   email,
   password,
 }: SignInCredentials): Promise<AuthResponse> => {
   try {
-    // 1. Sign in with Supabase Auth
     const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
       email,
       password,
@@ -127,7 +319,6 @@ export const signIn = async ({
 
     await persistSessionCredentials(authData.session);
 
-    // 2. Fetch user profile
     const { data: userData, error: userError } = await supabase
       .from('users')
       .select('*')
@@ -146,25 +337,15 @@ export const signIn = async ({
   }
 };
 
-/**
- * Sign out the current user
- */
 export const signOut = async (): Promise<{ error: Error | null }> => {
   try {
-    // Sign out from Google if signed in
-    try {
-      await GoogleSignin.signOut();
-    } catch (error) {
-      // Ignore Google sign out errors (user might not be signed in with Google)
-      console.log('Google sign out error (ignored):', error);
-    }
-
-    // Sign out from Supabase
     const { error } = await supabase.auth.signOut();
     await clearSessionStorage();
+
     if (error) {
       return { error };
     }
+
     return { error: null };
   } catch (error) {
     console.error('Sign out error:', error);
@@ -173,44 +354,55 @@ export const signOut = async (): Promise<{ error: Error | null }> => {
   }
 };
 
-/**
- * Get the current authenticated user
- */
 export const getCurrentUser = async (): Promise<AuthResponse> => {
+  console.log('🔍 [getCurrentUser] Starting...');
   try {
-    // 1. Get auth session
     const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+    
+    console.log('🔍 [getCurrentUser] getSession result:', {
+      hasSession: !!session,
+      hasUser: !!session?.user,
+      userId: session?.user?.id,
+      error: sessionError?.message,
+    });
 
     if (sessionError) {
+      console.error('❌ [getCurrentUser] Session error:', sessionError);
       return { user: null, error: sessionError };
     }
 
     if (!session?.user) {
+      console.warn('⚠️ [getCurrentUser] No session or user');
       return { user: null, error: null };
     }
 
-    // 2. Fetch user profile
+    console.log('🔍 [getCurrentUser] Fetching user profile from database...');
     const { data: userData, error: userError } = await supabase
       .from('users')
       .select('*')
       .eq('id', session.user.id)
       .single();
 
+    console.log('🔍 [getCurrentUser] User profile query result:', {
+      hasUser: !!userData,
+      userId: userData?.id,
+      error: userError?.message,
+      errorCode: userError?.code,
+    });
+
     if (userError) {
-      console.error('Error fetching user profile:', userError);
+      console.error('❌ [getCurrentUser] Error fetching user profile:', userError);
       return { user: null, error: userError };
     }
 
+    console.log('✅ [getCurrentUser] Successfully returning user:', userData.id);
     return { user: userData, error: null };
   } catch (error) {
-    console.error('Get current user error:', error);
+    console.error('🔥 [getCurrentUser] Exception:', error);
     return { user: null, error: error as Error };
   }
 };
 
-/**
- * Update user profile information
- */
 export const updateProfile = async (
   userId: string,
   updates: UserUpdate
@@ -235,9 +427,6 @@ export const updateProfile = async (
   }
 };
 
-/**
- * Update user email
- */
 export const updateEmail = async (newEmail: string): Promise<{ error: Error | null }> => {
   try {
     const { error } = await supabase.auth.updateUser({
@@ -255,14 +444,10 @@ export const updateEmail = async (newEmail: string): Promise<{ error: Error | nu
   }
 };
 
-/**
- * Update user password
- */
 export const updatePassword = async (newPassword: string): Promise<{ error: Error | null }> => {
   try {
-    // Validate password length
     if (!newPassword || newPassword.length < 6) {
-      return { error: new Error('Password must be at least 6 characters long') };
+      return { error: new Error('Password must be at least 6 characters') };
     }
 
     const { data, error } = await supabase.auth.updateUser({
@@ -270,18 +455,17 @@ export const updatePassword = async (newPassword: string): Promise<{ error: Erro
     });
 
     if (error) {
-      // Provide more user-friendly error messages
       if (error.message?.includes('same')) {
-        return { error: new Error('New password must be different from your current password') };
+        return { error: new Error('New password must differ from current') };
       } else if (error.message?.includes('weak')) {
-        return { error: new Error('Password is too weak. Please choose a stronger password.') };
+        return { error: new Error('Password is too weak') };
       }
       return { error };
     }
 
-    // If session was updated, persist it
-    if (data?.session) {
-      await persistSessionCredentials(data.session);
+    const session = (data as any).session;
+    if (session) {
+      await persistSessionCredentials(session);
     }
 
     return { error: null };
@@ -291,9 +475,6 @@ export const updatePassword = async (newPassword: string): Promise<{ error: Erro
   }
 };
 
-/**
- * Send password reset email
- */
 export const resetPassword = async (email: string): Promise<{ error: Error | null }> => {
   try {
     const redirectTo = makeRedirectUri({
@@ -316,9 +497,6 @@ export const resetPassword = async (email: string): Promise<{ error: Error | nul
   }
 };
 
-/**
- * Send OTP (one-time password) to email for passwordless sign-in
- */
 export const sendOTP = async (email: string): Promise<{ error: Error | null }> => {
   try {
     const redirectTo = makeRedirectUri({
@@ -344,9 +522,6 @@ export const sendOTP = async (email: string): Promise<{ error: Error | null }> =
   }
 };
 
-/**
- * Verify OTP code and sign in
- */
 export const verifyOTP = async (email: string, token: string): Promise<AuthResponse> => {
   try {
     const { data, error } = await supabase.auth.verifyOtp({
@@ -363,14 +538,13 @@ export const verifyOTP = async (email: string, token: string): Promise<AuthRespo
       return { user: null, error: new Error('OTP verification failed') };
     }
 
-    if (!data.session) {
+    const session = (data as any).session;
+    if (!session) {
       return { user: null, error: new Error('Failed to create session') };
     }
 
-    // Persist session credentials
-    await persistSessionCredentials(data.session);
+    await persistSessionCredentials(session);
 
-    // Fetch user profile
     const { data: userData, error: userError } = await supabase
       .from('users')
       .select('*')
@@ -382,7 +556,6 @@ export const verifyOTP = async (email: string, token: string): Promise<AuthRespo
       return { user: null, error: userError };
     }
 
-    // If no user profile exists, create one
     if (!userData) {
       const newUser = await createOAuthUserProfile(
         data.user.id,
@@ -391,9 +564,8 @@ export const verifyOTP = async (email: string, token: string): Promise<AuthRespo
         null
       );
       
-      // Ensure session is persisted for new users too
-      if (newUser.user && data.session) {
-        await persistSessionCredentials(data.session);
+      if (newUser.user && session) {
+        await persistSessionCredentials(session);
       }
       
       return newUser;
@@ -406,13 +578,8 @@ export const verifyOTP = async (email: string, token: string): Promise<AuthRespo
   }
 };
 
-/**
- * Delete user account (deletes both auth user and profile)
- * WARNING: This is a destructive operation that cannot be undone
- */
 export const deleteAccount = async (userId: string): Promise<{ error: Error | null }> => {
   try {
-    // Delete user profile first (this will cascade delete related data via FK constraints)
     const { error: profileError } = await supabase
       .from('users')
       .delete()
@@ -423,14 +590,7 @@ export const deleteAccount = async (userId: string): Promise<{ error: Error | nu
       return { error: profileError };
     }
 
-    // Then delete the auth user
-    // Note: This requires admin privileges. In production, this should be done via an edge function
-    // For now, the cascade deletes on the database side will handle cleanup
-    // The auth user deletion would need to be handled by a server-side function
-
-    // Sign out the user
     await signOut();
-
     return { error: null };
   } catch (error) {
     console.error('Delete account error:', error);
@@ -438,156 +598,15 @@ export const deleteAccount = async (userId: string): Promise<{ error: Error | nu
   }
 };
 
-/**
- * Configure web browser for OAuth flows
- */
-WebBrowser.maybeCompleteAuthSession();
+// ============================================================================
+// APPLE OAUTH (existing)
+// ============================================================================
 
-/**
- * Configure Google Sign-In SDK
- */
-const configureGoogleSignIn = () => {
-  const iosClientId = Constants.expoConfig?.extra?.GOOGLE_IOS_CLIENT_ID;
-  const androidClientId = Constants.expoConfig?.extra?.GOOGLE_ANDROID_CLIENT_ID;
-  const webClientId = Constants.expoConfig?.extra?.GOOGLE_WEB_CLIENT_ID;
-  
-  // Log configuration values for debugging
-  // Only configure if we have the required client IDs
-  if (!webClientId) {
-    console.warn('⚠️ Google Sign-in not configured: Missing GOOGLE_WEB_CLIENT_ID');
-    return;
-  }
-  
-  // For Supabase, we need to use the webClientId for iOS client ID
-  // This is the OAuth 2.0 Web Client ID from Google Cloud Console
-  GoogleSignin.configure({
-    iosClientId: webClientId, // Use web client ID for iOS (Supabase requirement)
-    webClientId: webClientId,
-    offlineAccess: true,
-    scopes: ['email', 'profile'], // Request email and profile scopes for ID token
-    forceCodeForRefreshToken: true,
-  });
-  
-};
+import * as AppleAuthentication from 'expo-apple-authentication';
+import { Platform } from 'react-native';
 
-// Initialize Google Sign-In
-configureGoogleSignIn();
-
-/**
- * Sign in with Google using Google Sign-In SDK
- */
-export const signInWithGoogle = async (): Promise<AuthResponse> => {
-  try {
-    // Check if Google Play Services are available (Android)
-    if (Platform.OS === 'android') {
-      try {
-        await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-      } catch (playServicesError: any) {
-        console.error('Google Play Services error:', playServicesError);
-        return { 
-          user: null, 
-          error: new Error('Google Play Services is required but not available. Please update Google Play Services.') 
-        };
-      }
-    }
-
-    // Sign in with Google
-    const result = await GoogleSignin.signIn();
-    const { idToken, user } = result;
-
-    if (!idToken) {
-      console.error('❌ No ID token received from Google');
-      console.error('   Full response:', JSON.stringify(result, null, 2));
-      return { user: null, error: new Error('No ID token received from Google. Please try again.') };
-    }
-
-    // Sign in to Supabase with Google credential
-    const { data, error } = await supabase.auth.signInWithIdToken({
-      provider: 'google',
-      token: idToken,
-    });
-
-    if (error) {
-      console.error('❌ Supabase authentication error:', error);
-      // Provide more user-friendly error messages
-      if (error.message?.includes('email')) {
-        return { user: null, error: new Error('Unable to sign in. Please ensure your Google account has an email address.') };
-      }
-      return { user: null, error };
-    }
-
-    if (!data.user) {
-      return { user: null, error: new Error('Google sign in failed. Please try again.') };
-    }
-
-    if (!data.session) {
-      return { user: null, error: new Error('Failed to create session. Please try again.') };
-    }
-
-    // Persist session credentials for proper session restoration
-    await persistSessionCredentials(data.session);
-
-    // Fetch user profile
-    const { data: userData, error: userError } = await supabase
-      .from('users')
-      .select('*')
-      .eq('id', data.user.id)
-      .single();
-
-    if (userError && userError.code !== 'PGRST116') {
-      console.error('Error fetching user profile:', userError);
-      return { user: null, error: userError };
-    }
-
-    // If no user profile exists, create one
-    if (!userData) {
-      const newUser = await createOAuthUserProfile(
-        data.user.id,
-        data.user.email || user.email || '',
-        user.name || null,
-        user.photo || null
-      );
-      
-      // Ensure session is persisted for new users too
-      if (newUser.user && data.session) {
-        await persistSessionCredentials(data.session);
-      }
-      
-      return newUser;
-    }
-
-    return { user: userData, error: null };
-  } catch (error: any) {
-    console.error('❌ Sign in with Google error:', error);
-    console.error('Error details:', {
-      code: error.code,
-      message: error.message,
-      stack: error.stack,
-    });
-    
-    // Handle specific Google Sign-In errors with user-friendly messages
-    if (error.code === 'SIGN_IN_CANCELLED') {
-      return { user: null, error: new Error('Sign in was cancelled') };
-    } else if (error.code === 'IN_PROGRESS') {
-      return { user: null, error: new Error('Sign in is already in progress. Please wait.') };
-    } else if (error.code === 'PLAY_SERVICES_NOT_AVAILABLE') {
-      return { user: null, error: new Error('Google Play Services is not available. Please update Google Play Services.') };
-    } else if (error.code === 'DEVELOPER_ERROR') {
-      return { user: null, error: new Error('Google Sign-In configuration error. Please contact support.') };
-    } else if (error.code === 'NETWORK_ERROR') {
-      return { user: null, error: new Error('Network error. Please check your connection and try again.') };
-    }
-    
-    return { user: null, error: error as Error };
-  }
-};
-
-/**
- * Sign in with Apple OAuth
- */
 export const signInWithApple = async (): Promise<AuthResponse> => {
   try {
-    // On iOS, use native Apple Sign In
     if (Platform.OS === 'ios') {
       let credential;
       try {
@@ -598,48 +617,49 @@ export const signInWithApple = async (): Promise<AuthResponse> => {
           ],
         });
       } catch (appleError: any) {
-        // Handle Apple Sign-In specific errors
         if (appleError.code === 'ERR_CANCELED') {
-          return { user: null, error: new Error('Sign in was cancelled') };
+          return { user: null, error: new Error('Sign in cancelled') };
         } else if (appleError.code === 'ERR_INVALID_RESPONSE') {
-          return { user: null, error: new Error('Invalid response from Apple. Please try again.') };
+          return { user: null, error: new Error('Invalid response from Apple') };
         } else if (appleError.code === 'ERR_NOT_AVAILABLE') {
-          return { user: null, error: new Error('Apple Sign In is not available on this device.') };
+          return { user: null, error: new Error('Apple Sign In not available') };
         }
         throw appleError;
       }
 
       if (!credential.identityToken) {
-        return { user: null, error: new Error('No identity token received from Apple. Please try again.') };
+        return { user: null, error: new Error('No identity token from Apple') };
       }
 
-      // Sign in to Supabase with Apple credential
-      const { data, error } = await supabase.auth.signInWithIdToken({
+      const signInOptions: { provider: 'apple'; token: string; nonce?: string } = {
         provider: 'apple',
         token: credential.identityToken,
-        nonce: credential.nonce,
-      });
+      };
+
+      if ('nonce' in credential && typeof credential.nonce === 'string') {
+        signInOptions.nonce = credential.nonce;
+      }
+
+      const { data, error } = await supabase.auth.signInWithIdToken(signInOptions);
 
       if (error) {
         console.error('Apple OAuth error:', error);
         if (error.message?.includes('email')) {
-          return { user: null, error: new Error('Unable to sign in. Please ensure your Apple ID has an email address.') };
+          return { user: null, error: new Error('Apple ID needs email') };
         }
         return { user: null, error };
       }
 
       if (!data.user) {
-        return { user: null, error: new Error('Apple sign in failed. Please try again.') };
+        return { user: null, error: new Error('Apple sign in failed') };
       }
 
       if (!data.session) {
-        return { user: null, error: new Error('Failed to create session. Please try again.') };
+        return { user: null, error: new Error('Failed to create session') };
       }
 
-      // Persist session credentials for proper session restoration
       await persistSessionCredentials(data.session);
 
-      // Fetch user profile
       const { data: userData, error: userError } = await supabase
         .from('users')
         .select('*')
@@ -651,7 +671,6 @@ export const signInWithApple = async (): Promise<AuthResponse> => {
         return { user: null, error: userError };
       }
 
-      // If no user profile exists, create one
       if (!userData) {
         const newUser = await createOAuthUserProfile(
           data.user.id,
@@ -660,7 +679,6 @@ export const signInWithApple = async (): Promise<AuthResponse> => {
           null
         );
         
-        // Ensure session is persisted for new users too
         if (newUser.user && data.session) {
           await persistSessionCredentials(data.session);
         }
@@ -670,7 +688,7 @@ export const signInWithApple = async (): Promise<AuthResponse> => {
 
       return { user: userData, error: null };
     } else {
-      // On Android, use web-based OAuth flow
+      // Android web-based flow
       const redirectUrl = makeRedirectUri({
         scheme: 'forked',
         path: 'auth/callback',
@@ -690,19 +708,14 @@ export const signInWithApple = async (): Promise<AuthResponse> => {
       }
 
       if (!data?.url) {
-        return { user: null, error: new Error('No OAuth URL returned. Please try again.') };
+        return { user: null, error: new Error('No OAuth URL returned') };
       }
 
-      // Open OAuth URL in browser
-      const result = await WebBrowser.openAuthSessionAsync(
-        data.url,
-        redirectUrl
-      );
+      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
 
       if (result.type === 'success' && result.url) {
         const callbackResult = await handleOAuthCallback(result.url);
         
-        // Ensure session is persisted after OAuth callback
         if (callbackResult.user) {
           const { data: { session } } = await supabase.auth.getSession();
           if (session) {
@@ -712,44 +725,78 @@ export const signInWithApple = async (): Promise<AuthResponse> => {
         
         return callbackResult;
       } else if (result.type === 'cancel') {
-        return { user: null, error: new Error('Sign in was cancelled') };
+        return { user: null, error: new Error('Sign in cancelled') };
       }
 
-      return { user: null, error: new Error('OAuth flow failed. Please try again.') };
+      return { user: null, error: new Error('Auth flow failed') };
     }
   } catch (error: any) {
     console.error('Sign in with Apple error:', error);
     
-    // Provide more user-friendly error messages
     if (error.code === 'ERR_CANCELED' || error.message?.includes('cancel')) {
-      return { user: null, error: new Error('Sign in was cancelled') };
+      return { user: null, error: new Error('Sign in cancelled') };
     } else if (error.code === 'ERR_NOT_AVAILABLE') {
-      return { user: null, error: new Error('Apple Sign In is not available on this device.') };
-    } else if (error.message?.includes('network') || error.message?.includes('Network')) {
-      return { user: null, error: new Error('Network error. Please check your connection and try again.') };
+      return { user: null, error: new Error('Apple Sign In not available') };
+    } else if (error.message?.includes('network')) {
+      return { user: null, error: new Error('Network error') };
     }
     
     return { user: null, error: error as Error };
   }
 };
 
-/**
- * Handle OAuth callback URL
- */
-export const handleOAuthCallback = async (url: string): Promise<AuthResponse> => {
+export async function handleOAuthCallback(url: string): Promise<AuthResponse> {
+  // ⚠️ Do NOT log the URL - it contains tokens and OAuth parameters
+  log.info('oauth_callback_received');
+  
   try {
-    // Extract session from URL
-    const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+    const session = await createSessionFromUrl(url);
 
-    if (sessionError) {
-      return { user: null, error: sessionError };
+    if (!session) {
+      // No session from URL, check if there's an existing session
+      const { data: { session: existingSession }, error: sessionError } = await supabase.auth.getSession();
+
+      if (sessionError) {
+        log.error('oauth_get_session_failed', { code: sessionError.name });
+        return { user: null, error: sessionError };
+      }
+
+      if (!existingSession?.user) {
+        log.error('oauth_no_session_found');
+        return { user: null, error: new Error('No session found') };
+      }
+
+      await persistSessionCredentials(existingSession);
+      
+      const { data: userData, error: userError } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', existingSession.user.id)
+        .single();
+
+      if (userError && userError.code !== 'PGRST116') {
+        return { user: null, error: userError };
+      }
+
+      if (!userData) {
+        return await createOAuthUserProfile(
+          existingSession.user.id,
+          existingSession.user.email || '',
+          existingSession.user.user_metadata?.full_name,
+          existingSession.user.user_metadata?.avatar_url
+        );
+      }
+
+      return { user: userData, error: null };
     }
 
-    if (!session?.user) {
-      return { user: null, error: new Error('No session found after OAuth') };
+    if (!session.user) {
+      log.error('oauth_session_no_user');
+      return { user: null, error: new Error('No user in session') };
     }
 
-    // Fetch user profile
+    await persistSessionCredentials(session);
+
     const { data: userData, error: userError } = await supabase
       .from('users')
       .select('*')
@@ -757,41 +804,44 @@ export const handleOAuthCallback = async (url: string): Promise<AuthResponse> =>
       .single();
 
     if (userError && userError.code !== 'PGRST116') {
-      console.error('Error fetching user profile:', userError);
       return { user: null, error: userError };
     }
 
-    // If no user profile exists, create one
     if (!userData) {
-      return await createOAuthUserProfile(
+      const newUser = await createOAuthUserProfile(
         session.user.id,
         session.user.email || '',
-        session.user.user_metadata?.full_name || session.user.user_metadata?.name,
+        session.user.user_metadata?.full_name,
         session.user.user_metadata?.avatar_url
       );
+      log.info('oauth_new_profile_created', { uid: logSafeUserId(session.user.id) });
+      return newUser;
     }
 
+    log.info('oauth_callback_success', { uid: logSafeUserId(userData.id) });
     return { user: userData, error: null };
   } catch (error) {
-    console.error('Handle OAuth callback error:', error);
+    log.error('oauth_callback_exception', { code: (error as any)?.name });
     return { user: null, error: error as Error };
   }
-};
+}
 
-/**
- * Create user profile for OAuth sign-in
- */
-const createOAuthUserProfile = async (
+// ============================================================================
+// HELPERS
+// ============================================================================
+
+async function createOAuthUserProfile(
   userId: string,
   email: string,
   displayName: string | null,
   avatarUrl: string | null
-): Promise<AuthResponse> => {
+): Promise<AuthResponse> {
   try {
-    // Generate username from email
-    const username = email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '_').substring(0, 20);
+    const username = email
+      .split('@')[0]
+      .replace(/[^a-zA-Z0-9_]/g, '_')
+      .substring(0, 20);
 
-    // Create user profile
     const { data, error } = await supabase
       .from('users')
       .insert({
@@ -806,13 +856,13 @@ const createOAuthUserProfile = async (
       .single();
 
     if (error) {
-      console.error('Error creating OAuth user profile:', error);
+      console.error('Error creating OAuth profile:', error);
       return { user: null, error };
     }
 
     return { user: data, error: null };
   } catch (error) {
-    console.error('Create OAuth user profile error:', error);
+    console.error('Create OAuth profile error:', error);
     return { user: null, error: error as Error };
   }
-};
+}

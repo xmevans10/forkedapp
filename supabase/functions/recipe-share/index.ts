@@ -98,8 +98,8 @@ serve(async (req: Request) => {
 
     // Extract user data
     const user = recipe.users as any;
-    const authorName = user?.display_name || user?.username || 'Forked Chef';
-    const authorUsername = user?.username || 'forked';
+    const authorName = user?.display_name || user?.username || 'Forked Bot';
+    const authorUsername = user?.username || 'forkedbot';
     const authorAvatar = user?.avatar_url || null;
 
     // Prepare recipe data

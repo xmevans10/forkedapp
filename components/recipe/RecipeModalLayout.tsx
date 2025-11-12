@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, TouchableOpacity, StyleSheet, Animated, Image } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, Animated, Image, Text as RNText } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
@@ -40,6 +40,16 @@ export function RecipeModalLayout({
   const titleText = String(recipe.title || 'Untitled Recipe');
   const descriptionText = String(recipe.description || '');
 
+  // Check if this is a gruel recipe (bad prompt fallback)
+  const isGruelRecipe =
+    titleText.toLowerCase().includes('gruel') ||
+    descriptionText.toLowerCase().includes('bad prompt detected');
+
+  // Show prompt if it exists, has content, and is not a gruel recipe
+  const shouldShowPrompt =
+    recipe.prompt && String(recipe.prompt).trim().length > 0 && !isGruelRecipe;
+  const promptText = shouldShowPrompt ? String(recipe.prompt).trim() : '';
+
   return (
     <>
       {/* Header Image */}
@@ -64,6 +74,11 @@ export function RecipeModalLayout({
           <Text size="xl" weight="bold" style={{ color: 'white', marginBottom: 4 }}>
             {titleText.toLowerCase()}
           </Text>
+          {shouldShowPrompt && (
+            <Text size="sm" style={{ color: 'rgba(255,255,255,0.8)', marginBottom: 4 }}>
+              original prompt: <RNText style={{ fontStyle: 'italic' }}>{promptText}</RNText>
+            </Text>
+          )}
           <Text size="sm" style={{ color: 'rgba(255,255,255,0.8)', fontStyle: 'italic' }}>
             {descriptionText}
           </Text>
@@ -73,45 +88,49 @@ export function RecipeModalLayout({
       {/* Tabs */}
       <View style={[styles.tabs, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
         <TouchableOpacity
-          style={[
-            styles.tab,
-            activeTab === 'ingredients' && { borderBottomColor: colors.accentPrimary, borderBottomWidth: 2 }
-          ]}
+          style={styles.tab}
           onPress={() => onTabChange('ingredients')}
         >
-          <Text 
-            size="base" 
-            weight={activeTab === 'ingredients' ? 'bold' : 'regular'}
-            style={{ color: activeTab === 'ingredients' ? colors.text : colors.textSecondary }}
-          >
-            Ingredients
-          </Text>
+          <View style={[
+            { flex: 1, alignItems: 'center' },
+            activeTab === 'ingredients' && { borderBottomColor: colors.accentPrimary, borderBottomWidth: 2, marginHorizontal: 4 }
+          ]}>
+            <Text 
+              size="base" 
+              weight={activeTab === 'ingredients' ? 'bold' : 'regular'}
+              style={{ color: activeTab === 'ingredients' ? colors.text : colors.textSecondary }}
+            >
+              Ingredients
+            </Text>
+          </View>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[
-            styles.tab,
-            activeTab === 'steps' && { borderBottomColor: colors.accentPrimary, borderBottomWidth: 2 }
-          ]}
+          style={styles.tab}
           onPress={() => onTabChange('steps')}
         >
-          <Text 
-            size="base" 
-            weight={activeTab === 'steps' ? 'bold' : 'regular'}
-            style={{ color: activeTab === 'steps' ? colors.text : colors.textSecondary }}
-          >
-            Steps
-          </Text>
+          <View style={[
+            { flex: 1, alignItems: 'center' },
+            activeTab === 'steps' && { borderBottomColor: colors.accentPrimary, borderBottomWidth: 2, marginHorizontal: 4 }
+          ]}>
+            <Text 
+              size="base" 
+              weight={activeTab === 'steps' ? 'bold' : 'regular'}
+              style={{ color: activeTab === 'steps' ? colors.text : colors.textSecondary }}
+            >
+              Steps
+            </Text>
+          </View>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[
-            styles.tab,
-            activeTab === 'comments' && { borderBottomColor: colors.accentPrimary, borderBottomWidth: 2 }
-          ]}
+          style={styles.tab}
           onPress={() => onTabChange('comments')}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <View style={[
+            { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+            activeTab === 'comments' && { borderBottomColor: colors.accentPrimary, borderBottomWidth: 2, marginHorizontal: 4 }
+          ]}>
             <Text 
               size="base" 
               weight={activeTab === 'comments' ? 'bold' : 'regular'}
@@ -185,20 +204,6 @@ export function RecipeModalLayout({
         </View>
       )}
 
-      {/* Original Prompt */}
-      {recipe?.prompt && String(recipe.prompt).trim().length > 0 && (
-        <View style={[styles.promptSection, { backgroundColor: colors.backgroundSecondary, borderColor: colors.border }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <Ionicons name="bulb-outline" size={16} color={colors.textSecondary} />
-            <Text size="sm" weight="medium" style={{ color: colors.textSecondary }}>
-              Original Prompt
-            </Text>
-          </View>
-          <Text size="sm" style={{ color: colors.text }}>
-            {String(recipe.prompt).trim()}
-          </Text>
-        </View>
-      )}
     </>
   );
 }
@@ -270,13 +275,6 @@ const styles = StyleSheet.create({
     marginRight: 20,
   },
   remixSection: {
-    marginHorizontal: 16,
-    marginBottom: 16,
-    padding: 16,
-    borderRadius: recipeTokens.radius.md,
-    borderWidth: 1,
-  },
-  promptSection: {
     marginHorizontal: 16,
     marginBottom: 16,
     padding: 16,

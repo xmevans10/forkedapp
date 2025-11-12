@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { View, TouchableOpacity, RefreshControl, Alert, Animated, Share, Platform } from 'react-native';
+import { View, TouchableOpacity, RefreshControl, Alert, Animated, Share, Platform, ImageBackground } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -10,6 +10,8 @@ import { ProfileSections, type ProfileSection } from './ProfileSections';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
 import type { User, UserStats } from '@types';
+
+const BANNER_PATTERN_SOURCE = require('../../715f4d0d-32c4-44e6-9217-e389e79e4040.png');
 
 interface ProfileScreenProps {
   profileUser: User | null;
@@ -275,12 +277,19 @@ export function ProfileScreen({
           contentFit="cover"
         />
       ) : (
-        <View style={{ 
-          width: '100%', 
-          height: '100%', 
-          backgroundColor: colors.accentPrimary,
-          opacity: 0.15,
-        }} />
+        <ImageBackground
+          source={BANNER_PATTERN_SOURCE}
+          resizeMode={Platform.OS === 'android' ? 'cover' : 'repeat'}
+          style={{ width: '100%', height: '100%' }}
+          imageStyle={{ opacity: 0.33 }}
+        >
+          <View style={{ 
+            width: '100%', 
+            height: '100%', 
+            backgroundColor: colors.background,
+            opacity: 0.7,
+          }} />
+        </ImageBackground>
       )}
 
       {/* "Set Banner" CTA overlay when viewing own profile without banner */}
@@ -330,33 +339,35 @@ export function ProfileScreen({
           <BannerContent />
         )}
 
-        {/* Overlay action buttons on banner top-right */}
-        <View style={{ 
-          position: 'absolute',
-          top: insets.top + 4,
-          right: 4,
-          flexDirection: 'row',
-          gap: 8,
-          zIndex: 20,
-        }}>
-          {showBackButton && (
-            <TouchableOpacity 
-              onPress={() => router.back()}
-              style={{ 
-                minHeight: 44, 
-                minWidth: 44, 
-                justifyContent: 'center', 
-                alignItems: 'center',
-                borderRadius: 22,
-              }}
-                accessible
-                accessibilityRole="button"
-                accessibilityLabel="go back"
-              >
-              <Ionicons name="arrow-back" size={20} color={colors.background} style={{ textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }} />
-            </TouchableOpacity>
-          )}
-        </View>
+        {/* Back Button - standardized with RecipeHeader */}
+        {showBackButton && (
+          <TouchableOpacity
+            style={{
+              position: 'absolute',
+              top: insets.top + 12,
+              left: 12,
+              width: 32,
+              height: 32,
+              borderRadius: 16,
+              backgroundColor: colors.background,
+              alignItems: 'center',
+              justifyContent: 'center',
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: 1 },
+              shadowOpacity: 0.05,
+              shadowRadius: 2,
+              elevation: 2,
+              zIndex: 20,
+            }}
+            onPress={() => router.back()}
+            activeOpacity={0.8}
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel="go back"
+          >
+            <Ionicons name="arrow-back" size={20} color={colors.text} />
+          </TouchableOpacity>
+        )}
 
         {/* Avatar absolutely positioned to overlap banner */}
         <View style={{

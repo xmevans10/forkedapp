@@ -7,6 +7,7 @@ export { RecipeGridItem } from './RecipeGridItem';
 export type { RecipeCardProps, Recipe, Difficulty, MealType } from './RecipeCard';
 export { CommentInput } from './CommentInput';
 export { CommentList } from './CommentList';
+export { CommentsModal } from './CommentsModal';
 export type { CommentInputProps } from './CommentInput';
 export type { CommentListProps } from './CommentList';
 

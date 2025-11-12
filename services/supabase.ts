@@ -1,35 +1,44 @@
 /**
- * Supabase Client Configuration
+ * Supabase Client Configuration for React Native
  * 
- * 🚨 SECURITY NOTE: 
- * - SUPABASE_ANON_KEY is safe to expose (it's public by design)
- * - However, never log full URLs with auth tokens or service role keys
- * - Use Row Level Security (RLS) policies to protect data
+ * ✨ CLEAN OAUTH FLOW:
+ * - Supabase-managed Google OAuth (no manual Google calls)
+ * - Deep link callbacks (forked://auth/callback)
+ * - RN-safe auth options (detectSessionInUrl: false)
+ * - No nonce/JWT validation utilities
  */
 
 import { createClient } from '@supabase/supabase-js';
 import Constants from 'expo-constants';
 
-// Get API keys from Expo constants
 const SUPABASE_URL = Constants.expoConfig?.extra?.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = Constants.expoConfig?.extra?.SUPABASE_ANON_KEY || '';
 
-// Initialize Supabase client
+// Validate environment variables
+if (!SUPABASE_URL) {
+  console.error('[Supabase] ❌ SUPABASE_URL is not configured');
+}
+if (!SUPABASE_ANON_KEY) {
+  console.error('[Supabase] ❌ SUPABASE_ANON_KEY is not configured');
+}
+
+// Initialize Supabase client with RN-safe auth options
+console.log('[Supabase] Initializing client for React Native…');
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
     autoRefreshToken: true,
     persistSession: true,
-    detectSessionInUrl: false,
+    detectSessionInUrl: false, // CRITICAL: React Native does not use window.location; deep links handled manually
   },
 });
+console.log('[Supabase] ✅ Client initialized');
 
-// Helper to check connection
+// Helper to test connection
 export const testConnection = async () => {
   try {
     const { data, error } = await supabase.from('users').select('count').limit(1);
     
     if (error && error.code === '42P01') {
-      // Table doesn't exist yet - this is expected
       return { success: true, message: 'Connected to Supabase (tables not created yet)' };
     }
     
@@ -43,7 +52,7 @@ export const testConnection = async () => {
   }
 };
 
-// Validate that required schema columns exist
+// Helper to validate schema health
 export interface SchemaHealthResult {
   valid: boolean;
   error?: string;
@@ -64,14 +73,12 @@ export interface DetailedSchemaCheck {
 
 export const validateSchemaHealth = async (): Promise<SchemaHealthResult> => {
   try {
-    // Query recipes table with all metadata columns to verify they exist
     const { data, error } = await supabase
       .from('recipes')
       .select('id, meal_type, spice_level, course_type, custom_tags, caption')
       .limit(1);
 
     if (error) {
-      // Check for column missing error (PostgreSQL error code 42703)
       if (error.code === '42703' || 
           error.message?.includes('meal_type') ||
           error.message?.includes('spice_level') ||
@@ -80,7 +87,6 @@ export const validateSchemaHealth = async (): Promise<SchemaHealthResult> => {
           error.message?.includes('caption')) {
         console.error('[Schema Health] Missing metadata columns:', error);
         
-        // Parse which columns are missing from error message
         const missingColumns: string[] = [];
         if (error.message?.includes('meal_type')) missingColumns.push('meal_type');
         if (error.message?.includes('spice_level')) missingColumns.push('spice_level');
@@ -90,37 +96,26 @@ export const validateSchemaHealth = async (): Promise<SchemaHealthResult> => {
         
         return {
           valid: false,
-          error: 'Missing metadata columns. Apply migrations 014 and 015 to project xfredxwoohlabzvopfkw.',
+          error: 'Missing metadata columns. Apply migrations to project xfredxwoohlabzvopfkw.',
           missingColumns,
         };
       }
       
-      // Other errors (e.g., table doesn't exist yet) - don't block app
       console.warn('[Schema Health] Non-critical error:', error);
       return { valid: true };
     }
 
-    // Schema is healthy
     return { valid: true };
   } catch (err) {
     console.error('[Schema Health] Validation error:', err);
-    // Don't block app on unexpected errors
     return { valid: true };
   }
 };
 
-/**
- * Detailed schema verification by querying each column individually
- * Returns exact column presence for diagnostics display
- */
 export const checkSchemaColumns = async (): Promise<DetailedSchemaCheck> => {
-  // Directly use fallback method since exec_sql RPC doesn't exist
   return await checkSchemaColumnsFallback();
 };
 
-/**
- * Fallback method: Try to query each column individually
- */
 async function checkSchemaColumnsFallback(): Promise<DetailedSchemaCheck> {
   const columns = {
     meal_type: false,
@@ -130,7 +125,6 @@ async function checkSchemaColumnsFallback(): Promise<DetailedSchemaCheck> {
     caption: false,
   };
   
-  // Try to query each column
   for (const col of Object.keys(columns) as Array<keyof typeof columns>) {
     try {
       const { error } = await supabase
@@ -155,9 +149,6 @@ async function checkSchemaColumnsFallback(): Promise<DetailedSchemaCheck> {
   };
 }
 
-/**
- * Check if subscriptions table exists
- */
 export const checkSubscriptionsTable = async (): Promise<{
   exists: boolean;
   error?: string;
@@ -168,14 +159,11 @@ export const checkSubscriptionsTable = async (): Promise<{
       .select('id')
       .limit(1);
 
-    // 42P01 = table doesn't exist
-    // PGRST202 = resource not found
     if (error && (error.code === '42P01' || error.code === 'PGRST202')) {
-      return { exists: false, error: 'Subscriptions table not found. Run migration 20251102000001_create_subscriptions_table.sql' };
+      return { exists: false, error: 'Subscriptions table not found. Run migration.' };
     }
 
     if (error && error.code !== 'PGRST116') {
-      // PGRST116 = no rows returned (table exists but is empty)
       return { exists: false, error: error.message };
     }
 
@@ -185,9 +173,6 @@ export const checkSubscriptionsTable = async (): Promise<{
   }
 };
 
-/**
- * Check for presence of billing quota functions
- */
 export interface QuotaFunctionsCheck {
   functions: {
     can_user_generate_recipe: boolean;
@@ -205,21 +190,17 @@ export const checkQuotaFunctions = async (userId?: string): Promise<QuotaFunctio
     get_user_current_usage: false,
   };
   
-  // Use a test user ID or generate a dummy UUID
   const testUserId = userId || '00000000-0000-0000-0000-000000000000';
   
-  // Check can_user_generate_recipe
   try {
     const { error } = await supabase
       .rpc('can_user_generate_recipe', { p_user_id: testUserId });
     
-    // Function exists if no PGRST202 error (function not found)
     functions.can_user_generate_recipe = !error || error.code !== 'PGRST202';
   } catch {
     functions.can_user_generate_recipe = false;
   }
   
-  // Check can_user_generate_image
   try {
     const { error } = await supabase
       .rpc('can_user_generate_image', { p_user_id: testUserId });
@@ -229,7 +210,6 @@ export const checkQuotaFunctions = async (userId?: string): Promise<QuotaFunctio
     functions.can_user_generate_image = false;
   }
   
-  // Check get_user_current_usage
   try {
     const { error } = await supabase
       .rpc('get_user_current_usage', { p_user_id: testUserId });
@@ -249,4 +229,3 @@ export const checkQuotaFunctions = async (userId?: string): Promise<QuotaFunctio
     missingFunctions,
   };
 };
-

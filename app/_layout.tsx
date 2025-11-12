@@ -193,7 +193,7 @@ export default function RootLayout() {
 
     const shouldShowOnboarding = !hasCompletedOnboarding || forceOnboarding;
 
-    console.log('[Layout] Navigation check:', {
+    console.log('🧭 [Layout] Navigation check:', {
       segments: segments.join('/'),
       isAuthenticated,
       hasCompletedOnboarding,
@@ -203,32 +203,50 @@ export default function RootLayout() {
       inAuthGroup,
       inAuthScreens,
       inIndex,
+      inProtectedRoute,
+      userId: user?.id,
+      isLoading: useAuthStore.getState().isLoading,
     });
+    
+    // Log when isAuthenticated changes
+    if (isAuthenticated) {
+      console.log('✅ [Layout] isAuthenticated is TRUE - should navigate to app');
+    } else {
+      console.log('❌ [Layout] isAuthenticated is FALSE - user not authenticated');
+    }
 
     // Navigation logic - simplified to prevent loops
     if (isAuthenticated) {
+      console.log('✅ [Layout] User is authenticated, checking navigation...');
       // Authenticated user logic
       if (shouldShowOnboarding && !inOnboarding && !forceOnboarding) {
-        console.log('[Layout] Redirecting authenticated user to onboarding');
+        console.log('🧭 [Layout] Redirecting authenticated user to onboarding');
         router.replace('/onboarding');
       } else if (!shouldShowOnboarding && inOnboarding && !forceOnboarding) {
-        console.log('[Layout] Redirecting completed user to tabs');
+        console.log('🧭 [Layout] Redirecting completed user to tabs');
+        router.replace('/(tabs)');
+      } else if (inAuthScreens && !inProtectedRoute && !inLegalScreen) {
+        // If authenticated and on auth screens (including callback), redirect to tabs
+        console.log('🧭 [Layout] Redirecting authenticated user away from auth screens to tabs');
+        console.log('🧭 [Layout] Current segments:', segments.join('/'));
+        console.log('🧭 [Layout] isAuthenticated:', isAuthenticated);
         router.replace('/(tabs)');
       } else if (!inAuthGroup && !inProtectedRoute && !inLegalScreen && !inOnboarding && segments.length > 0) {
-        console.log('[Layout] Redirecting authenticated user to tabs (unknown route)');
+        console.log('🧭 [Layout] Redirecting authenticated user to tabs (unknown route)');
         router.replace('/(tabs)');
       }
     } else {
+      console.log('❌ [Layout] User is not authenticated, checking navigation...');
       // Unauthenticated user logic
       if (shouldShowOnboarding && !inOnboarding) {
-        console.log('[Layout] Redirecting unauthenticated user to onboarding');
+        console.log('🧭 [Layout] Redirecting unauthenticated user to onboarding');
         router.replace('/onboarding');
       } else if (!shouldShowOnboarding && !inAuthScreens && !inLegalScreen) {
-        console.log('[Layout] Redirecting completed unauthenticated user to auth');
+        console.log('🧭 [Layout] Redirecting completed unauthenticated user to auth');
         router.replace('/auth');
       }
     }
-  }, [isAuthenticated, hasCompletedOnboarding, segments, isInitialized, forceOnboarding]);
+  }, [isAuthenticated, hasCompletedOnboarding, segments, isInitialized, forceOnboarding, user?.id]);
 
   if (!fontsLoaded || !isInitialized) {
     return (
@@ -265,6 +283,7 @@ export default function RootLayout() {
                   }}
                 >
                   <Stack.Screen name="auth" options={{ headerShown: false }} />
+                  <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
                   <Stack.Screen name="onboarding" options={{ headerShown: false }} />
                   <Stack.Screen name="generating" options={{ headerShown: false }} />
                   <Stack.Screen name="recipe-preview" options={{ headerShown: false }} />

@@ -363,7 +363,7 @@ describe('Recipe Utilities', () => {
       const result = sanitizeForInsert(recipe);
       
       expect(result.title.length).toBe(200);
-      expect(result.description?.length).toBe(500);
+      expect(result.description?.length).toBe(200);
     });
 
     it('should handle missing fields', () => {

@@ -1,0 +1,24 @@
+name: James Mitchell Bot Recipe Generator
+
+on:
+  # Run every 6 hours at :30 (2.5 hours after Forked Bot)
+  schedule:
+    - cron: '30 2,8,14,20 * * *'
+  
+  # Allow manual triggering for testing
+  workflow_dispatch:
+
+jobs:
+  generate-recipe:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Trigger James Mitchell bot recipe generation
+        run: |
+          curl -X POST \
+            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster?bot_id=e5f6a7b8-c9d0-1234-ef01-567890123456" \
+            -H "Content-Type: application/json" \
+            --fail-with-body \
+            -w "\nHTTP Status: %{http_code}\n"
+
+

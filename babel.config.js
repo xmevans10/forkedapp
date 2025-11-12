@@ -16,6 +16,8 @@ module.exports = function(api) {
             '@utils': './utils',
             '@hooks': './hooks',
             '@contexts': './contexts',
+            '@assets': './assets',
+            '@lib': './lib',
           },
         },
       ],

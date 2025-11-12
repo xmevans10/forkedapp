@@ -11,3 +11,6 @@ ON public.users(last_username_change_at);
 -- Add comment
 COMMENT ON COLUMN public.users.last_username_change_at IS 'Timestamp of last username change. Users can change username once per month.';
 
+
+
+

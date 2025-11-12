@@ -388,7 +388,7 @@ export const RecipeSchema = z.object({
   db_id: z.string().optional(),
   
   title: z.string().min(1).max(200),
-  description: z.string().default(''),
+  description: z.string().max(200).default(''),
   prompt: z.string().min(1).max(500),
   caption: z.string().max(200).optional(),
   

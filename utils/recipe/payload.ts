@@ -69,7 +69,7 @@ export function sanitizeForInsert(recipe: any): {
     .slice(0, 200);
   
   const sanitizedDescription = recipe.description 
-    ? ensureString(recipe.description, '', 'description').trim().slice(0, 500)
+    ? ensureString(recipe.description, '', 'description').trim().slice(0, 200)
     : null;
   
   const sanitizedCaption = recipe.caption 

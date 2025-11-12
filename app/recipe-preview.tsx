@@ -393,7 +393,7 @@ export default function RecipePreviewScreen() {
               value={description}
               onChangeText={setDescription}
               placeholder="Describe your recipe"
-              maxLength={500}
+              maxLength={200}
             />
           </View>
 

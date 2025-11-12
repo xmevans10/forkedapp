@@ -1,8 +1,4 @@
-import { 
-  geminiTextModel, 
-  textModelFallback1, 
-  textModelFallback2,
-} from './gemini';
+import { generateTextViaEdge, geminiTextModel } from './gemini';
 import { generateRecipeImage as generateFluxRecipeImage } from './flux';
 import { GEMINI_MODELS } from '@constants/config';
 import { RECIPE_GENERATION_PROMPT } from '@constants/recipePrompts';
@@ -28,6 +24,14 @@ import {
   calculateImageCost,
 } from './billing';
 import { sanitizeInput, containsPromptInjection, sanitizeRecipe, containsSensitiveModelOutput, isEmptyLikePrompt } from '@utils';
+import { log } from '../lib/logger';
+import {
+  createRecipeGenerationError,
+  categorizeError,
+  getUserFriendlyMessage,
+  isQuotaError,
+  type RecipeGenerationError,
+} from '../lib/errors/recipe-generation';
 
 // Cached gruel image URL from the first gruel recipe in Supabase
 // Reused for all gruel recipes to avoid generating duplicate images
@@ -152,7 +156,7 @@ async function classifyPromptIntent(prompt: string): Promise<'food' | 'non-food'
   // Check cache first
   if (intentClassificationCache.has(normalizedPrompt)) {
     const cached = intentClassificationCache.get(normalizedPrompt)!;
-    console.log('[RecipeGeneration] Using cached intent classification:', cached);
+    log.info('[RecipeGeneration] Using cached intent classification', { classification: cached });
     return cached;
   }
 
@@ -160,21 +164,21 @@ async function classifyPromptIntent(prompt: string): Promise<'food' | 'non-food'
     // Use the fastest/cheapest model for classification
     const classificationPrompt = `Classify this request: "${normalizedPrompt}". Respond with ONLY one word: 'food', 'non-food', or 'inappropriate'. No explanation.`;
     
-    console.log('[RecipeGeneration] Classifying prompt intent with LLM');
+    log.info('[RecipeGeneration] Classifying prompt intent with LLM');
     const startTime = Date.now();
     
     // Use gemini-2.0-flash-lite for fast, cheap classification
-    const result = await Promise.race([
-      geminiTextModel.generateContent(classificationPrompt),
-      new Promise<never>((_, reject) => 
-        setTimeout(() => reject(new Error('Classification timeout')), 5000)
-      ),
-    ]);
+    // geminiTextModel already has 5-second timeout built in
+    const result = await geminiTextModel.generateContent(classificationPrompt);
     
     const response = await result.response;
     const text = response.text().trim().toLowerCase();
     
-    console.log('[RecipeGeneration] Classification response:', text, `(${Date.now() - startTime}ms)`);
+    const duration = Date.now() - startTime;
+    log.info('[RecipeGeneration] Classification response', { 
+      classification: text, 
+      durationMs: duration 
+    });
     
     // Parse response - look for keywords
     let classification: 'food' | 'non-food' | 'inappropriate' = 'food'; // Default to food (conservative)
@@ -187,7 +191,9 @@ async function classifyPromptIntent(prompt: string): Promise<'food' | 'non-food'
       classification = 'food';
     } else {
       // If response doesn't match expected format, default to food (conservative)
-      console.warn('[RecipeGeneration] Unexpected classification response, defaulting to food:', text);
+      log.warn('[RecipeGeneration] Unexpected classification response, defaulting to food', { 
+        response: text 
+      });
       classification = 'food';
     }
     
@@ -204,7 +210,7 @@ async function classifyPromptIntent(prompt: string): Promise<'food' | 'non-food'
     
   } catch (error) {
     // If classification fails, default to 'food' (conservative - allow through)
-    console.error('[RecipeGeneration] Intent classification failed, defaulting to food:', error);
+    log.error('[RecipeGeneration] Intent classification failed, defaulting to food', { error });
     const classification = 'food';
     intentClassificationCache.set(normalizedPrompt, classification);
     return classification;
@@ -375,17 +381,21 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
 
   // Check for empty-like prompts and return comedic empty recipe
   if (isEmptyLikePrompt(prompt)) {
-    console.log('[RecipeGeneration] Detected empty-like prompt, generating comedic empty recipe');
+    log.info('[RecipeGeneration] Detected empty-like prompt, generating comedic empty recipe');
     const sanitizedImageStyle = sanitizeInput(imageStyle ?? 'professional', 40) || 'professional';
     return generateEmptyRecipe(sanitizedPrompt, servings, sanitizedImageStyle);
   }
 
   // Use LLM-based classification to detect non-food or inappropriate prompts
   const intentClassification = await classifyPromptIntent(sanitizedPrompt);
-  console.log('[RecipeGeneration] Intent classification result:', intentClassification);
+  log.info('[RecipeGeneration] Intent classification result', { 
+    classification: intentClassification 
+  });
   
   if (intentClassification === 'non-food' || intentClassification === 'inappropriate') {
-    console.log(`[RecipeGeneration] Detected ${intentClassification} prompt, generating gruel recipe`);
+    log.info('[RecipeGeneration] Detected non-food/inappropriate prompt, generating gruel recipe', {
+      classification: intentClassification,
+    });
     const sanitizedImageStyle = sanitizeInput(imageStyle ?? 'professional', 40) || 'professional';
     return generateGruelRecipe(sanitizedPrompt, servings, sanitizedImageStyle);
   }
@@ -396,11 +406,14 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
 
   const sanitizedImageStyle = sanitizeInput(imageStyle ?? 'professional', 40) || 'professional';
 
-  console.log('[RecipeGeneration] generateRecipe called', { promptLength: sanitizedPrompt.length, servings });
+  log.info('[RecipeGeneration] generateRecipe called', { 
+    promptLength: sanitizedPrompt.length, 
+    servings 
+  });
   
   // Build the prompt - use imageStyle or default to 'professional' for the style field
   const styleForPrompt = sanitizedImageStyle;
-  console.log('[RecipeGeneration] Building prompt with style:', styleForPrompt);
+  log.info('[RecipeGeneration] Building prompt with style', { style: styleForPrompt });
   
   // Build additional context based on time target
   let timeContext = '';
@@ -417,130 +430,129 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
     .replace('{DIETARY_TAGS}', dietaryTags.join(', ') || 'none')
     .replace('{SERVINGS}', servings.toString());
 
-  // Try models in order: Primary -> Fallback1 -> Fallback2
-  const models = [geminiTextModel, textModelFallback1, textModelFallback2];
-  const modelNames = [GEMINI_MODELS.TEXT_PRIMARY, GEMINI_MODELS.TEXT_FALLBACK_1, GEMINI_MODELS.TEXT_FALLBACK_2];
+  log.info('[RecipeGeneration] Attempting recipe generation', { 
+    promptLength: fullPrompt.length 
+  });
   
-  let lastError: Error;
+  // Single attempt to Edge Function with timeout protection (60 seconds)
+  const startTime = Date.now();
   
-  console.log('[RecipeGeneration] Attempting recipe generation with prompt length:', fullPrompt.length);
-  
-  for (let i = 0; i < models.length; i++) {
-    const startTime = Date.now();
-    console.log(`[RecipeGeneration] Trying model ${i + 1}/${models.length}: ${modelNames[i]}`);
+  try {
+    log.info('[RecipeGeneration] Calling Gemini via Edge Function');
+    // generateTextViaEdge now has built-in 60-second timeout
+    const text = await generateTextViaEdge(fullPrompt, 'text_generate', 1, 60000);
+
+    log.info('[RecipeGeneration] Got response from Edge Function', { 
+      textLength: text.length 
+    });
+
+    // Clean the response (remove markdown formatting if present)
+    const cleanedText = text.replace(/```json\n?|\n?```/g, '').trim();
     
-    try {
-      console.log(`[RecipeGeneration] Calling Gemini API for model ${modelNames[i]}`);
-      const result = await models[i].generateContent(fullPrompt);
-      const response = await result.response;
-      const text = response.text();
+    // Parse the JSON response
+    log.info('[RecipeGeneration] Parsing JSON response');
+    const parsedRecipe = JSON.parse(cleanedText) as GeneratedRecipe;
+    const sanitizedRecipe = sanitizeRecipe(parsedRecipe) as GeneratedRecipe;
 
-      console.log(`[RecipeGeneration] Got response from ${modelNames[i]}, text length:`, text.length);
+    sanitizedRecipe.prompt = sanitizedPrompt;
+    const rawTitle = sanitizeInput(sanitizedRecipe.title ?? '', 120) || 'Untitled Recipe';
+    sanitizedRecipe.title = cleanTitleFromStyle(rawTitle);
+    sanitizedRecipe.description = sanitizeInput(sanitizedRecipe.description ?? '', 1600);
+    sanitizedRecipe.caption = sanitizedRecipe.caption
+      ? sanitizeInput(sanitizedRecipe.caption, 200)
+      : undefined;
+    sanitizedRecipe.imagePrompt = sanitizedRecipe.imagePrompt
+      ? sanitizeInput(sanitizedRecipe.imagePrompt, 600)
+      : undefined;
+    sanitizedRecipe.style = sanitizeInput(sanitizedRecipe.style ?? sanitizedImageStyle, 60) || sanitizedImageStyle;
+    sanitizedRecipe.mealType = sanitizedRecipe.mealType
+      ? sanitizeInput(String(sanitizedRecipe.mealType), 60)
+      : undefined;
+    sanitizedRecipe.spiceLevel = sanitizedRecipe.spiceLevel
+      ? sanitizeInput(String(sanitizedRecipe.spiceLevel), 60)
+      : undefined;
+    sanitizedRecipe.courseType = sanitizedRecipe.courseType
+      ? sanitizeInput(String(sanitizedRecipe.courseType), 60)
+      : undefined;
+    sanitizedRecipe.dietaryTags = (sanitizedRecipe.dietaryTags || [])
+      .map(tag => sanitizeInput(String(tag), 50))
+      .filter(Boolean);
+    sanitizedRecipe.customTags = (sanitizedRecipe.customTags || [])
+      .map(tag => sanitizeInput(String(tag), 50))
+      .filter(Boolean);
+    sanitizedRecipe.ingredients = (sanitizedRecipe.ingredients || [])
+      .slice(0, 50)
+      .map(ingredient => ({
+        name: sanitizeInput(ingredient?.name ?? '', 120) || 'ingredient',
+        amount: sanitizeInput(ingredient?.amount ?? '', 60),
+        unit: ingredient?.unit ? sanitizeInput(String(ingredient.unit), 40) : undefined,
+      }))
+      .filter(ingredient => ingredient.name.length > 0);
+    sanitizedRecipe.steps = (sanitizedRecipe.steps || [])
+      .slice(0, 50)
+      .map(step => sanitizeInput(step ?? '', 600))
+      .filter(Boolean);
 
-      // Clean the response (remove markdown formatting if present)
-      const cleanedText = text.replace(/```json\n?|\n?```/g, '').trim();
-      
-      // Parse the JSON response
-      console.log(`[RecipeGeneration] Parsing JSON response from ${modelNames[i]}`);
-      const parsedRecipe = JSON.parse(cleanedText) as GeneratedRecipe;
-      const sanitizedRecipe = sanitizeRecipe(parsedRecipe) as GeneratedRecipe;
-
-      sanitizedRecipe.prompt = sanitizedPrompt;
-      const rawTitle = sanitizeInput(sanitizedRecipe.title ?? '', 120) || 'Untitled Recipe';
-      sanitizedRecipe.title = cleanTitleFromStyle(rawTitle);
-      sanitizedRecipe.description = sanitizeInput(sanitizedRecipe.description ?? '', 1600);
-      sanitizedRecipe.caption = sanitizedRecipe.caption
-        ? sanitizeInput(sanitizedRecipe.caption, 200)
-        : undefined;
-      sanitizedRecipe.imagePrompt = sanitizedRecipe.imagePrompt
-        ? sanitizeInput(sanitizedRecipe.imagePrompt, 600)
-        : undefined;
-      sanitizedRecipe.style = sanitizeInput(sanitizedRecipe.style ?? sanitizedImageStyle, 60) || sanitizedImageStyle;
-      sanitizedRecipe.mealType = sanitizedRecipe.mealType
-        ? sanitizeInput(String(sanitizedRecipe.mealType), 60)
-        : undefined;
-      sanitizedRecipe.spiceLevel = sanitizedRecipe.spiceLevel
-        ? sanitizeInput(String(sanitizedRecipe.spiceLevel), 60)
-        : undefined;
-      sanitizedRecipe.courseType = sanitizedRecipe.courseType
-        ? sanitizeInput(String(sanitizedRecipe.courseType), 60)
-        : undefined;
-      sanitizedRecipe.dietaryTags = (sanitizedRecipe.dietaryTags || [])
-        .map(tag => sanitizeInput(String(tag), 50))
-        .filter(Boolean);
-      sanitizedRecipe.customTags = (sanitizedRecipe.customTags || [])
-        .map(tag => sanitizeInput(String(tag), 50))
-        .filter(Boolean);
-      sanitizedRecipe.ingredients = (sanitizedRecipe.ingredients || [])
-        .slice(0, 50)
-        .map(ingredient => ({
-          name: sanitizeInput(ingredient?.name ?? '', 120) || 'ingredient',
-          amount: sanitizeInput(ingredient?.amount ?? '', 60),
-          unit: ingredient?.unit ? sanitizeInput(String(ingredient.unit), 40) : undefined,
-        }))
-        .filter(ingredient => ingredient.name.length > 0);
-      sanitizedRecipe.steps = (sanitizedRecipe.steps || [])
-        .slice(0, 50)
-        .map(step => sanitizeInput(step ?? '', 600))
-        .filter(Boolean);
-
-      const suspiciousFields = findSensitiveRecipeFields(sanitizedRecipe);
-      if (suspiciousFields.length > 0) {
-        console.warn('[RecipeGeneration] Sensitive content detected in model output', { suspiciousFields });
-        throw new Error('Recipe generation returned disallowed content. Please try another prompt.');
-      }
-
-      console.log(`[RecipeGeneration] Successfully parsed recipe from ${modelNames[i]}:`, { title: sanitizedRecipe.title });
-      
-      // Log success telemetry and reset failure counter
-      logGeminiRequest('text', modelNames[i], startTime, true);
-      await recordTextSuccess();
-      
-      return sanitizedRecipe;
-      
-    } catch (error) {
-      lastError = error as Error;
-      const errorType = categorizeError(lastError);
-      console.error(`[RecipeGeneration] Model ${modelNames[i]} failed:`, {
-        error: lastError.message,
-        errorType,
-        attempt: i + 1,
-        totalAttempts: models.length,
+    const suspiciousFields = findSensitiveRecipeFields(sanitizedRecipe);
+    if (suspiciousFields.length > 0) {
+      log.warn('[RecipeGeneration] Sensitive content detected in model output', { 
+        suspiciousFields 
       });
-      
-      // Log failure telemetry
-      logGeminiRequest('text', modelNames[i], startTime, false, errorType, lastError.message);
-      
-      // Record quota failures for tracking
-      if (isQuotaError(lastError)) {
-        await recordTextFailure();
-        logQuotaFailure('text', modelNames[i], false); // Text gen doesn't auto-disable
-      }
-      
-      // If it's the last model, throw a user-friendly error
-      if (i === models.length - 1) {
-        console.error('[RecipeGeneration] All models failed, throwing user-friendly error');
-        // Create a user-friendly error message
-        const isOverloaded = lastError.message.includes('overloaded') || lastError.message.includes('503');
-        const isRateLimited = lastError.message.includes('429') || lastError.message.includes('rate limit');
-        const isQuotaExceeded = lastError.message.includes('quota') || lastError.message.includes('Quota exceeded');
-        
-        if (isQuotaExceeded) {
-          throw new Error('Daily API quota reached. Please try again tomorrow or upgrade your plan.');
-        } else if (isOverloaded || isRateLimited) {
-          throw new Error('Our AI service is experiencing high demand. Please try again in a few minutes.');
-        } else {
-          throw new Error('Recipe generation is temporarily unavailable. Please try again later.');
-        }
-      }
-      
-      // Wait a bit before trying the next model
-      console.log(`[RecipeGeneration] Waiting before trying next model (attempt ${i + 1}/${models.length})`);
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      throw createRecipeGenerationError(
+        'Recipe generation returned disallowed content. Please try another prompt.',
+        'generation-failed'
+      );
     }
+
+    log.info('[RecipeGeneration] Successfully parsed recipe', { 
+      title: sanitizedRecipe.title 
+    });
+    
+    // Log success telemetry
+    logGeminiRequest('text', 'gemini-edge-function', startTime, true);
+    await recordTextSuccess();
+    
+    return sanitizedRecipe;
+    
+  } catch (error) {
+    // If it's already a RecipeGenerationError, preserve it
+    let lastError: RecipeGenerationError;
+    if (error && typeof error === 'object' && 'code' in error) {
+      lastError = error as RecipeGenerationError;
+    } else {
+      const e = error instanceof Error ? error : new Error(String(error));
+      const category = categorizeError(e);
+      lastError = createRecipeGenerationError(e.message, category, {
+        cause: e,
+      });
+    }
+
+    const errorType = lastError.code || 'generation-failed';
+    log.error('[RecipeGeneration] Generation failed', {
+      category: errorType,
+      status: lastError.status,
+      message: lastError.message,
+    });
+    
+    // Log failure telemetry
+    logGeminiRequest('text', 'gemini-edge-function', startTime, false, errorType, lastError.message);
+    
+    // Record quota failures for tracking
+    if (isQuotaError(lastError)) {
+      await recordTextFailure();
+      logQuotaFailure('text', 'gemini-edge-function', false);
+    }
+    
+    // Throw user-friendly error message
+    const userMessage = getUserFriendlyMessage(
+      errorType as any,
+      lastError.message
+    );
+    throw createRecipeGenerationError(userMessage, errorType as any, {
+      status: lastError.status,
+      cause: lastError.cause || lastError,
+    });
   }
-  
-  throw lastError!;
 }
 
 /**
@@ -557,7 +569,7 @@ export async function generateRecipeWithQuotaCheck(
     imageStyle: safeImageStyle,
   };
 
-  console.log('[RecipeGeneration] generateRecipeWithQuotaCheck called', { 
+  log.info('[RecipeGeneration] generateRecipeWithQuotaCheck called', { 
     userId, 
     promptLength: sanitizeInput(options.prompt, 600).length, 
     imageStyle: safeImageStyle 
@@ -565,18 +577,25 @@ export async function generateRecipeWithQuotaCheck(
   
   // 1. Check user recipe quota
   const { checkRecipeQuota, recordRecipeGeneration } = await import('./userQuota');
-  console.log('[RecipeGeneration] Checking recipe quota for user:', userId);
+  log.info('[RecipeGeneration] Checking recipe quota for user', { userId });
   const quotaCheck = await checkRecipeQuota(userId);
-  console.log('[RecipeGeneration] Quota check result:', quotaCheck);
+  log.info('[RecipeGeneration] Quota check result', { 
+    canGenerate: quotaCheck.canGenerate,
+    reason: quotaCheck.reason,
+  });
 
   if (!quotaCheck.canGenerate && quotaCheck.reason === 'quota_exceeded') {
-    console.error('[RecipeGeneration] Quota exceeded for user:', userId);
+    log.error('[RecipeGeneration] Quota exceeded for user', { userId });
     // Throw error - paywall will be triggered at component level via Superwall placement
-    throw new Error('Daily recipe limit reached. Upgrade to Pro for more access.');
+    throw createRecipeGenerationError(
+      'Daily recipe limit reached. Upgrade to Pro for more access.',
+      'quota-exceeded',
+      { status: 429 }
+    );
   }
 
   // Generate recipe
-  console.log('[RecipeGeneration] Starting recipe generation', {
+  log.info('[RecipeGeneration] Starting recipe generation', {
     dietaryTags: generationOptions.dietaryTags,
     imageStyle: safeImageStyle,
     servings: generationOptions.servings ?? 4,
@@ -584,10 +603,13 @@ export async function generateRecipeWithQuotaCheck(
     imageEnabled: generationOptions.imageEnabled,
   });
   const recipe = await generateRecipe(generationOptions);
-  console.log('[RecipeGeneration] Recipe generated successfully:', { title: recipe.title, ingredientsCount: recipe.ingredients.length });
+  log.info('[RecipeGeneration] Recipe generated successfully', { 
+    title: recipe.title, 
+    ingredientsCount: recipe.ingredients.length 
+  });
 
   // Record the generation for quota tracking (only for free users)
-  console.log('[RecipeGeneration] Recording recipe generation for quota tracking');
+  log.info('[RecipeGeneration] Recording recipe generation for quota tracking');
   await recordRecipeGeneration(userId);
   
   // Audit log (dev only): Verify Gemini emits 'name' field in ingredients
@@ -666,102 +688,21 @@ function findSensitiveRecipeFields(recipe: GeneratedRecipe): string[] {
  * Enhanced error logging to capture full error structure
  */
 function logDetailedError(error: any, context: string, modelName: string): void {
-  console.error(`[${context}] Full error structure for ${modelName}:`, {
+  log.error(`[${context}] Full error structure for ${modelName}`, {
     message: error?.message,
     name: error?.name,
     code: error?.code,
     status: error?.status,
     statusCode: error?.statusCode,
     details: error?.details,
-    stack: error?.stack,
-    rawError: JSON.stringify(error, null, 2)
   });
-}
-
-/**
- * Helper to check if error is quota-related with enhanced detection
- */
-function isQuotaError(error: Error): boolean {
-  const msg = error.message.toLowerCase();
-  
-  // Log the full error structure for debugging
-  if (__DEV__) { logDetailedError(error, "QuotaErrorCheck", "unknown"); }
-  
-  // Check for explicit quota-related keywords
-  const hasQuotaKeywords = (
-    msg.includes('429') ||
-    msg.includes('quota') ||
-    msg.includes('rate limit') ||
-    msg.includes('quota exceeded') ||
-    msg.includes('resource has been exhausted')
-  );
-  
-  // Check for HTTP status codes if available
-  const hasQuotaStatus = (
-    (error as any)?.status === 429 ||
-    (error as any)?.statusCode === 429 ||
-    (error as any)?.code === 429
-  );
-  
-  const isQuota = hasQuotaKeywords || hasQuotaStatus;
-  
-  if (__DEV__) {
-  }
-  
-  return isQuota;
 }
 
 /**
  * Check if error is quota-related for Flux API
  */
 function isFluxQuotaError(error: Error): boolean {
-  const msg = error.message.toLowerCase();
-  
-  return (
-    msg.includes('429') ||
-    msg.includes('rate limit') ||
-    msg.includes('quota') ||
-    msg.includes('credits') ||
-    msg.includes('insufficient')
-  );
-}
-
-/**
- * Helper to categorize error type with enhanced detection
- */
-function categorizeError(error: Error): string {
-  const msg = error.message.toLowerCase();
-  const errorAny = error as any;
-  
-  // Check HTTP status codes first
-  const status = errorAny?.status || errorAny?.statusCode || errorAny?.code;
-  
-  if (status === 429) {
-    // Distinguish between rate limiting and quota exhaustion
-    if (msg.includes('resource has been exhausted') || msg.includes('quota')) {
-      return 'quota-exceeded';
-    } else {
-      return 'rate-limited';
-    }
-  }
-  
-  if (status === 403 || status === 402) {
-    return 'permission-denied';
-  }
-  
-  if (status === 503 || status === 500 || status === 502 || status === 504) {
-    return 'service-unavailable';
-  }
-  
-  // Fallback to message-based detection
-  if (isQuotaError(error)) return 'quota-exceeded';
-  if (msg.includes('503') || msg.includes('500') || msg.includes('502') || msg.includes('504')) {
-    return 'service-unavailable';
-  }
-  if (msg.includes('timeout')) return 'timeout';
-  if (msg.includes('permission') || msg.includes('unauthorized')) return 'permission-denied';
-  
-  return 'generation-failed';
+  return isQuotaError(error);
 }
 
 
@@ -788,7 +729,7 @@ export async function generateCompleteRecipe(options: RecipeGenerationOptions): 
       error: imageResult.error
     };
   } catch (error) {
-    console.error('Complete recipe generation failed:', error);
+    log.error('Complete recipe generation failed', { error });
     throw error;
   }
 }
@@ -840,7 +781,7 @@ export async function regenerateRecipeImage(
     // Failed to generate
     return result;
   } catch (error) {
-    console.error('[ImageRetry] Failed:', error);
+    log.error('[ImageRetry] Failed', { error });
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Image regeneration failed',
@@ -882,7 +823,7 @@ export async function generateRecipeImageWithQuotaCheck(
     
     return result;
   } catch (error) {
-    console.error('[ImageGeneration] Failed with error:', error);
+    log.error('[ImageGeneration] Failed with error', { error });
     
     // Telemetry handled by callers
     
@@ -944,7 +885,7 @@ export async function generateRecipeImageWithFlux(
     
     // If gruel recipe, use cached gruel image URL instead of generating new image
     if (isGruelRecipe && GRUEL_IMAGE_URL) {
-      console.log('[RecipeGeneration] Using cached gruel image URL, skipping image generation');
+      log.info('[RecipeGeneration] Using cached gruel image URL, skipping image generation');
       await recordImageSuccess(); // Record success since we're providing an image
       return {
         success: true,
@@ -978,7 +919,31 @@ export async function generateRecipeImageWithFlux(
       }
     }
     
-    const result = await generateFluxRecipeImage(safeTitle, safeRecipeStyle, userId, recipeId, safeImageStyle);
+    // Use Gemini-generated imagePrompt if available (matches old direct API behavior)
+    // Otherwise fall back to generating prompt from title
+    let result;
+    if (recipe.imagePrompt && recipe.imagePrompt.trim().length > 0) {
+      log.info('[RecipeGeneration] Using Gemini-generated imagePrompt', { 
+        promptLength: recipe.imagePrompt.length,
+        promptPreview: recipe.imagePrompt.substring(0, 100) + '...'
+      });
+      
+      // Use the Gemini-generated prompt directly (old app behavior - direct API call)
+      const { generateFluxImage } = await import('./flux');
+      result = await generateFluxImage(recipe.imagePrompt, {
+        width: 1024,
+        height: 1024,
+        prompt_upsampling: true,
+        output_format: 'jpeg',
+      }, userId, recipeId);
+    } else {
+      log.info('[RecipeGeneration] No imagePrompt in recipe, generating from title', {
+        title: safeTitle,
+        style: safeImageStyle
+      });
+      // Fallback: generate prompt from title using style-based prompt generation
+      result = await generateFluxRecipeImage(safeTitle, safeRecipeStyle, userId, recipeId, safeImageStyle);
+    }
     
     if (result.success && result.imageUrl) {
       await recordImageSuccess();
@@ -1013,7 +978,7 @@ export async function generateRecipeImageWithFlux(
     }
     
   } catch (error) {
-    console.error('Flux recipe image generation error:', error);
+    log.error('Flux recipe image generation error', { error });
     await recordImageFailure();
     return {
       success: false,

@@ -1,0 +1,24 @@
+name: Emma Thompson Bot Recipe Generator
+
+on:
+  # Run every 6 hours at :00 (2 hours after Forked Bot)
+  schedule:
+    - cron: '0 2,8,14,20 * * *'
+  
+  # Allow manual triggering for testing
+  workflow_dispatch:
+
+jobs:
+  generate-recipe:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Trigger Emma Thompson bot recipe generation
+        run: |
+          curl -X POST \
+            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster?bot_id=d4e5f6a7-b8c9-0123-def0-456789012345" \
+            -H "Content-Type: application/json" \
+            --fail-with-body \
+            -w "\nHTTP Status: %{http_code}\n"
+
+

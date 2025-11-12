@@ -3,6 +3,7 @@ import { View, ScrollView, KeyboardAvoidingView, Platform, Alert, TouchableOpaci
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter, Link } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { Text, Logo } from '@components/base';
 import { GoogleButton, AppleButton, EmailAuthForm } from '@components/auth';
 import { AuthBackground } from '@components/auth/auth-background';
@@ -23,9 +24,8 @@ export default function AuthScreen() {
       
       if (error) {
         Alert.alert('couldn\'t sign in with google', error.message);
-      } else {
-        router.replace('/(tabs)');
       }
+      // Navigation will happen automatically via _layout.tsx when auth state updates
     } catch (error) {
       console.error('Google sign in error:', error);
       Alert.alert('oops!', 'couldn\'t sign in with google');
@@ -62,6 +62,22 @@ export default function AuthScreen() {
         edges={['top', 'bottom']}
       >
         <StatusBar style="dark" hidden={false} translucent={false} />
+        
+        {/* Back Arrow Button - shown when email form is visible */}
+        {showEmailForm && (
+          <TouchableOpacity
+            onPress={() => setShowEmailForm(false)}
+            style={[
+              styles.backArrowButton,
+              { top: insets.top + 12, left: 12 }
+            ]}
+            activeOpacity={0.7}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </TouchableOpacity>
+        )}
+
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.keyboardView}
@@ -112,14 +128,7 @@ export default function AuthScreen() {
                 </TouchableOpacity>
               </>
             ) : (
-              <>
-                <EmailAuthForm onSuccess={handleEmailSuccess} />
-                <TouchableOpacity onPress={() => setShowEmailForm(false)} style={styles.backButton} activeOpacity={0.7}>
-                  <Text style={[styles.backButtonText, { color: colors.accentPrimary }]}>
-                    ← back to social options
-                  </Text>
-                </TouchableOpacity>
-              </>
+              <EmailAuthForm onSuccess={handleEmailSuccess} />
             )}
 
             {/* Terms at end of ScrollView */}
@@ -216,13 +225,20 @@ const styles = StyleSheet.create({
   emailButtonText: {
     fontSize: 16,
   },
-  backButton: {
-    paddingVertical: 16,
+  backArrowButton: {
+    position: 'absolute',
+    zIndex: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
     alignItems: 'center',
-    marginTop: 16,
-  },
-  backButtonText: {
-    fontSize: 15,
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
   },
   termsContainer: {
     flexDirection: 'row',

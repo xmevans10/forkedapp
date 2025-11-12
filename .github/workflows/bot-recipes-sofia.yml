@@ -1,9 +1,9 @@
-name: Bot Recipe Generator
+name: Sofia Chen Bot Recipe Generator
 
 on:
-  # Run every 4 hours
+  # Run every 6 hours at :00 (1 hour after Forked Bot)
   schedule:
-    - cron: '0 */4 * * *'
+    - cron: '0 1,7,13,19 * * *'
   
   # Allow manual triggering for testing
   workflow_dispatch:
@@ -13,11 +13,12 @@ jobs:
     runs-on: ubuntu-latest
     
     steps:
-      - name: Trigger bot recipe generation
+      - name: Trigger Sofia Chen bot recipe generation
         run: |
           curl -X POST \
-            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster" \
+            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster?bot_id=b2c3d4e5-f6a7-8901-bcde-f23456789012" \
             -H "Content-Type: application/json" \
             --fail-with-body \
             -w "\nHTTP Status: %{http_code}\n"
+
 

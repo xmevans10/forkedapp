@@ -199,7 +199,7 @@ const server = createServer(async (req, res) => {
           const recipeData = {
             user_id: botUserId,
             title: recipe.title?.slice(0, 200) || 'Bot Recipe',
-            description: recipe.description?.slice(0, 500) || null,
+            description: recipe.description?.slice(0, 200) || null,
             caption: recipe.caption?.slice(0, 200) || null,
             prompt: options.prompt?.slice(0, 500) || null,
             image_url: imageUrl || null,

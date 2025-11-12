@@ -213,7 +213,7 @@ export default function SearchResultsScreen() {
         });
       } else {
         // Android: Use message and title (Android doesn't support url parameter)
-        const shareText = `Check out this recipe: ${recipe.title}\n\nBy ${recipe.authorName || 'Forked Chef'} (@${recipe.author || 'forked'})`;
+        const shareText = `Check out this recipe: ${recipe.title}\n\nBy ${recipe.authorName || 'Forked Bot'} (@${recipe.author || 'forkedbot'})`;
         await Share.share({
           message: `${shareText}\n\n${shareUrl}`,
           title: recipe.title,

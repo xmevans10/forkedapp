@@ -264,7 +264,7 @@ export function toRecipeInsert(recipe: CanonicalRecipe, userId: string): RecipeI
     user_id: userId,
     title: recipe.title.slice(0, 200),
     prompt: recipe.prompt.slice(0, 500),
-    description: recipe.description?.slice(0, 500) || null,
+    description: recipe.description?.slice(0, 200) || null,
     caption: recipe.caption?.slice(0, 200) || null,
     image_url: recipe.imageUrl || null,
     ingredients: recipe.ingredients.map((ing) => ({

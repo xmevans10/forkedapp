@@ -6,18 +6,17 @@ jest.mock('@services/supabase', () => {
   return { supabase: mockSupabase };
 });
 
-import { supabase } from '@services/supabase';
+import { mockSupabase } from '../../__mocks__/supabase';
 import {
   getNotificationPreferences,
   updateNotificationPreferences,
   shouldSendNotification,
 } from '../notifications';
 
-const mockSupabase = supabase as jest.Mocked<typeof supabase>;
-
 describe('Notification Preferences', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSupabase.reset();
   });
 
   describe('getNotificationPreferences', () => {

@@ -927,7 +927,7 @@ export async function insertDraftRecipe(
       ...recipe,
       user_id: userId,
       title: recipe.title.slice(0, 200), // max length
-      description: recipe.description?.slice(0, 500) || null,
+      description: recipe.description?.slice(0, 200) || null,
       prompt: recipe.prompt.slice(0, 500), // max length
       is_public: false, // enforce draft
       client_temp_id: clientTempId || null,
