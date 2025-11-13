@@ -8,6 +8,7 @@ import { supabase } from './supabase';
 import { useAuthStore } from '@stores/authStore';
 import { logTelemetry } from '@utils/telemetry';
 import { log } from '../lib/logger';
+import type { UsageData } from '@components/base/UsageIndicator';
 
 /**
  * Check if user can generate more recipes
@@ -130,44 +131,22 @@ export async function unlockPremiumQuota(userId: string): Promise<void> {
       return;
     }
 
-    // Determine new tier and quotas based on subscription status
-    const { subscriptionStatus } = useAuthStore.getState();
-    const isTrial = subscriptionStatus === 'trialing';
-    const isActive = subscriptionStatus === 'active';
-
-    let newTier: string;
-    let newRecipesQuota: number;
-    let newImagesQuota: number;
-
-    if (isTrial) {
-      // Trial users get Pro-level limits
-      newTier = 'pro';
-      newRecipesQuota = 100; // Trial Pro limit
-      newImagesQuota = 50;  // Trial Pro limit
-    } else if (isActive) {
-      // Paid Pro users get Pro limits
-      newTier = 'pro';
-      newRecipesQuota = 100; // Paid Pro limit
-      newImagesQuota = 50;  // Paid Pro limit
-    } else {
-      // Fallback to Plus tier for any other premium status
-      newTier = 'plus';
-      newRecipesQuota = 50;  // Plus limit
-      newImagesQuota = 25;  // Plus limit
-    }
+    // For new unified quota model, entitlements are managed server-side
+    // This function now just ensures the user has premium entitlements
+    // The actual quota limits are enforced by the database RPCs
+    const newTier = 'premium';
 
     const updateData = {
       tier: newTier,
-      recipes_quota: newRecipesQuota,
-      images_quota: newImagesQuota,
-      unlimited_images: newTier === 'pro', // Pro gets unlimited images
+      recipes_quota: 75, // Premium gets 75 recipes per month
+      images_quota: 75, // Unified quota, but images are unlimited
+      unlimited_images: true, // Premium gets unlimited images
       updated_at: new Date().toISOString(),
     };
 
-    let result;
     if (existingEntitlement) {
       // Update existing record
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('user_entitlements')
         .update(updateData)
         .eq('user_id', userId)
@@ -180,11 +159,9 @@ export async function unlockPremiumQuota(userId: string): Promise<void> {
         });
         throw new Error(`Failed to update premium quota: ${error.message}`);
       }
-
-      result = data;
     } else {
       // Create new record
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('user_entitlements')
         .insert({
           user_id: userId,
@@ -201,28 +178,22 @@ export async function unlockPremiumQuota(userId: string): Promise<void> {
         });
         throw new Error(`Failed to create premium quota: ${error.message}`);
       }
-
-      result = data;
     }
 
     log.info('[UserQuota] Successfully unlocked premium quota', {
       userId,
       oldTier: currentTier,
       newTier,
-      recipesQuota: newRecipesQuota,
-      imagesQuota: newImagesQuota,
-      unlimitedImages: newTier === 'pro',
-      subscriptionStatus,
+      recipesQuota: 75,
+      unlimitedImages: true,
     });
 
     logTelemetry('premium_quota_unlocked', {
       user_id: userId,
       old_tier: currentTier,
       new_tier: newTier,
-      recipes_quota: newRecipesQuota,
-      images_quota: newImagesQuota,
-      unlimited_images: newTier === 'pro',
-      subscription_status: subscriptionStatus,
+      recipes_quota: 75,
+      unlimited_images: true,
     });
 
   } catch (error) {
@@ -282,5 +253,85 @@ export async function getQuotaDisplayInfo(userId: string): Promise<{
     const message = error instanceof Error ? error.message : String(error);
     log.error('[UserQuota] Error getting quota display info', { error: message });
     return { isPro: false };
+  }
+}
+
+/**
+ * Get comprehensive usage status for UI display
+ * Calls the new get_usage_status RPC for structured usage data
+ */
+export async function getUsageStatus(userId: string): Promise<UsageData | null> {
+  log.info('[UserQuota] getUsageStatus called', { userId });
+
+  try {
+    const { data, error } = await supabase.rpc('get_usage_status', {
+      p_user_id: userId,
+    });
+
+    if (error) {
+      log.error('[UserQuota] RPC error', { error: error.message });
+      return null;
+    }
+
+    if (!data || !Array.isArray(data) || data.length === 0) {
+      log.warn('[UserQuota] No usage data returned');
+      return null;
+    }
+
+    const usage = data[0]; // RPC returns array with single row
+
+    // Compute remaining recipes: limit - used (only for non-unlimited tiers)
+    const isUnlimited = usage.recipes_unlimited === true;
+    const recipesRemaining = isUnlimited 
+      ? undefined 
+      : (usage.recipes_limit && usage.recipes_used !== null && usage.recipes_used !== undefined)
+        ? Math.max(0, usage.recipes_limit - usage.recipes_used)
+        : undefined;
+
+    const result: UsageData = {
+      tier: usage.tier || 'free',
+      periodEnd: usage.period_end,
+      recipes: {
+        remaining: recipesRemaining,
+        limit: usage.recipes_limit,
+        unlimited: isUnlimited,
+      },
+    };
+
+    log.info('[UserQuota] Usage status retrieved', {
+      tier: result.tier,
+      recipesRemaining: result.recipes.remaining,
+    });
+
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log.error('[UserQuota] Error getting usage status', { error: message });
+    return null;
+  }
+}
+
+/**
+ * Map edge function quota response to UsageData format
+ * Used to update UI after generation attempts
+ */
+export function mapEdgeQuotaToUsage(quotaResponse: any): UsageData | null {
+  if (!quotaResponse || typeof quotaResponse !== 'object') {
+    return null;
+  }
+
+  try {
+    return {
+      tier: quotaResponse.tier || 'free',
+      periodEnd: quotaResponse.periodEnd,
+      recipes: {
+        remaining: quotaResponse.recipes?.remaining,
+        limit: quotaResponse.recipes?.limit,
+        unlimited: quotaResponse.recipes?.unlimited || false,
+      },
+    };
+  } catch (error) {
+    log.error('[UserQuota] Error mapping edge quota', { error });
+    return null;
   }
 }

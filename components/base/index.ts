@@ -59,3 +59,6 @@ export { Checkbox } from './Checkbox';
 export { MultiSelect } from './MultiSelect';
 export type { MultiSelectOption } from './MultiSelect';
 
+export { UsageIndicator } from './UsageIndicator';
+export type { UsageData } from './UsageIndicator';
+

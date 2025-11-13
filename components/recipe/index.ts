@@ -8,8 +8,10 @@ export type { RecipeCardProps, Recipe, Difficulty, MealType } from './RecipeCard
 export { CommentInput } from './CommentInput';
 export { CommentList } from './CommentList';
 export { CommentsModal } from './CommentsModal';
+export { MentionAutocomplete } from './MentionAutocomplete';
 export type { CommentInputProps } from './CommentInput';
 export type { CommentListProps } from './CommentList';
+export type { MentionAutocompleteProps } from './MentionAutocomplete';
 
 // New shared components
 export { DifficultyDots } from './DifficultyDots';

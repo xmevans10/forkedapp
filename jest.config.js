@@ -42,7 +42,7 @@ module.exports = {
   // Expanded transformIgnorePatterns to handle Expo 54 Winter ESM modules
   // This ensures that expo, expo-*, and @expo modules are properly transformed by babel
   transformIgnorePatterns: [
-    'node_modules/(?!(?:jest-)?@?react-native|@react-native-community|@react-navigation|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@sentry/react-native|native-base|react-native-svg|@shopify/flash-list|@shopify/react-native-skia|lottie-react-native|react-native-reanimated|react-native-gesture-handler)/',
+    'node_modules/(?!(?:jest-)?@?react-native|@react-native-community|@react-navigation|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@sentry/react-native|native-base|react-native-svg|@shopify/flash-list|@shopify/react-native-skia|lottie-react-native|react-native-reanimated|react-native-gesture-handler|expo-superwall)/',
   ],
   // moduleNameMapper handles aliases and ESM-specific mappings
   moduleNameMapper: {

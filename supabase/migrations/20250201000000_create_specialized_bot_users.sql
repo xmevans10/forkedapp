@@ -102,3 +102,4 @@ CREATE POLICY "Bots can manage own generation logs" ON bot_generation_log
 COMMENT ON TABLE bot_generation_log IS 'Bot generation logs. Bot IDs: Forked Bot (facbfa0d-60b0-43c2-8fb2-28d8192f5670), Marco Rossi (a1b2c3d4-e5f6-7890-abcd-ef1234567890), Sofia Chen (b2c3d4e5-f6a7-8901-bcde-f23456789012), Carlos Mendez (c3d4e5f6-a7b8-9012-cdef-345678901234), Emma Thompson (d4e5f6a7-b8c9-0123-def0-456789012345), James Mitchell (e5f6a7b8-c9d0-1234-ef01-567890123456)';
 
 
+

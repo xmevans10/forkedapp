@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { View, Alert, ScrollView, RefreshControl } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams } from 'expo-router';
 import { Text, EmptyState, BannerNotification } from '@components/base';
 import { RemixModal } from '@components/recipe';
 import { SearchModal } from '@components/search';
@@ -19,9 +20,13 @@ type Tab = 'drafts' | 'saved';
 export default function CookbookScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
   const { user } = useAuthStore();
 
-  const [activeTab, setActiveTab] = useState<Tab>('drafts');
+  const [activeTab, setActiveTab] = useState<Tab>(() => {
+    // Initialize tab from URL parameter, defaulting to 'drafts'
+    return (tab === 'saved' || tab === 'drafts') ? tab : 'drafts';
+  });
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
 
@@ -220,10 +225,24 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
     setSelectionMode(isSelectionMode);
   };
 
+  const handleTabChange = (newTab: Tab) => {
+    setActiveTab(newTab);
+    // Update URL parameter
+    router.setParams({ tab: newTab });
+  };
+
   // Reset selection mode when switching tabs
   useEffect(() => {
     setSelectionMode(false);
   }, [activeTab]);
+
+  // Sync activeTab with URL parameter
+  useEffect(() => {
+    const validTab = (tab === 'saved' || tab === 'drafts') ? tab : 'drafts';
+    if (validTab !== activeTab) {
+      setActiveTab(validTab);
+    }
+  }, [tab, activeTab]);
 
   const currentRecipes = activeTab === 'saved' ? savedRecipes : draftRecipes;
 
@@ -239,7 +258,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
       {/* Tab Bar */}
       <CookbookTabs
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={handleTabChange}
         draftCount={counts.drafts + counts.localPending}
         savedCount={savedRecipes.length}
       />

@@ -144,3 +144,4 @@ See `SECURITY_HARDENING_PROGRESS.md` for remaining Phase 2 and Phase 3 items:
 - Implement encryption for local data
 - Add CI/CD guardrails (secret scanning, bundle audit)
 
+

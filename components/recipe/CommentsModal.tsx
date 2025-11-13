@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Modal, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,8 +14,9 @@ interface CommentsModalProps {
   isLoading: boolean;
   currentUserId?: string;
   userAvatarUrl?: string | null;
+  userDisplayName?: string | null;
   onDelete: (commentId: string) => Promise<void>;
-  onCreate: (text: string) => Promise<void>;
+  onCreate: (text: string, parentCommentId?: string) => Promise<void>;
   onRefresh: () => void;
 }
 
@@ -26,11 +27,31 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
   isLoading,
   currentUserId,
   userAvatarUrl,
+  userDisplayName,
   onDelete,
   onCreate,
   onRefresh,
 }) => {
   const { colors } = useTheme();
+  const [replyingTo, setReplyingTo] = useState<{
+    commentId: string;
+    username: string;
+  } | null>(null);
+
+  const handleReply = (commentId: string, username: string) => {
+    setReplyingTo({ commentId, username });
+  };
+
+  const handleCancelReply = () => {
+    setReplyingTo(null);
+  };
+
+  const handleCreateComment = async (text: string) => {
+    await onCreate(text, replyingTo?.commentId);
+    setReplyingTo(null);
+    // Reload comments to show the new reply
+    await onRefresh();
+  };
 
   return (
     <Modal
@@ -62,8 +83,10 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
               comments={comments}
               currentUserId={currentUserId}
               onDelete={onDelete}
+              onReply={handleReply}
               isLoading={isLoading}
               onRefresh={onRefresh}
+              onMentionPress={onClose}
             />
           </View>
 
@@ -72,7 +95,11 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
             <View style={[styles.inputContainer, { borderTopColor: colors.border }]}>
               <CommentInput
                 userAvatarUrl={userAvatarUrl}
-                onSubmit={onCreate}
+                userDisplayName={userDisplayName}
+                onSubmit={handleCreateComment}
+                parentCommentId={replyingTo?.commentId}
+                parentUsername={replyingTo?.username}
+                onCancelReply={handleCancelReply}
               />
             </View>
           )}
@@ -110,4 +137,3 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
   },
 });
-

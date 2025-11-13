@@ -284,20 +284,44 @@ export const getUserLikedRecipes = async (
   offset: number = 0
 ): Promise<UserServiceResponse<PaginatedResponse<any>>> => {
   try {
+    // Use raw SQL to ensure proper ordering by likes.created_at
+    console.log('[getUserLikedRecipes] Fetching liked recipes for user:', userId, 'limit:', limit, 'offset:', offset);
     const { data, error, count } = await supabase
-      .from('recipes')
-      .select(`
-        *,
-        users!inner (
-          username,
-          display_name,
-          avatar_url
-        ),
-        likes!inner(user_id)
-      `, { count: 'exact' })
-      .eq('likes.user_id', userId)
-      .order('created_at', { ascending: false })
-      .range(offset, offset + limit - 1);
+      .rpc('get_user_liked_recipes', {
+        p_user_id: userId,
+        p_limit: limit,
+        p_offset: offset
+      });
+
+    if (error) {
+      console.error('[getUserLikedRecipes] RPC failed, falling back to client query:', error);
+      // Fallback to client query if RPC doesn't exist
+      const fallbackResult = await supabase
+        .from('recipes')
+        .select(`
+          *,
+          users!inner (
+            username,
+            display_name,
+            avatar_url
+          ),
+          likes!inner(user_id)
+        `, { count: 'exact' })
+        .eq('likes.user_id', userId)
+        .eq('is_public', true)
+        .order('created_at', { ascending: false, foreignTable: 'likes' })
+        .range(offset, offset + limit - 1);
+
+      if (fallbackResult.error) {
+        return { error: new Error(fallbackResult.error.message) };
+      }
+
+      data = fallbackResult.data;
+      count = fallbackResult.count;
+      error = fallbackResult.error;
+    } else {
+      console.log('[getUserLikedRecipes] RPC succeeded, returned', data?.length || 0, 'recipes');
+    }
 
     if (error) {
       return { error: new Error(error.message) };
@@ -575,6 +599,34 @@ export const uploadCover = async (
     }
 
     return { data: publicUrl };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
+  }
+};
+
+/**
+ * Search users by username for mention autocomplete
+ */
+export const searchUsersByUsername = async (
+  query: string,
+  limit: number = 10
+): Promise<UserServiceResponse<User[]>> => {
+  try {
+    if (!query.trim()) {
+      return { data: [] };
+    }
+
+    const { data, error } = await supabase
+      .from('users')
+      .select('id, username, display_name, avatar_url')
+      .ilike('username', `${query}%`)
+      .limit(limit);
+
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+
+    return { data: data || [] };
   } catch (error) {
     return { error: error instanceof Error ? error : new Error('unknown error occurred') };
   }

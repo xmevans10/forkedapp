@@ -154,6 +154,7 @@ export interface Comment {
   recipe_id: UUID;
   user_id: UUID;
   comment_text: string;
+  parent_comment_id?: UUID | null;
   created_at: Timestamp;
   updated_at: Timestamp;
 }
@@ -165,11 +166,31 @@ export interface CommentWithAuthor {
   id: UUID;
   recipe_id: UUID;
   user_id: UUID;
+  parent_comment_id?: UUID | null;
   comment_text: string;
   created_at: Timestamp;
   author_username: string;
   author_display_name: string | null;
   author_avatar_url: string | null;
+  likes_count?: number;
+  is_liked?: boolean;
+  replies?: CommentWithAuthor[];
+}
+
+// Comment like
+export interface CommentLike {
+  id: UUID;
+  comment_id: UUID;
+  user_id: UUID;
+  created_at: Timestamp;
+}
+
+// Comment mention
+export interface CommentMention {
+  id: UUID;
+  comment_id: UUID;
+  mentioned_user_id: UUID;
+  created_at: Timestamp;
 }
 
 // User statistics (from get_user_stats function)

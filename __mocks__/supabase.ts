@@ -3,6 +3,19 @@
  * Used by services/auth.test.ts and services/pushNotifications.test.ts
  */
 
+// Prevent the real supabase initialization
+jest.mock('expo-constants', () => ({
+  default: {
+    expoConfig: {
+      extra: {
+        SUPABASE_URL: 'https://test-supabase-url.supabase.co',
+        SUPABASE_ANON_KEY: 'test-anon-key',
+        BFL_API_KEY: 'test-api-key-12345',
+      },
+    },
+  },
+}), { virtual: true });
+
 // Track custom responses set by tests
 const customResponses = new Map<string, any>();
 

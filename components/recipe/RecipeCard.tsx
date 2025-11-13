@@ -194,53 +194,6 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
         gap: 4,
         flexShrink: 0,
       }}>
-        {/* Profile picture avatar */}
-        <Pressable
-          onPress={(e) => {
-            e.stopPropagation();
-            handleChefPress();
-          }}
-          style={({ pressed }) => ({
-            padding: 6,
-            borderRadius: 6,
-            backgroundColor: pressed ? 'rgba(0,0,0,0.05)' : 'transparent',
-            minHeight: 36,
-            minWidth: 36,
-            alignItems: 'center',
-            justifyContent: 'center',
-          })}
-          accessibilityRole="button"
-          accessibilityLabel={`View ${recipe.authorName}'s profile`}
-          accessibilityHint="Double tap to view chef profile"
-        >
-          <View style={{
-            width: variant === 'trending' ? 18 : 22,
-            height: variant === 'trending' ? 18 : 22,
-            borderRadius: variant === 'trending' ? 9 : 11,
-            backgroundColor: recipeTokens.color.surfaceMuted,
-            overflow: 'hidden',
-          }}>
-            {recipe.authorAvatarUrl ? (
-              <Image
-                source={{ uri: recipe.authorAvatarUrl }}
-                style={{ width: '100%', height: '100%' }}
-                contentFit="cover"
-              />
-            ) : (
-              <RNText
-                style={{
-                  fontSize: variant === 'trending' ? 9 : 11,
-                  lineHeight: variant === 'trending' ? 18 : 22,
-                  textAlign: 'center',
-                  color: recipeTokens.color.subtext,
-                }}
-              >
-                {recipe.authorName?.[0]?.toUpperCase() ?? '?'}
-              </RNText>
-            )}
-          </View>
-        </Pressable>
-
         {onLike && (
           <Pressable
             onPress={(e) => {
@@ -496,8 +449,8 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
                 left: 12,
                 flexDirection: 'row',
                 alignItems: 'center',
-                gap: 8,
-                paddingHorizontal: 10,
+                gap: 0,
+                paddingHorizontal: 14,
                 paddingVertical: 6,
                 backgroundColor: 'rgba(255, 255, 255, 0.65)',
                 borderRadius: 20,
@@ -508,17 +461,6 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
                 elevation: 3,
               }}
             >
-              {/* Chef avatar */}
-              <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: recipeTokens.color.surfaceMuted, overflow: 'hidden' }}>
-                {recipe.authorAvatarUrl ? (
-                  <Image source={{ uri: recipe.authorAvatarUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-                ) : (
-                  <RNText style={{ fontSize: 9, lineHeight: 20, textAlign: 'center', color: recipeTokens.color.subtext }}>
-                    {recipe.authorName?.[0]?.toUpperCase() ?? '?'}
-                  </RNText>
-                )}
-              </View>
-              
               {/* Chef name */}
               <RNText numberOfLines={1} style={{ fontSize: 13, fontWeight: '500', color: recipeTokens.color.text }}>
                 {recipe.authorName}

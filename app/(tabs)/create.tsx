@@ -4,12 +4,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { View, KeyboardAvoidingView, Platform, Keyboard, StyleSheet, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { Logo } from '@components/base';
-import { Text } from '@components/base';
 import { BannerNotification } from '@components/base';
+import { QuotaBanner } from '@components/notifications';
 import { ComposeForm } from '@components/create';
 import { useTheme } from '@contexts';
 import { useRecipeStore } from '@stores';
@@ -25,8 +24,7 @@ import { type RecipeGenerationError } from '../../lib/errors/recipe-generation';
 export default function CreateScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { generateRecipeWithImage, isGenerating, currentRecipe, error, clearError, generationProgress, imageSkipped, imageSkipReason, imageRetryTime } = useRecipeStore();
+  const { generateRecipeWithImage, isGenerating, currentRecipe, error, clearError, selectQuotaExceeded, selectRateLimited } = useRecipeStore();
 
   const { user } = useAuthStore();
   const lastGenerateTime = useRef(0);
@@ -36,17 +34,21 @@ export default function CreateScreen() {
   const [wasGenerating, setWasGenerating] = useState(false);
   const [latestRecipes, setLatestRecipes] = useState<any[]>([]);
 
+  // Get quota/rate limit states
+  const quotaExceeded = selectQuotaExceeded();
+  const rateLimited = selectRateLimited();
+
   const { registerPlacement } = usePlacement({
     onDismiss: (_, result) => {
       logTelemetry('upgrade_flow_dismissed', { result });
     },
     onPresent: (info) => {
       log.info('[CreateScreen] Paywall presented', { info });
-      logTelemetry('paywall_presented', { placement: 'upgrade_pro', ...info });
+      logTelemetry('paywall_presented', { placement: 'upgrade_premium', ...info });
     },
     onError: (error) => {
       log.error('[CreateScreen] Paywall error', { error });
-      logTelemetry('paywall_error', { placement: 'upgrade_pro', error: error.message });
+      logTelemetry('paywall_error', { placement: 'upgrade_premium', error: (error as unknown as Error)?.message || String(error) });
     },
   });
 
@@ -54,7 +56,7 @@ export default function CreateScreen() {
   useEffect(() => {
     if (wasGenerating && !isGenerating && currentRecipe) {
       setWasGenerating(false);
-      router.push('/(tabs)/cookbook');
+      router.push('/(tabs)/cookbook?tab=drafts');
     }
   }, [isGenerating, currentRecipe, wasGenerating, router]);
 
@@ -149,29 +151,61 @@ export default function CreateScreen() {
       const e = error as any;
       let status = e?.status ?? 500;
       let errorMessage: string;
-      
-      // If it's a RecipeGenerationError, use its user-friendly message directly
-      if (error && typeof error === 'object' && 'code' in error) {
+      let errorType: string | undefined;
+
+      // Check for JSON error responses from edge functions
+      if (error && typeof error === 'object' && 'error' in error) {
+        const errorObj = error as { error: string; feature?: string };
+        errorType = errorObj.error;
+        status = 402; // Edge functions return 402 for quota/subscription errors
+
+        // Map error types to user-friendly messages
+        switch (errorObj.error) {
+          case 'quota_exhausted':
+            errorMessage = `You've reached your ${errorObj.feature === 'recipes' ? 'recipe' : 'image'} limit for this month.`;
+            break;
+          case 'pro_subscription_required':
+            errorMessage = 'This feature requires a Pro or Unlimited subscription.';
+            break;
+          case 'quota_check_failed':
+            errorMessage = 'Unable to verify your usage limits. Please try again.';
+            break;
+          default:
+            errorMessage = 'Generation failed due to usage limits.';
+        }
+      } else if (error && typeof error === 'object' && 'code' in error) {
+        // Legacy RecipeGenerationError handling
         const recipeError = error as RecipeGenerationError;
         status = recipeError.status ?? status;
-        errorMessage = recipeError.message; // Already user-friendly from error creation
+        errorMessage = recipeError.message;
       } else {
         errorMessage = error instanceof Error ? error.message : 'oops! couldn\'t create that recipe.';
       }
-      
-      if (status === 402) {
-        // Payment required - show paywall
-        log.info('[CreateScreen] 402 error - triggering paywall');
-        logTelemetry('payment_required_during_generation', { user_id: user?.id });
-        await registerPlacement({ placement: 'upgrade_pro' });
+
+      // Handle quota/subscription errors by triggering paywall
+      if (status === 402 && (errorType === 'quota_exhausted' || errorType === 'pro_subscription_required')) {
+        log.info('[CreateScreen] Triggering unlimited paywall', { errorType, user_id: user?.id });
+        logTelemetry('paywall_shown_unlimited', {
+          trigger: errorType,
+          feature: (error as any)?.feature,
+          user_id: user?.id
+        });
+
+        try {
+          await registerPlacement({ placement: 'upgrade_unlimited' });
+        } catch (placementError) {
+          log.error('[CreateScreen] Paywall placement failed', { error: placementError });
+          // Fallback to showing error banner
+          showBanner(errorMessage, 'error');
+        }
       } else if (status === 429) {
-        // Rate limited
-        log.info('[CreateScreen] 429 error - rate limited');
+        // Rate limiting - show banner but don't trigger paywall
+        log.info('[CreateScreen] Rate limited, showing banner');
         logTelemetry('rate_limited_during_generation', { user_id: user?.id });
-        showBanner('You\'re temporarily rate limited. Try again in a minute.', 'error');
+        showBanner('You\'re generating too fast. Please wait a moment and try again.', 'error');
       } else {
-        // Other errors
-        log.error('[CreateScreen] Showing error banner', { errorMessage });
+        // Other errors - show generic error banner
+        log.error('[CreateScreen] Showing error banner', { errorMessage, status });
         showBanner(errorMessage, 'error');
       }
     }
@@ -199,24 +233,51 @@ export default function CreateScreen() {
           <View style={styles.spacer} />
         </View>
 
-        {/* Compose Form */}
-        <ComposeForm
-          onGenerate={handleGenerateRecipe}
-          isGenerating={isGenerating}
-          error={error}
-          latestRecipes={latestRecipes}
-          onRefreshLatestRecipes={handleRefreshLatestRecipes}
-        />
+        {/* Quota/Rate Limit Banners */}
+        {quotaExceeded && (
+          <QuotaBanner
+            variant="paywall"
+            title={quotaExceeded.title}
+            body={quotaExceeded.body}
+            ctaLabel="Upgrade Now"
+            onPress={async () => {
+              logTelemetry('quota_banner_upgrade_clicked');
+              await registerPlacement({ placement: 'upgrade_premium' });
+            }}
+          />
+        )}
+
+        {rateLimited && (
+          <QuotaBanner
+            variant="rate-limit"
+            title={rateLimited.title}
+            body={rateLimited.body}
+            ctaLabel="Try Later"
+            onPress={() => {
+              logTelemetry('rate_limit_banner_dismissed');
+              clearError(); // This will clear the rate limit state
+            }}
+          />
+        )}
+
+            {/* Compose Form */}
+            <ComposeForm
+              onGenerate={handleGenerateRecipe}
+              isGenerating={isGenerating}
+              error={error}
+              latestRecipes={latestRecipes}
+              onRefreshLatestRecipes={handleRefreshLatestRecipes}
+            />
       </KeyboardAvoidingView>
 
-      {/* Banner Notification */}
-      <BannerNotification
-        visible={bannerVisible}
-        message={bannerMessage}
-        type={bannerType}
-        onDismiss={dismissBanner}
-        duration={bannerType === 'error' ? 5000 : 4000}
-      />
+          {/* Banner Notification */}
+          <BannerNotification
+            visible={bannerVisible}
+            message={bannerMessage}
+            type={bannerType}
+            onDismiss={dismissBanner}
+            duration={bannerType === 'error' ? 5000 : 4000}
+          />
 
     </SafeAreaView>
   );

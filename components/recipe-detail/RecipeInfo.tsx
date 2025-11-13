@@ -89,7 +89,7 @@ export function RecipeInfo({
       )}
 
       {/* Author Info */}
-      {author?.username && author.username !== 'you' && (
+      {author?.username && (
         <TouchableOpacity
           onPress={onAuthorPress}
           style={{

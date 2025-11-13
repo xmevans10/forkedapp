@@ -116,7 +116,14 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
         scrollEnabled={!isKeyboardVisible}
         showsVerticalScrollIndicator={false}
         bounces={false}
+        alwaysBounceVertical={false}
+        overScrollMode="never"
+        contentInsetAdjustmentBehavior="never"
+        contentInset={{ top: 0, bottom: 0, left: 0, right: 0 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         style={styles.scrollView}
+        contentContainerStyle={styles.contentContainer}
       >
         {/* Recipe Idea Label */}
         <Text size="xs" weight="semibold" style={[styles.label, { color: '#666' }]}>
@@ -285,7 +292,7 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
 
         {/* Trending Recipes - Hidden while keyboard is visible */}
         {!isKeyboardVisible && trendingRecipes.length > 0 && (
-          <View style={styles.section}>
+          <View style={[styles.section, { marginBottom: 0 }]}>
             <TrendingRecipes recipes={trendingRecipes} />
           </View>
         )}
@@ -310,6 +317,9 @@ const styles = StyleSheet.create({
   },
   scrollView: {
     flex: 1,
+  },
+  contentContainer: {
+    paddingBottom: 0,
   },
   label: {
     marginBottom: 8,

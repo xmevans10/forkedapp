@@ -1,17 +1,19 @@
 import { View, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Text } from '@components/base';
+import { Text, UsageIndicator } from '@components/base';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { usePlacement } from 'expo-superwall';
 import { useAuthStore } from '@stores/authStore';
 import { useState, useEffect } from 'react';
+import { useQuotaState } from '@hooks/useQuotaState';
 
 export default function SettingsIndexScreen() {
   const { colors } = useTheme();
   const { isPro, isTrial, subscriptionExpiry, signOut } = useAuthStore();
   const { registerPlacement } = usePlacement();
+  const { usage } = useQuotaState();
   const [trialDaysRemaining, setTrialDaysRemaining] = useState<number | null>(null);
 
   useEffect(() => {
@@ -48,6 +50,17 @@ export default function SettingsIndexScreen() {
 
         <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
           <View style={{ paddingHorizontal: 20 }}>
+            {/* Usage Status */}
+            {usage && (
+              <View style={{ marginTop: 16, marginBottom: 20 }}>
+                <UsageIndicator
+                  data={usage}
+                  compact={false}
+                  showPeriodEnd={true}
+                />
+              </View>
+            )}
+
             {/* Premium Section */}
             {!isPro && (
               <>

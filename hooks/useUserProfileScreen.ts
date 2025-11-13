@@ -107,9 +107,13 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
       case 'likes': {
         if (likedRecipes.length === 0) {
           try {
+            console.log('[useUserProfileScreen] Fetching liked recipes for user:', userId);
             const { data: likedData } = await getUserLikedRecipes(userId, 20, 0);
             if (likedData && likedData.data) {
+              console.log('[useUserProfileScreen] Loaded liked recipes:', likedData.data.length);
               setLikedRecipes(likedData.data);
+            } else {
+              console.log('[useUserProfileScreen] No liked recipes returned');
             }
           } catch (error) {
             console.error('Error loading liked recipes:', error);

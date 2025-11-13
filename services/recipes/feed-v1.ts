@@ -156,7 +156,7 @@ export async function getRecipeFeed(
   userId?: string,
   limit: number = 20,
   offset: number = 0,
-  useV1: boolean = true
+  useV1: boolean = false
 ): Promise<any[]> {
   if (useV1) {
     return getRecipeFeedV1(userId, limit, offset);

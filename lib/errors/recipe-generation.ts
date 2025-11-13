@@ -8,6 +8,7 @@ export interface RecipeGenerationError extends Error {
   code?: string;
   cause?: Error;
   retryable?: boolean;
+  retryAfterSeconds?: number;
 }
 
 export type ErrorCategory =
@@ -146,5 +147,39 @@ export function isRetryableError(error: Error | unknown): boolean {
   }
   const category = categorizeError(error);
   return isRetryableCategory(category);
+}
+
+/**
+ * Type guard to check if error is a RecipeGenerationError
+ */
+export function isRecipeGenerationError(error: unknown): error is RecipeGenerationError {
+  return error instanceof Error && 'code' in error;
+}
+
+/**
+ * Extract retry-after seconds from HTTP response headers or error
+ */
+export function extractRetryAfterSeconds(error: unknown): number | undefined {
+  const errorAny = error as any;
+
+  // Check for retry-after header
+  if (errorAny?.headers?.['retry-after']) {
+    const retryAfter = parseInt(errorAny.headers['retry-after'], 10);
+    if (!isNaN(retryAfter) && retryAfter > 0) {
+      return retryAfter;
+    }
+  }
+
+  // Check for direct retryAfterSeconds property
+  if (errorAny?.retryAfterSeconds !== undefined) {
+    return errorAny.retryAfterSeconds;
+  }
+
+  // Default fallback for rate limiting (typically 60 seconds)
+  if (errorAny?.status === 429) {
+    return 60;
+  }
+
+  return undefined;
 }
 

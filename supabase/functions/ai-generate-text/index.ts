@@ -12,6 +12,7 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { validateSubscriptionForFeature, isUnlimited } from "../_shared/subscriptions.ts";
 
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -19,12 +20,6 @@ const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 
 if (!GEMINI_API_KEY) {
   throw new Error("GEMINI_API_KEY not configured");
-}
-
-interface RateLimitEntry {
-  scope: string;
-  window: number;
-  count: number;
 }
 
 function hashUserId(userId: string): string {
@@ -41,7 +36,6 @@ function hashUserId(userId: string): string {
 async function checkRateLimit(
   supabase: any,
   userId: string,
-  clientIp: string,
   limitsPerMinute: number
 ): Promise<boolean> {
   const now = Date.now();
@@ -143,8 +137,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const userId = user.id;
-    const clientIp = req.headers.get("x-forwarded-for") || "unknown";
-    console.log(`[ai-generate-text] Authenticated user: ${hashUserId(userId)}, IP: ${clientIp}`);
+    console.log(`[ai-generate-text] Authenticated user: ${hashUserId(userId)}`);
 
     // Parse request body
     console.log(`[ai-generate-text] Parsing request body`);
@@ -154,7 +147,7 @@ Deno.serve(async (req: Request) => {
     });
 
     const {
-      feature = "text_generate",
+      feature = "recipe_package",
       cost = 1,
       payload,
     } = body;
@@ -171,7 +164,6 @@ Deno.serve(async (req: Request) => {
     const rateLimitOk = await checkRateLimit(
       supabase,
       userId,
-      clientIp,
       10
     );
 
@@ -181,58 +173,90 @@ Deno.serve(async (req: Request) => {
     }
     console.log(`[ai-generate-text] Rate limit check passed`);
 
-    // Validate subscription/entitlements for pro-only features
-    // Check if user has active subscription if feature requires it
-    if (feature === "text_generate_pro") {
-      console.log(`[ai-generate-text] Checking pro subscription for feature: ${feature}`);
-      const { data: entitlementData, error: entitlementError } = await supabase
-        .from("user_entitlements")
-        .select("subscription_status")
-        .eq("user_id", userId)
-        .single();
+    // Validate subscription/entitlements for premium features
+    // All recipe generation requires premium subscription (except unlimited)
+    const isPremiumFeature = feature === "recipe_package";
 
-      console.log(`[ai-generate-text] Entitlement check result: error=${!!entitlementError}, data=${!!entitlementData}, status=${entitlementData?.subscription_status}`);
+    // Track entitlement for quota information in response
+    let userEntitlement = null;
 
-      if (
-        entitlementError ||
-        !entitlementData ||
-        entitlementData.subscription_status !== "active"
-      ) {
-        console.warn(`[ai-generate-text] User lacks subscription for pro feature: ${entitlementError?.message || 'no entitlement'}`);
-        return new Response("Payment required", { status: 402 });
+    if (isPremiumFeature) {
+      console.log(`[ai-generate-text] Validating Premium subscription for feature: ${feature}`);
+      const { valid, entitlement } = await validateSubscriptionForFeature(userId, feature, 'premium');
+
+      if (!valid) {
+        console.log(`[ai-generate-text] Premium subscription validation failed`);
+        return new Response(JSON.stringify({ error: 'premium_subscription_required' }), {
+          status: 402,
+          headers: { 'Content-Type': 'application/json' }
+        });
       }
-      console.log(`[ai-generate-text] Pro subscription validated`);
+
+      console.log(`[ai-generate-text] Premium subscription validated - tier: ${entitlement?.tier}`);
+      userEntitlement = entitlement;
     }
 
-    // Check and consume quota
-    console.log(`[ai-generate-text] Checking and consuming quota: user=${hashUserId(userId)}, feature=${feature}, cost=${cost}`);
-    const { data: quotaResult, error: quotaError } = await supabase.rpc(
-      "check_and_consume_usage",
-      {
-        p_user_id: userId,
-        p_feature: feature,
-        p_cost: cost,
+    // Check and consume quota (skip for unlimited users)
+    let quotaResult: any = null;
+    if (userEntitlement && isUnlimited(userEntitlement.tier)) {
+      console.log(`[ai-generate-text] Unlimited tier - skipping quota check`);
+      quotaResult = {
+        ok: true,
+        feature: feature,
+        recipes_remaining: null,
+        images_remaining: null, // unified quota, so always null
+        exhausted: false,
+        period_end: userEntitlement.current_period_end
+      };
+    } else {
+      console.log(`[ai-generate-text] Checking and consuming quota: user=${hashUserId(userId)}, feature=${feature}, cost=${cost}`);
+      const { data, error: quotaError } = await supabase.rpc(
+        "check_and_consume_usage",
+        {
+          p_user_id: userId,
+          p_feature: feature,
+          p_cost: cost,
+          p_return_extended: true,
+        }
+      );
+
+      if (quotaError) {
+        console.error(`[ai-generate-text] Quota check error:`, quotaError);
+        return new Response(JSON.stringify({ error: "quota_check_failed" }), {
+          status: 500,
+          headers: { "Content-Type": "application/json" }
+        });
       }
-    );
 
-    console.log(`[ai-generate-text] Quota check result: error=${!!quotaError}, result=${quotaResult}`);
-    if (quotaError) {
-      console.error(`[ai-generate-text] Quota check error:`, quotaError);
-      return new Response("Quota check failed", { status: 500 });
-    }
+      quotaResult = data;
+      console.log(`[ai-generate-text] Quota check result: ${JSON.stringify(quotaResult)}`);
 
-    if (!quotaResult) {
-      console.log(`[ai-generate-text] Quota exceeded - returning 402`);
-      // Quota exceeded
-      return new Response("Quota exceeded", { status: 402 });
+      if (!quotaResult.ok) {
+        console.log(`[ai-generate-text] Quota exhausted - returning 402`);
+
+        // Log quota block event
+        console.info(
+          JSON.stringify({
+            ev: "generation_blocked_quota",
+            uid: hashUserId(userId),
+            feature,
+            tier: userEntitlement?.tier || 'free',
+            timestamp: new Date().toISOString(),
+          })
+        );
+
+        return new Response(JSON.stringify({
+          error: "quota_exhausted",
+          feature: feature
+        }), {
+          status: 402,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
     }
-    console.log(`[ai-generate-text] Quota check passed`);
 
     // Call Gemini API with provider key
     console.log(`[ai-generate-text] Calling Gemini API`);
-    const geminiUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent?key=" +
-      (GEMINI_API_KEY ? "[REDACTED]" : "MISSING");
-
     console.log(`[ai-generate-text] Gemini API key present: ${!!GEMINI_API_KEY}`);
     console.log(`[ai-generate-text] Payload size: ${JSON.stringify(payload).length} chars`);
 
@@ -276,11 +300,44 @@ Deno.serve(async (req: Request) => {
         ev: "ai_text_generated",
         uid: hashUserId(userId),
         feature,
+        tier: userEntitlement?.tier || 'free',
         timestamp: new Date().toISOString(),
       })
     );
 
-    return new Response(JSON.stringify(result), {
+    // Log quota-aware success
+    console.info(
+      JSON.stringify({
+        ev: "generation_succeeded_with_quota",
+        uid: hashUserId(userId),
+        feature,
+        tier: userEntitlement?.tier || 'free',
+        recipesRemaining: quotaResult.recipes_remaining,
+        imagesRemaining: quotaResult.images_remaining,
+        timestamp: new Date().toISOString(),
+      })
+    );
+
+    // Include quota information in response for UI updates
+    const responseData = {
+      ...result,
+      quota: {
+        tier: userEntitlement?.tier || 'free',
+        recipes: {
+          remaining: quotaResult.recipes_remaining,
+          limit: userEntitlement?.tier === 'unlimited' ? null : userEntitlement?.recipes_quota,
+          unlimited: userEntitlement?.tier === 'unlimited',
+        },
+        images: {
+          remaining: quotaResult.images_remaining,
+          limit: (userEntitlement?.tier === 'unlimited' || userEntitlement?.unlimited_images) ? null : userEntitlement?.images_quota,
+          unlimited: userEntitlement?.tier === 'unlimited' || userEntitlement?.unlimited_images,
+        },
+        periodEnd: quotaResult.period_end,
+      }
+    };
+
+    return new Response(JSON.stringify(responseData), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });

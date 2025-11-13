@@ -216,11 +216,19 @@ export default function GeneratingScreen() {
     };
   }, [isGenerating]);
 
+  // Guard: redirect if no generation is in progress and no current recipe
+  useEffect(() => {
+    if (!isGenerating && !currentRecipe && !error) {
+      // No generation in progress, redirect to cookbook drafts
+      router.replace('/(tabs)/cookbook?tab=drafts');
+    }
+  }, [isGenerating, currentRecipe, error, router]);
+
   // When generation completes, animate to 100%
   useEffect(() => {
     if (!isGenerating && currentRecipe && !error && !hasCompletedRef.current) {
       hasCompletedRef.current = true;
-      
+
       // Clean up time-based interval
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
@@ -237,9 +245,9 @@ export default function GeneratingScreen() {
       }).start(() => {
         // Redirect after animation completes
         setTimeout(() => {
-          // Navigate to cookbook for remixes, otherwise to recipe detail
+          // Navigate to cookbook drafts for remixes, otherwise to recipe detail
           if (originalRecipeId) {
-            router.replace('/(tabs)/cookbook');
+            router.replace('/(tabs)/cookbook?tab=drafts');
           } else {
             router.replace('/recipe/current');
           }

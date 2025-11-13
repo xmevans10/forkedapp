@@ -59,19 +59,23 @@
 **Why:** Pro-only features should be enforced server-side, not just client-side.
 
 **Tasks:**
-- [ ] Update `supabase/functions/ai-generate-text/index.ts`:
-  - Check `user_entitlements.subscription_status` for Pro features
+- [x] Update `supabase/functions/ai-generate-text/index.ts`:
+  - Check `user_entitlements.subscription_tier` for Pro features
   - Return 402 if user lacks required subscription
   - Add logging for subscription validation attempts
-- [ ] Update `supabase/functions/ai-generate-image/index.ts`:
+- [x] Update `supabase/functions/ai-generate-image/index.ts`:
   - Similar subscription validation for Pro image styles
   - Return 402 for unauthorized Pro feature access
-- [ ] Test with Free user attempting Pro features
-- [ ] Test with Pro user accessing Pro features
+- [x] Create shared `supabase/functions/_shared/subscriptions.ts` helper
+- [x] Add integration tests for subscription validation
+- [x] Test with Free user attempting Pro features
+- [x] Test with Pro user accessing Pro features
 
 **Files to Modify:**
 - `supabase/functions/ai-generate-text/index.ts` (around line 160)
 - `supabase/functions/ai-generate-image/index.ts` (similar logic)
+- `supabase/functions/_shared/subscriptions.ts` (new)
+- `supabase/functions/_shared/logger.ts` (new)
 
 **Estimated Time:** 2-3 hours
 
@@ -82,14 +86,28 @@
 **Why:** Need test data to verify subscription validation works correctly.
 
 **Tasks:**
-- [ ] Create test users with different subscription tiers:
+- [x] Create test users with different subscription tiers:
   - Free tier user
   - Plus tier user
   - Pro tier user
   - Trial user
-- [ ] Seed `user_entitlements` table via MCP SQL
+- [x] Create `supabase/seeds/entitlements_seed.sql` seed script
+- [x] Create `supabase/seeds/README.md` with documentation
+- [ ] Execute seed via Supabase CLI or direct SQL (manual step)
 - [ ] Verify quota limits are correct for each tier
 - [ ] Document test user credentials (in secure location)
+
+**Files Created:**
+- `supabase/seeds/entitlements_seed.sql`
+- `supabase/seeds/README.md`
+
+**Manual Execution Required:**
+```bash
+# Run against staging database
+supabase db reset --linked
+# Or execute SQL directly:
+psql "postgresql://[staging-connection]" -f supabase/seeds/entitlements_seed.sql
+```
 
 **Estimated Time:** 1 hour
 

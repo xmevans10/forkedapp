@@ -12,7 +12,7 @@ import {
 import { useAuthStore } from '@stores/authStore';
 import { logTelemetry } from '@utils/telemetry';
 import { log } from '../../../lib/logger';
-import { type RecipeGenerationError } from '../../../lib/errors/recipe-generation';
+import { type RecipeGenerationError, isRecipeGenerationError, extractRetryAfterSeconds } from '../../../lib/errors/recipe-generation';
 
 const GENERATION_STEPS = ['Preparing ingredients...', 'Cooking...', 'Plating...', 'Taking photo...'];
 
@@ -27,6 +27,8 @@ interface GenerationState {
   imageSkipReason: string | null;
   imageRetryTime: number | null;
   error: string | null;
+  quotaExceeded: { title: string; body: string; retryAfterSeconds?: number } | null;
+  rateLimited: { title: string; body: string; retryAfterSeconds?: number } | null;
 }
 
 interface GenerationActions {
@@ -37,6 +39,9 @@ interface GenerationActions {
   clearError: () => void;
   setGenerationProgress: (progress: number, step: string) => void;
   saveGeneratedRecipe: (recipe: GeneratedRecipe) => void;
+  // Selectors
+  selectQuotaExceeded: () => GenerationState['quotaExceeded'];
+  selectRateLimited: () => GenerationState['rateLimited'];
 }
 
 export type GenerationSlice = GenerationState & GenerationActions;
@@ -57,6 +62,8 @@ export function createGenerationSlice(
     imageSkipReason: null,
     imageRetryTime: null,
     error: null,
+    quotaExceeded: null,
+    rateLimited: null,
 
     // Actions
     generateRecipe: async (options: RecipeGenerationOptions) => {
@@ -65,6 +72,8 @@ export function createGenerationSlice(
         generationProgress: 0,
         generationStep: GENERATION_STEPS[0],
         error: null,
+        quotaExceeded: null,
+        rateLimited: null,
         imageSkipped: false,
         imageSkipReason: null,
         imageRetryTime: null,
@@ -85,6 +94,9 @@ export function createGenerationSlice(
           currentRecipe: recipe,
           generationProgress: 40,
           generationStep: GENERATION_STEPS[1],
+          error: null,
+          quotaExceeded: null,
+          rateLimited: null,
         });
 
         // Step 2: Enhance image prompt (40-60% progress)
@@ -124,6 +136,9 @@ export function createGenerationSlice(
           generationProgress: 100,
           generationStep: 'Recipe generated successfully!',
           isGenerating: false,
+          error: null,
+          quotaExceeded: null,
+          rateLimited: null,
           imageSkipped,
           imageSkipReason,
           imageRetryTime,
@@ -145,7 +160,7 @@ export function createGenerationSlice(
         let errorStatus: number | undefined;
 
         // If it's a RecipeGenerationError, use its user-friendly message directly
-        if (error && typeof error === 'object' && 'code' in error) {
+        if (isRecipeGenerationError(error)) {
           const recipeError = error as RecipeGenerationError;
           errorStatus = recipeError.status;
           errorMessage = recipeError.message; // Already user-friendly from error creation
@@ -153,24 +168,55 @@ export function createGenerationSlice(
           errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
           errorStatus = e?.status ?? 500;
         }
-        
-        log.error('Recipe generation failed', { 
-          errorMessage, 
+
+        log.error('Recipe generation failed', {
+          errorMessage,
           errorStatus,
           error: error instanceof Error ? error : String(error),
         });
-        
+
+        // Set specific states for quota/rate limit errors
+        if (errorStatus === 402) {
+          set({
+            quotaExceeded: {
+              title: 'Upgrade to Premium',
+              body: 'You\'ve reached your free recipe limit. Upgrade to Premium to unlock unlimited recipes.',
+              retryAfterSeconds: undefined,
+            },
+            error: null,
+            isGenerating: false,
+            generationProgress: 0,
+            generationStep: '',
+          });
+        } else if (errorStatus === 429) {
+          const retryAfterSeconds = extractRetryAfterSeconds(error);
+          set({
+            rateLimited: {
+              title: 'Rate Limited',
+              body: `You're generating too fast. Try again ${retryAfterSeconds ? `in ${Math.ceil(retryAfterSeconds / 60)} minutes` : 'in a minute'}.`,
+              retryAfterSeconds,
+            },
+            error: null,
+            isGenerating: false,
+            generationProgress: 0,
+            generationStep: '',
+          });
+        } else {
+          // Other errors
+          set({
+            error: errorMessage,
+            quotaExceeded: null,
+            rateLimited: null,
+            isGenerating: false,
+            generationProgress: 0,
+            generationStep: '',
+          });
+        }
+
         // Propagate error with status for UI handling (402/429)
         const errorWithStatus = new Error(errorMessage) as any;
         errorWithStatus.status = errorStatus;
-        
-        set({
-          error: errorMessage,
-          isGenerating: false,
-          generationProgress: 0,
-          generationStep: '',
-        });
-        
+
         throw errorWithStatus;
       }
     },
@@ -182,6 +228,8 @@ export function createGenerationSlice(
         generationStep: GENERATION_STEPS[0],
         originalRecipeId: options.originalRecipeId || null,
         error: null,
+        quotaExceeded: null,
+        rateLimited: null,
         imageSkipped: false,
         imageSkipReason: null,
         imageRetryTime: null,
@@ -202,6 +250,9 @@ export function createGenerationSlice(
           currentRecipe: recipe,
           generationProgress: 40,
           generationStep: GENERATION_STEPS[1],
+          error: null,
+          quotaExceeded: null,
+          rateLimited: null,
         });
 
         // Step 2: Enhance image prompt (40-60% progress)
@@ -251,6 +302,9 @@ export function createGenerationSlice(
           generationProgress: 100,
           generationStep: 'Recipe generated successfully!',
           isGenerating: false,
+          error: null,
+          quotaExceeded: null,
+          rateLimited: null,
           originalRecipeId: null, // Clear after successful generation
           imageSkipped,
           imageSkipReason,
@@ -325,7 +379,7 @@ export function createGenerationSlice(
         let errorStatus: number | undefined;
 
         // If it's a RecipeGenerationError, use its user-friendly message directly
-        if (error && typeof error === 'object' && 'code' in error) {
+        if (isRecipeGenerationError(error)) {
           const recipeError = error as RecipeGenerationError;
           errorStatus = recipeError.status;
           errorMessage = recipeError.message; // Already user-friendly from error creation
@@ -333,25 +387,58 @@ export function createGenerationSlice(
           errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
           errorStatus = e?.status ?? 500;
         }
-        
-        log.error('Recipe generation failed', { 
-          errorMessage, 
+
+        log.error('Recipe generation failed', {
+          errorMessage,
           errorStatus,
           error: error instanceof Error ? error : String(error),
         });
-        
+
+        // Set specific states for quota/rate limit errors
+        if (errorStatus === 402) {
+          set({
+            quotaExceeded: {
+              title: 'Upgrade to Premium',
+              body: 'You\'ve reached your free recipe limit. Upgrade to Premium to unlock unlimited recipes.',
+              retryAfterSeconds: undefined,
+            },
+            error: null,
+            isGenerating: false,
+            originalRecipeId: null, // Clear on error
+            generationProgress: 0,
+            generationStep: '',
+          });
+        } else if (errorStatus === 429) {
+          const retryAfterSeconds = extractRetryAfterSeconds(error);
+          set({
+            rateLimited: {
+              title: 'Rate Limited',
+              body: `You're generating too fast. Try again ${retryAfterSeconds ? `in ${Math.ceil(retryAfterSeconds / 60)} minutes` : 'in a minute'}.`,
+              retryAfterSeconds,
+            },
+            error: null,
+            isGenerating: false,
+            originalRecipeId: null, // Clear on error
+            generationProgress: 0,
+            generationStep: '',
+          });
+        } else {
+          // Other errors
+          set({
+            error: errorMessage,
+            quotaExceeded: null,
+            rateLimited: null,
+            isGenerating: false,
+            originalRecipeId: null, // Clear on error
+            generationProgress: 0,
+            generationStep: '',
+          });
+        }
+
         // Propagate error with status for UI handling (402/429)
         const errorWithStatus = new Error(errorMessage) as any;
         errorWithStatus.status = errorStatus;
-        
-        set({
-          error: errorMessage,
-          isGenerating: false,
-          originalRecipeId: null, // Clear on error
-          generationProgress: 0,
-          generationStep: '',
-        });
-        
+
         throw errorWithStatus;
       }
     },
@@ -421,7 +508,7 @@ export function createGenerationSlice(
     },
 
     clearError: () => {
-      set({ error: null });
+      set({ error: null, quotaExceeded: null, rateLimited: null });
     },
 
     setGenerationProgress: (progress: number, step: string) => {
@@ -436,6 +523,10 @@ export function createGenerationSlice(
       const updatedRecipes = [recipe, ...generatedRecipes.slice(0, 9)]; // Keep only last 10
       set({ generatedRecipes: updatedRecipes });
     },
+
+    // Selectors
+    selectQuotaExceeded: () => get().quotaExceeded,
+    selectRateLimited: () => get().rateLimited,
   };
 }
 

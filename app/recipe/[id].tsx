@@ -70,7 +70,7 @@ export default function RecipeDetailScreen() {
   useEffect(() => {
     if (wasGeneratingRemix && !isGenerating && currentRecipe) {
       setWasGeneratingRemix(false);
-      router.push('/(tabs)/cookbook');
+      router.push('/(tabs)/cookbook?tab=drafts');
     }
   }, [isGenerating, currentRecipe, wasGeneratingRemix, router]);
 
@@ -105,15 +105,15 @@ export default function RecipeDetailScreen() {
   const isOwner = user?.id === recipe.user_id;
 
   const handleBack = () => {
-    // If viewing a finished recipe from generation, navigate to cookbook instead of going back
+    // If viewing a finished recipe from generation, navigate to cookbook drafts instead of going back
     if (id === 'current' && !isGenerating && currentRecipe) {
-      router.replace('/(tabs)/cookbook');
+      router.replace('/(tabs)/cookbook?tab=drafts');
       return;
     }
-    
-    // If this is a remix and user is the owner, navigate to cookbook
+
+    // If this is a remix and user is the owner, navigate to cookbook drafts
     if (isRemix && isOwner) {
-      router.push('/(tabs)/cookbook');
+      router.push('/(tabs)/cookbook?tab=drafts');
     } else {
       router.back();
     }
@@ -249,7 +249,7 @@ export default function RecipeDetailScreen() {
             display_name: recipe.authorName,
             avatar_url: recipe.authorAvatarUrl,
           }}
-          onAuthorPress={() => recipe.author !== 'you' && router.push(`/user/${recipe.author}`)}
+          onAuthorPress={() => router.push(`/user/${recipe.author}`)}
         />
 
         {/* Metadata - Times, servings */}
@@ -450,12 +450,13 @@ export default function RecipeDetailScreen() {
         isLoading={isLoadingComments}
         currentUserId={user?.id}
         userAvatarUrl={user?.avatar_url}
+        userDisplayName={user?.display_name || user?.username}
         onDelete={async (cId) => {
           await deleteComment(cId, user!.id);
           await loadComments();
         }}
-        onCreate={async (text) => {
-          await createComment(recipe.id, user!.id, text);
+        onCreate={async (text, parentCommentId) => {
+          await createComment(recipe.id, text, parentCommentId);
           await loadComments();
         }}
         onRefresh={loadComments}

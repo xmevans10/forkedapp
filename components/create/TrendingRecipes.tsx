@@ -119,6 +119,7 @@ export const TrendingRecipes: React.FC<TrendingRecipesProps> = ({ recipes, onRef
         keyExtractor={(item) => item.id}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.listContent}
+        contentInsetAdjustmentBehavior="never"
         snapToInterval={292} // card width (280) + gap (12)
         decelerationRate="fast"
         snapToAlignment="start"
@@ -130,16 +131,17 @@ export const TrendingRecipes: React.FC<TrendingRecipesProps> = ({ recipes, onRef
 
 const styles = StyleSheet.create({
   container: {
-    marginTop: 8,
+    marginTop: 0,
     paddingHorizontal: -16,
     marginHorizontal: -16,
+    marginBottom: 0,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    marginBottom: 16,
+    marginBottom: 12,
   },
   refreshButton: {
     padding: 8,
@@ -148,6 +150,6 @@ const styles = StyleSheet.create({
   listContent: {
     gap: 12,
     paddingHorizontal: 16,
-    paddingBottom: 60,
+    paddingBottom: 0,
   },
 });

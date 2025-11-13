@@ -1,17 +1,19 @@
 import { View, ScrollView, TouchableOpacity, Alert, TextInput, Modal, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Text } from '@components/base';
+import { Text, UsageIndicator } from '@components/base';
 import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { deleteAccount } from '@services/auth';
 import { useState, useEffect } from 'react';
+import { useQuotaState } from '@hooks/useQuotaState';
 import { logTelemetry } from '@utils/telemetry';
 
 export default function AccountSettingsScreen() {
   const { colors } = useTheme();
   const { signOut, user, isTrial, subscriptionExpiry } = useAuthStore();
+  const { usage } = useQuotaState();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
@@ -115,6 +117,15 @@ export default function AccountSettingsScreen() {
                   </View>
                 </View>
               </>
+            )}
+
+            {/* Usage Indicator */}
+            {usage && (
+              <UsageIndicator
+                data={usage}
+                compact={false}
+                showPeriodEnd={true}
+              />
             )}
 
             <Text size="sm" weight="bold" style={{ color: colors.textSecondary, marginBottom: 8, marginTop: 8, textTransform: 'uppercase' }}>

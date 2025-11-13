@@ -115,7 +115,7 @@ export function generatePushNotificationPayload(notification: Notification): { t
 }
 
 /**
- * Create a new notification
+ * Create a new notification using secure RPC
  */
 export async function createNotification(notification: NotificationInsert): Promise<Notification | null> {
   try {
@@ -124,28 +124,41 @@ export async function createNotification(notification: NotificationInsert): Prom
       return null;
     }
 
+    // Call the secure RPC function
     const { data, error } = await supabase
-      .from('notifications')
-      .insert([notification])
-      .select(`
-        *,
-        actor:users!actor_id(username, display_name, avatar_url),
-        recipe:recipes!recipe_id(title)
-      `)
-      .single();
+      .rpc('create_notification_secure', {
+        p_user_id: notification.user_id,
+        p_type: notification.type,
+        p_actor_id: notification.actor_id,
+        p_recipe_id: notification.recipe_id,
+        p_comment_id: notification.comment_id,
+      });
 
     if (error) {
       console.error('Error creating notification:', error);
       throw new Error(error.message);
     }
 
-    // Transform the response to match our interface
+    if (!data) {
+      // RPC returned null (likely self-action filtered out)
+      return null;
+    }
+
+    // Transform the RPC response to match our Notification interface
     const transformedNotification: Notification = {
-      ...data,
-      actor_username: data.actor?.username,
-      actor_display_name: data.actor?.display_name,
-      actor_avatar_url: data.actor?.avatar_url,
-      recipe_title: data.recipe?.title,
+      id: data.id,
+      user_id: data.user_id,
+      type: data.type,
+      actor_id: data.actor_id,
+      recipe_id: data.recipe_id,
+      comment_id: data.comment_id,
+      is_read: data.is_read,
+      created_at: data.created_at,
+      updated_at: data.updated_at,
+      actor_username: data.actor_username,
+      actor_display_name: data.actor_display_name,
+      actor_avatar_url: data.actor_avatar_url,
+      recipe_title: data.recipe_title,
     };
 
     // Send push notification if enabled

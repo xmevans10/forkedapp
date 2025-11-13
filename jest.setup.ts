@@ -234,3 +234,19 @@ jest.mock('@shopify/react-native-skia', () => {
     Circle: jest.fn().mockImplementation((props) => React.createElement(View, props)),
   };
 });
+
+// Mock react-native-safe-area-context
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaProvider: jest.fn().mockImplementation(({ children }) => children),
+  SafeAreaView: jest.fn().mockImplementation(({ children }) => children),
+  useSafeAreaInsets: jest.fn(() => ({ top: 0, bottom: 0, left: 0, right: 0 })),
+}));
+
+// Mock expo-superwall
+jest.mock('expo-superwall', () => ({
+  usePlacement: jest.fn(() => ({
+    registerPlacement: jest.fn().mockResolvedValue(undefined),
+  })),
+  SuperwallProvider: jest.fn().mockImplementation(({ children }) => children),
+}));
+

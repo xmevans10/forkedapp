@@ -3,6 +3,7 @@ import Animated, { useAnimatedStyle, withSpring, withTiming } from 'react-native
 import { RecipeCard } from '@components/recipe';
 import { Checkbox } from '@components/base';
 import { useTheme } from '@contexts';
+import { useAuthStore } from '@stores/authStore';
 import { spacing } from '@constants';
 import type { Recipe as RecipeCardRecipe } from '@components/recipe/RecipeCard';
 import type { Recipe } from '@types';
@@ -31,6 +32,7 @@ export function SelectableRecipeCard({
   selectionMode,
 }: SelectableRecipeCardProps) {
   const { colors } = useTheme();
+  const { user } = useAuthStore();
 
   // Convert Recipe to RecipeCard format
   const recipeCardData: RecipeCardRecipe = {
@@ -38,9 +40,9 @@ export function SelectableRecipeCard({
     title: recipe.title,
     description: recipe.description || '',
     imageUrl: recipe.image_url || undefined,
-    authorName: 'You',
-    author: 'you',
-    authorAvatarUrl: undefined,
+    authorName: user?.display_name || user?.username || 'You',
+    author: user?.username || 'you',
+    authorAvatarUrl: user?.avatar_url,
     prepTime: recipe.prep_time || 0,
     cookTime: recipe.cook_time || 0,
     timeMinutes: (recipe.prep_time || 0) + (recipe.cook_time || 0),

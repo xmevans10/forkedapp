@@ -45,6 +45,11 @@ export function logTelemetry(event: string, data?: Record<string, any>) {
  * - push_notification_permission_granted: User granted push permission
  * - push_notification_permission_denied: User denied push permission
  * - push_notification_opened: User opened app via push notification
+ * - usage_status_viewed: User viewed their usage status
+ * - paywall_shown_unlimited: Unlimited paywall was displayed
+ * - upgrade_clicked_unlimited: User clicked upgrade to unlimited
+ * - generation_blocked_quota: Generation was blocked due to quota limits
+ * - generation_succeeded_with_quota: Generation succeeded and returned quota info
  */
 
 /**

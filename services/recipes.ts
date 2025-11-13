@@ -244,12 +244,16 @@ export async function bulkPublishRecipes(recipeIds: string[]): Promise<{ success
  */
 export async function likeRecipe(recipeId: string, userId: string): Promise<boolean> {
   try {
+    console.log('[likeRecipe] Starting like for recipe:', recipeId, 'user:', userId);
+
     // Validate UUIDs to prevent database errors with seed recipe IDs
     if (!isValidUUID(recipeId) || !isValidUUID(userId)) {
+      console.error('[likeRecipe] Invalid UUIDs:', { recipeId, userId });
       return false;
     }
 
     // Get recipe owner for notification
+    console.log('[likeRecipe] Fetching recipe owner...');
     const { data: recipe, error: recipeError } = await supabase
       .from('recipes')
       .select('user_id')
@@ -257,31 +261,51 @@ export async function likeRecipe(recipeId: string, userId: string): Promise<bool
       .single();
 
     if (recipeError) {
-      console.error('Error fetching recipe for notification:', recipeError);
+      console.error('[likeRecipe] Error fetching recipe:', recipeError);
+    } else {
+      console.log('[likeRecipe] Recipe owner:', recipe?.user_id);
     }
 
-    const { error } = await supabase
+    console.log('[likeRecipe] Inserting like into database...');
+    const { data: likeData, error } = await supabase
       .from('likes')
-      .insert([{ recipe_id: recipeId, user_id: userId }]);
+      .insert([{ recipe_id: recipeId, user_id: userId }])
+      .select();
 
     if (error) {
-      console.error('Error liking recipe:', error);
+      console.error('[likeRecipe] Error inserting like:', error);
+      console.error('[likeRecipe] Error details:', {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint
+      });
       throw new Error(error.message);
     }
+    console.log('[likeRecipe] Like inserted successfully:', likeData);
 
     // Create notification for recipe owner
     if (recipe?.user_id && recipe.user_id !== userId) {
-      await createNotification({
+      console.log('[likeRecipe] Creating notification for recipe owner:', recipe.user_id);
+      const notificationResult = await createNotification({
         user_id: recipe.user_id,
         type: 'like',
         actor_id: userId,
         recipe_id: recipeId,
       });
+      console.log('[likeRecipe] Notification creation result:', notificationResult);
+    } else {
+      console.log('[likeRecipe] Skipping notification (own recipe or no owner)');
     }
 
+    console.log('[likeRecipe] Like operation completed successfully');
     return true;
   } catch (error) {
-    console.error('likeRecipe failed:', error);
+    console.error('[likeRecipe] Failed:', error);
+    console.error('[likeRecipe] Error details:', {
+      message: error.message,
+      stack: error.stack
+    });
     return false;
   }
 }

@@ -127,7 +127,7 @@ export function useRecipeModalData({
     }
 
     try {
-      const { error } = await createComment(recipe.id, userId, text);
+      const { error } = await createComment(recipe.id, text);
       if (error) {
         Alert.alert('Error', 'Failed to post comment. Please try again.');
       } else {
