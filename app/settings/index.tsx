@@ -1,31 +1,16 @@
-import { View, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { View, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Text, UsageIndicator } from '@components/base';
+import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { usePlacement } from 'expo-superwall';
 import { useAuthStore } from '@stores/authStore';
-import { useState, useEffect } from 'react';
-import { useQuotaState } from '@hooks/useQuotaState';
 
 export default function SettingsIndexScreen() {
   const { colors } = useTheme();
-  const { isPro, isTrial, subscriptionExpiry, signOut } = useAuthStore();
+  const { isPro } = useAuthStore();
   const { registerPlacement } = usePlacement();
-  const { usage } = useQuotaState();
-  const [trialDaysRemaining, setTrialDaysRemaining] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (isTrial && subscriptionExpiry) {
-      const now = Date.now();
-      const expiry = subscriptionExpiry.getTime();
-      const daysRemaining = Math.ceil((expiry - now) / (1000 * 60 * 60 * 24));
-      setTrialDaysRemaining(Math.max(0, daysRemaining));
-    } else {
-      setTrialDaysRemaining(null);
-    }
-  }, [isTrial, subscriptionExpiry]);
 
   const handleBack = () => {
     router.back();
@@ -50,17 +35,6 @@ export default function SettingsIndexScreen() {
 
         <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
           <View style={{ paddingHorizontal: 20 }}>
-            {/* Usage Status */}
-            {usage && (
-              <View style={{ marginTop: 16, marginBottom: 20 }}>
-                <UsageIndicator
-                  data={usage}
-                  compact={false}
-                  showPeriodEnd={true}
-                />
-              </View>
-            )}
-
             {/* Premium Section */}
             {!isPro && (
               <>
@@ -80,44 +54,6 @@ export default function SettingsIndexScreen() {
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={colors.brandPrimaryDark} />
                 </TouchableOpacity>
-              </>
-            )}
-
-            {/* Trial Status Section */}
-            {isTrial && trialDaysRemaining !== null && (
-              <>
-                <Text size="sm" weight="bold" style={{ color: colors.textSecondary, marginBottom: 8, marginTop: 8, textTransform: 'uppercase' }}>
-                  subscription
-                </Text>
-                
-                <View
-                  style={{ 
-                    flexDirection: 'row', 
-                    alignItems: 'center', 
-                    justifyContent: 'space-between', 
-                    paddingVertical: 16, 
-                    paddingHorizontal: 16, 
-                    backgroundColor: colors.brandPrimaryLight, 
-                    borderRadius: 8, 
-                    marginBottom: 12 
-                  }}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Ionicons name="time-outline" size={20} color={colors.brandPrimaryDark} style={{ marginRight: 12 }} />
-                    <View>
-                      <Text size="sm" weight="bold" style={{ color: colors.brandPrimaryDark }}>
-                        free trial
-                      </Text>
-                      <Text size="xs" style={{ color: colors.brandPrimaryDark, marginTop: 4, opacity: 0.8 }}>
-                        {trialDaysRemaining === 0 
-                          ? 'trial ending today' 
-                          : trialDaysRemaining === 1 
-                          ? '1 day remaining' 
-                          : `${trialDaysRemaining} days remaining`}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
               </>
             )}
 
@@ -232,31 +168,6 @@ export default function SettingsIndexScreen() {
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
-            </TouchableOpacity>
-
-            {/* Account Section */}
-            <Text size="sm" weight="bold" style={{ color: colors.textSecondary, marginBottom: 8, marginTop: 16, textTransform: 'uppercase' }}>
-              account
-            </Text>
-            
-            {/* Sign Out */}
-            <TouchableOpacity
-              style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.backgroundSecondary, borderRadius: 8, marginBottom: 12 }}
-              onPress={() => {
-                Alert.alert(
-                  'Sign Out',
-                  'Are you sure you want to sign out?',
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Sign Out', style: 'destructive', onPress: signOut }
-                  ]
-                );
-              }}
-            >
-              <Ionicons name="log-out-outline" size={20} color={colors.error} style={{ marginRight: 12 }} />
-              <Text size="sm" weight="bold" style={{ color: colors.error }}>
-                Sign Out
-              </Text>
             </TouchableOpacity>
 
             {/* Test Onboarding (Dev Only) */}

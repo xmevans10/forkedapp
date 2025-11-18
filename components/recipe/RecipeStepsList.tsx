@@ -3,12 +3,15 @@ import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { LottieCheckbox } from './LottieCheckbox';
+import { Ionicons } from '@expo/vector-icons';
+import { recipeTokens } from '@constants/recipeTokens';
 
 interface RecipeStepsListProps {
   steps: string[];
   isInCookbook: boolean;
   checkedItems: Set<number>;
   onToggle: (index: number) => void;
+  onStartCooking?: () => void;
 }
 
 export function RecipeStepsList({
@@ -16,6 +19,7 @@ export function RecipeStepsList({
   isInCookbook,
   checkedItems,
   onToggle,
+  onStartCooking,
 }: RecipeStepsListProps) {
   const { colors } = useTheme();
 
@@ -74,6 +78,23 @@ export function RecipeStepsList({
           </View>
         )
       )}
+
+      {onStartCooking && (
+        <View style={styles.startCookingContainer}>
+          <TouchableOpacity
+            onPress={onStartCooking}
+            style={[styles.startCookingButton, { backgroundColor: colors.accentPrimary }]}
+            accessibilityRole="button"
+            accessibilityLabel="start cooking mode"
+            accessibilityHint="opens step-by-step cooking guide"
+          >
+            <Ionicons name="restaurant" size={20} color={colors.background} />
+            <Text size="base" weight="semibold" style={{ color: colors.background, marginLeft: 8 }}>
+              start cooking
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </View>
   );
 }
@@ -90,8 +111,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: 12,
   },
+  startCookingContainer: {
+    paddingHorizontal: 24,
+    paddingVertical: 16,
+  },
+  startCookingButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: recipeTokens.radius.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
 });
-
-
 
 

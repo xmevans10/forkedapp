@@ -5,45 +5,85 @@ import {
   TouchableOpacity,
   StyleSheet,
   Dimensions,
-  PanGestureHandler,
-  State,
   ScrollView,
-  Pressable,
   Animated,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PanGestureHandler, State } from 'react-native-gesture-handler';
+import type { PanGestureHandlerStateChangeEvent } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { Text } from '@components/base';
+import { TimerCard } from './TimerCard';
 import { useTheme } from '@contexts';
+import { useRecipeStore } from '@stores';
 import { recipeTokens } from '@constants/recipeTokens';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 const SHEET_HEIGHT = SCREEN_HEIGHT * 0.7;
 const HEADER_HEIGHT = 60;
-const FOOTER_HEIGHT = 80;
+const MIN_FOOTER_HEIGHT = 140;
 
 interface CookingStepperSheetProps {
   visible: boolean;
   onClose: () => void;
-  steps: string[];
-  ingredients: string[];
-  recipeTitle: string;
-  initialStep?: number;
+  steps?: string[]; // Optional, will prefer store data
+  ingredients?: string[]; // Optional, will prefer store data
+  recipeTitle?: string; // Optional, will prefer store data
+  recipeId?: string; // For session verification
 }
 
 export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
   visible,
   onClose,
-  steps,
-  ingredients,
-  recipeTitle,
-  initialStep = 0,
+  steps: propSteps,
+  ingredients: propIngredients,
+  recipeTitle: propRecipeTitle,
+  recipeId,
 }) => {
   const { colors } = useTheme();
-  const [currentStep, setCurrentStep] = useState(initialStep);
-  const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
-  const [showIngredients, setShowIngredients] = useState(false);
+  const insets = useSafeAreaInsets();
+  const [, setTick] = useState(0); // For triggering timer UI updates without tracking value
+
+  // Store selectors
+  const stepIndex = useRecipeStore((s) => s.stepIndex);
+  const rawSteps = useRecipeStore((s) => s.steps);
+  const recipeName = useRecipeStore((s) => s.recipeName);
+  const ingredientChecklist = useRecipeStore((s) => s.ingredientChecklist);
+  const sessionStatus = useRecipeStore((s) => s.sessionStatus);
+  const storeRecipeId = useRecipeStore((s) => s.recipeId);
+
+  // Timer selectors
+  const currentStepId = useRecipeStore((s) => s.steps[stepIndex]?.id);
+  const stepTimer = useRecipeStore((s) => currentStepId ? s.getTimersForStep(currentStepId)[0] : undefined);
+  const remainingMs = useRecipeStore((s) => stepTimer ? s.getTimerRemainingMs(stepTimer.id) : 0);
+
+  // Store actions
+  const advanceStep = useRecipeStore((s) => s.advanceStep);
+  const goToStep = useRecipeStore((s) => s.goToStep);
+  const completeCurrentStep = useRecipeStore((s) => s.completeCurrentStep);
+  const undoStep = useRecipeStore((s) => s.undoStep);
+  const toggleChecklist = useRecipeStore((s) => s.toggleChecklist);
+  const startTimer = useRecipeStore((s) => s.startTimer);
+  const pauseTimer = useRecipeStore((s) => s.pauseTimer);
+  const resumeTimer = useRecipeStore((s) => s.resumeTimer);
+  const resetTimer = useRecipeStore((s) => s.resetTimer);
+  const updateStepStatus = useRecipeStore((s) => s.updateStepStatus);
+  const markSessionCompleted = useRecipeStore((s) => s.markSessionCompleted);
+
+  // Use store data when available, fall back to props
+  const fallbackSteps = (propSteps || []).map((text, index) => ({
+    id: `fallback_step_${index}`,
+    text,
+    status: 'pending' as const,
+  }));
+  const checklistSteps = rawSteps && rawSteps.length > 0 ? rawSteps : fallbackSteps;
+  const displaySteps = checklistSteps.map((step) => step.text);
+  const displayRecipeTitle = recipeName || propRecipeTitle || 'Recipe';
+  const displayIngredients = (propIngredients && propIngredients.length > 0)
+    ? propIngredients
+    : Object.keys(ingredientChecklist);
   
   // Animation values
   const translateY = useRef(new Animated.Value(SHEET_HEIGHT)).current;
@@ -85,13 +125,24 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
     }
   }, [visible, translateY, opacity]);
 
-  // Reset to initial step when opened
+  // Session validation - close if session doesn't match
   useEffect(() => {
-    if (visible) {
-      setCurrentStep(initialStep);
-      setCompletedSteps(new Set());
+    if (visible && recipeId && sessionStatus === 'active' && storeRecipeId !== recipeId) {
+      console.error('CookingStepperSheet: Session recipe ID mismatch, closing');
+      onClose();
     }
-  }, [visible, initialStep]);
+  }, [visible, recipeId, sessionStatus, storeRecipeId, onClose]);
+
+  // Timer countdown updates - trigger UI re-render every second when timer is running
+  useEffect(() => {
+    if (!stepTimer || stepTimer.status !== 'running') return;
+
+    const interval = setInterval(() => {
+      setTick(prev => prev + 1); // Force re-render to update remaining time display
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [stepTimer?.status, stepTimer?.id]);
 
   const handleClose = () => {
     Animated.parallel([
@@ -112,13 +163,13 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
   };
 
   const handlePrevious = () => {
-    if (currentStep > 0) {
+    if (stepIndex > 0) {
       Animated.timing(stepOpacity, {
         toValue: 0,
         duration: 150,
         useNativeDriver: true,
       }).start(() => {
-        setCurrentStep(currentStep - 1);
+        goToStep(stepIndex - 1);
         Animated.timing(stepOpacity, {
           toValue: 1,
           duration: 150,
@@ -130,13 +181,13 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
   };
 
   const handleNext = () => {
-    if (currentStep < steps.length - 1) {
+    if (stepIndex < displaySteps.length - 1) {
       Animated.timing(stepOpacity, {
         toValue: 0,
         duration: 150,
         useNativeDriver: true,
       }).start(() => {
-        setCurrentStep(currentStep + 1);
+        advanceStep();
         Animated.timing(stepOpacity, {
           toValue: 1,
           duration: 150,
@@ -148,23 +199,63 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
   };
 
   const handleCompleteStep = () => {
-    const newCompleted = new Set(completedSteps);
-    if (newCompleted.has(currentStep)) {
-      newCompleted.delete(currentStep);
-    } else {
-      newCompleted.add(currentStep);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (currentStepData) {
+      if (currentStepData.status === 'done') {
+        undoStep();
+      } else {
+        completeCurrentStep();
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
     }
-    setCompletedSteps(newCompleted);
   };
 
-  const handleSwipeDown = () => {
+  // Timer action handlers
+  const handleStartTimer = () => {
+    if (currentStepId && suggestedTime) {
+      const timerId = `timer_${currentStepId}`;
+      const durationMs = suggestedTime * 60 * 1000; // Convert minutes to milliseconds
+      startTimer(timerId, currentStepId, `Step ${stepIndex + 1}`, durationMs);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  };
+
+  const handlePauseTimer = () => {
+    if (stepTimer) {
+      pauseTimer(stepTimer.id);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  };
+
+  const handleResumeTimer = () => {
+    if (stepTimer) {
+      // Resume using dedicated resume action (preserves initialDurationMs)
+      resumeTimer(stepTimer.id);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  };
+
+  const handleResetTimer = () => {
+    if (stepTimer) {
+      resetTimer(stepTimer.id);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  };
+
+
+  const handleRecipeComplete = () => {
+    console.log('[CookingMode] Finish cooking pressed', {
+      recipeId: storeRecipeId,
+      completedSteps: allCompletedSteps,
+      totalSteps: displaySteps.length,
+    });
+    markSessionCompleted({ completionNote: undefined });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     handleClose();
   };
 
   // Gesture handler for swipe down to dismiss
-  const gestureHandler = (event: any) => {
-    if (event.nativeEvent.translationY > 100 || event.nativeEvent.velocityY > 500) {
+  const gestureHandler = (nativeEvent: PanGestureHandlerStateChangeEvent['nativeEvent']) => {
+    if (nativeEvent.translationY > 100 || nativeEvent.velocityY > 500) {
       handleClose();
     }
   };
@@ -182,16 +273,54 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
     opacity: stepOpacity,
   };
 
-  const progress = ((currentStep + 1) / steps.length) * 100;
-  const isCompleted = completedSteps.has(currentStep);
-  const canGoBack = currentStep > 0;
-  const canGoForward = currentStep < steps.length - 1;
-  const allStepsCompleted = completedSteps.size === steps.length;
+  const footerBottomPadding = recipeTokens.spacing.md + insets.bottom;
+
+  // Derive completion status from store
+  const currentStepData = rawSteps[stepIndex];
+  const isCompleted = currentStepData?.status === 'done';
+  const allCompletedSteps = rawSteps.filter(step => step.status === 'done').length;
+
+  const progress = ((stepIndex + 1) / displaySteps.length) * 100;
+  const canGoBack = stepIndex > 0;
+  const canGoForward = stepIndex < displaySteps.length - 1;
+  const allStepsCompleted = allCompletedSteps === displaySteps.length;
+
+  // Log footer state when stepper becomes visible
+  useEffect(() => {
+    if (visible && sessionStatus === 'active') {
+      console.log('[CookingMode] Stepper visible', {
+        recipeId: storeRecipeId,
+        recipeTitle: displayRecipeTitle,
+        currentStep: stepIndex + 1,
+        totalSteps: displaySteps.length,
+        propRecipeId: recipeId,
+        sessionStatus,
+      });
+
+      // Log footer state when stepper becomes visible
+      console.log('[CookingMode] Footer state', {
+        allStepsCompleted,
+        stepIndex,
+        displayStepsLength: displaySteps.length,
+        footerBottomPadding,
+      });
+    }
+  }, [visible, sessionStatus, storeRecipeId, displayRecipeTitle, stepIndex, displaySteps.length, recipeId, allStepsCompleted, footerBottomPadding]);
 
   // Timer detection (simple regex for "X minutes" patterns)
-  const stepText = steps[currentStep] || '';
-  const timerMatch = stepText.match(/(\d+)\s*(?:minutes?|mins?|m)/i);
+  const stepText = displaySteps && Array.isArray(displaySteps) && stepIndex >= 0 && stepIndex < displaySteps.length && typeof displaySteps[stepIndex] === 'string' ? displaySteps[stepIndex] : '';
+  const timerMatch = stepText && typeof stepText === 'string' ? stepText.match(/(\d+)\s*(?:minutes?|mins?|m)/i) : null;
   const suggestedTime = timerMatch ? parseInt(timerMatch[1]) : null;
+
+  if (!visible || sessionStatus !== 'active') {
+    console.log('[CookingMode] CookingStepperSheet not rendering', {
+      visible,
+      sessionStatus,
+      storeRecipeId,
+      propRecipeId: recipeId,
+    });
+    return null;
+  }
 
   return (
     <Modal
@@ -214,9 +343,9 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
       {/* Sheet */}
       <PanGestureHandler
         ref={gestureRef}
-        onHandlerStateChange={({ nativeEvent }) => {
+        onHandlerStateChange={({ nativeEvent }: PanGestureHandlerStateChangeEvent) => {
           if (nativeEvent.state === State.END) {
-            gestureHandler({ nativeEvent });
+            gestureHandler(nativeEvent);
           }
         }}
       >
@@ -226,10 +355,10 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
             <View style={styles.headerTop}>
               <View style={styles.headerLeft}>
                 <Text size="lg" weight="bold" style={{ color: colors.text }}>
-                  {recipeTitle}
+                  {displayRecipeTitle}
                 </Text>
                 <Text size="sm" style={{ color: colors.textSecondary }}>
-                  Step {currentStep + 1} of {steps.length}
+                  Step {stepIndex + 1} of {displaySteps.length}
                 </Text>
               </View>
               <TouchableOpacity
@@ -253,27 +382,45 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
           </View>
 
           {/* Body */}
-          <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={styles.body}
+            contentContainerStyle={styles.bodyContent}
+            showsVerticalScrollIndicator={false}
+          >
             <Animated.View style={stepContentStyle}>
               {/* Step Content */}
               <View style={styles.stepContent}>
                 <Text size="xl" weight="semibold" style={{ color: colors.text, marginBottom: 16 }}>
-                  Step {currentStep + 1}
+                  Step {stepIndex + 1}
                 </Text>
                 
                 <Text size="lg" style={{ color: colors.text, lineHeight: 28 }}>
                   {stepText}
                 </Text>
 
-                {/* Timer Suggestion */}
-                {suggestedTime && (
-                  <View style={[styles.timerSuggestion, { backgroundColor: colors.backgroundSecondary }]}>
-                    <Ionicons name="time-outline" size={20} color={colors.accentPrimary} />
-                    <Text size="sm" weight="medium" style={{ color: colors.accentPrimary, marginLeft: 8 }}>
-                      Suggested time: {suggestedTime} minutes
+                {/* Timer Section */}
+                {stepTimer ? (
+                  <TimerCard
+                    timer={stepTimer}
+                    remainingMs={remainingMs}
+                    onStart={handleStartTimer}
+                    onPause={handlePauseTimer}
+                    onResume={handleResumeTimer}
+                    onReset={handleResetTimer}
+                  />
+                ) : suggestedTime ? (
+                  <TouchableOpacity
+                    onPress={handleStartTimer}
+                    style={[styles.startTimerButton, { backgroundColor: colors.accentPrimary }]}
+                    accessibilityLabel={`Start ${suggestedTime} minute timer`}
+                    accessibilityHint="Start a cooking timer for this step"
+                  >
+                    <Ionicons name="time-outline" size={20} color={colors.background} />
+                    <Text size="base" weight="medium" style={{ color: colors.background, marginLeft: 8 }}>
+                      Start {suggestedTime} min timer
                     </Text>
-                  </View>
-                )}
+                  </TouchableOpacity>
+                ) : null}
 
                 {/* Completion Status */}
                 <View style={styles.completionStatus}>
@@ -303,13 +450,24 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
                       {isCompleted ? 'Completed' : 'Mark Complete'}
                     </Text>
                   </TouchableOpacity>
+
                 </View>
               </View>
             </Animated.View>
           </ScrollView>
 
           {/* Footer */}
-          <View style={[styles.footer, { borderTopColor: colors.border }]}>
+          <View
+            style={[styles.footer, {
+              borderTopColor: colors.border,
+              paddingBottom: footerBottomPadding,
+              position: 'absolute',
+              bottom: 0,
+              left: 0,
+              right: 0,
+              zIndex: 10, // Ensure footer is above ingredients overlay
+            }]}
+          >
             <View style={styles.footerTop}>
               <TouchableOpacity
                 onPress={() => setShowIngredients(!showIngredients)}
@@ -349,11 +507,12 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
               <TouchableOpacity
                 onPress={handlePrevious}
                 disabled={!canGoBack}
+                testID="cooking-stepper-previous-button"
                 style={[
                   styles.navButton,
                   styles.previousButton,
                   {
-                    backgroundColor: canGoBack ? colors.backgroundSecondary : colors.backgroundMuted,
+                    backgroundColor: colors.backgroundSecondary,
                     opacity: canGoBack ? 1 : 0.5,
                   },
                 ]}
@@ -367,21 +526,36 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
               <TouchableOpacity
                 onPress={handleNext}
                 disabled={!canGoForward}
+                testID="cooking-stepper-next-button"
                 style={[
                   styles.navButton,
                   styles.nextButton,
                   {
-                    backgroundColor: canGoForward ? colors.accentPrimary : colors.backgroundMuted,
+                    backgroundColor: canGoForward ? colors.accentPrimary : colors.backgroundSecondary,
                     opacity: canGoForward ? 1 : 0.5,
                   },
                 ]}
               >
                 <Text size="base" weight="medium" style={{ color: colors.background, marginRight: 4 }}>
-                  {currentStep === steps.length - 1 ? 'Finish' : 'Next'}
+                  {stepIndex === displaySteps.length - 1 ? 'Finish' : 'Next'}
                 </Text>
                 <Ionicons name="chevron-forward" size={20} color={colors.background} />
               </TouchableOpacity>
             </View>
+
+            <TouchableOpacity
+              onPress={handleRecipeComplete}
+              style={[styles.finishedCookingButton, { backgroundColor: colors.accentPrimary }]}
+              testID="finished-cooking-button"
+              accessibilityRole="button"
+              accessibilityLabel="finished cooking"
+              accessibilityHint="closes cooking mode and records completion"
+            >
+              <Ionicons name="restaurant" size={20} color={colors.background} />
+              <Text size="base" weight="semibold" style={{ color: colors.background, marginLeft: 8 }}>
+                finished cooking
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* Ingredients Overlay */}
@@ -399,13 +573,37 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
                 </TouchableOpacity>
               </View>
               <ScrollView style={styles.ingredientsList}>
-                {ingredients.map((ingredient, index) => (
-                  <View key={index} style={styles.ingredientItem}>
-                    <Text size="base" style={{ color: colors.text }}>
-                      • {ingredient}
-                    </Text>
-                  </View>
-                ))}
+                {displayIngredients.map((ingredient, index) => {
+                  // Use ingredient text as key for checklist
+                  const ingredientKey = ingredient;
+                  const isChecked = ingredientChecklist[ingredientKey] || false;
+
+                  return (
+                    <TouchableOpacity
+                      key={index}
+                      style={styles.ingredientItem}
+                      onPress={() => toggleChecklist('ingredient', ingredientKey)}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons
+                        name={isChecked ? 'checkbox' : 'square-outline'}
+                        size={20}
+                        color={isChecked ? colors.accentPrimary : colors.textSecondary}
+                        style={{ marginRight: 12 }}
+                      />
+                      <Text
+                        size="base"
+                        style={{
+                          color: isChecked ? colors.textSecondary : colors.text,
+                          textDecorationLine: isChecked ? 'line-through' : 'none',
+                          flex: 1,
+                        }}
+                      >
+                        {ingredient}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </ScrollView>
             </View>
           )}
@@ -464,6 +662,10 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     paddingHorizontal: recipeTokens.spacing.lg,
+    paddingBottom: MIN_FOOTER_HEIGHT + recipeTokens.spacing.md, // Account for absolute positioned footer
+  },
+  bodyContent: {
+    paddingBottom: recipeTokens.spacing.xl,
   },
   stepContent: {
     paddingVertical: recipeTokens.spacing.lg,
@@ -475,8 +677,17 @@ const styles = StyleSheet.create({
     borderRadius: recipeTokens.radius.sm,
     marginTop: recipeTokens.spacing.md,
   },
+  startTimerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: recipeTokens.spacing.md,
+    borderRadius: recipeTokens.radius.md,
+    marginTop: recipeTokens.spacing.md,
+  },
   completionStatus: {
     marginTop: recipeTokens.spacing.xl,
+    gap: recipeTokens.spacing.md,
   },
   completeButton: {
     flexDirection: 'row',
@@ -486,9 +697,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   footer: {
-    height: FOOTER_HEIGHT,
+    minHeight: MIN_FOOTER_HEIGHT,
     paddingHorizontal: recipeTokens.spacing.lg,
-    paddingVertical: recipeTokens.spacing.md,
+    paddingTop: recipeTokens.spacing.md,
     borderTopWidth: 1,
   },
   footerTop: {
@@ -503,6 +714,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: recipeTokens.spacing.sm,
     paddingVertical: recipeTokens.spacing.xs,
     borderRadius: recipeTokens.radius.sm,
+  },
+  finishedCookingButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: recipeTokens.spacing.md,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: recipeTokens.radius.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
   },
   completionBadge: {
     flexDirection: 'row',
@@ -532,9 +757,10 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    bottom: 0,
+    bottom: MIN_FOOTER_HEIGHT,
     borderTopLeftRadius: recipeTokens.radius.xl,
     borderTopRightRadius: recipeTokens.radius.xl,
+    zIndex: 5, // Below footer
   },
   ingredientsHeader: {
     flexDirection: 'row',

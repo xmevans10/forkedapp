@@ -22,6 +22,94 @@ if (!GEMINI_API_KEY) {
   throw new Error("GEMINI_API_KEY not configured");
 }
 
+// Circuit breaker state
+let circuitBreakerFailures = 0;
+let circuitBreakerLastFailure = 0;
+const CIRCUIT_BREAKER_THRESHOLD = 5;
+const CIRCUIT_BREAKER_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+
+// Usage log buffer for fallback when DB writes fail
+interface UsageLogEntry {
+  userId: string;
+  eventType: string;
+  modelName: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  costUsd: number | null;
+  metadata: Record<string, any>;
+  timestamp: number;
+}
+
+const usageLogBuffer = new Map<number, UsageLogEntry>();
+const MAX_BUFFER_SIZE = 100;
+const BUFFER_FLUSH_INTERVAL_MS = 30 * 1000; // 30 seconds
+
+// Periodic buffer flush
+setInterval(async () => {
+  if (usageLogBuffer.size > 0) {
+    await flushUsageLogBuffer();
+  }
+}, BUFFER_FLUSH_INTERVAL_MS);
+
+async function flushUsageLogBuffer(): Promise<void> {
+  if (usageLogBuffer.size === 0) return;
+
+  try {
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const entries = Array.from(usageLogBuffer.values());
+
+    // Remove entries older than 5 minutes if we have too many failures
+    const now = Date.now();
+    const maxAge = 5 * 60 * 1000; // 5 minutes
+    const recentEntries = entries.filter(entry => now - entry.timestamp < maxAge);
+
+    if (recentEntries.length < entries.length) {
+      // Clear old entries from buffer
+      entries.forEach(entry => {
+        if (now - entry.timestamp >= maxAge) {
+          usageLogBuffer.delete(entry.timestamp);
+        }
+      });
+    }
+
+    if (recentEntries.length === 0) return;
+
+    // Insert buffered entries
+    const { error } = await supabase
+      .from('usage_logs')
+      .insert(recentEntries.map(entry => ({
+        user_id: entry.userId,
+        event_type: entry.eventType,
+        model_name: entry.modelName,
+        input_tokens: entry.inputTokens,
+        output_tokens: entry.outputTokens,
+        cost_usd: entry.costUsd,
+        metadata: entry.metadata,
+        source: 'edge',
+        created_at: new Date(entry.timestamp).toISOString(),
+      })));
+
+    if (!error) {
+      // Clear successfully inserted entries
+      recentEntries.forEach(entry => {
+        usageLogBuffer.delete(entry.timestamp);
+      });
+    }
+  } catch (error) {
+    console.error('[ai-generate-text] Failed to flush usage log buffer:', error);
+  }
+}
+
+function bufferUsageLog(entry: UsageLogEntry): void {
+  usageLogBuffer.set(entry.timestamp, entry);
+
+  // Evict oldest entries if buffer is full
+  if (usageLogBuffer.size > MAX_BUFFER_SIZE) {
+    const oldestKey = Math.min(...usageLogBuffer.keys());
+    usageLogBuffer.delete(oldestKey);
+  }
+}
+
 function hashUserId(userId: string): string {
   // Simple hash for non-reversible user ID in logs
   let hash = 0;
@@ -138,6 +226,27 @@ Deno.serve(async (req: Request) => {
 
     const userId = user.id;
     console.log(`[ai-generate-text] Authenticated user: ${hashUserId(userId)}`);
+
+    // Check circuit breaker
+    const now = Date.now();
+    if (circuitBreakerFailures >= CIRCUIT_BREAKER_THRESHOLD) {
+      const timeSinceLastFailure = now - circuitBreakerLastFailure;
+      if (timeSinceLastFailure < CIRCUIT_BREAKER_TIMEOUT_MS) {
+        console.error(`[ai-generate-text] Circuit breaker active for user ${hashUserId(userId)}`);
+        return new Response(JSON.stringify({
+          error: "Service temporarily unavailable",
+          code: "circuit_breaker_active"
+        }), {
+          status: 503,
+          headers: { "Content-Type": "application/json" }
+        });
+      } else {
+        // Reset circuit breaker after timeout
+        circuitBreakerFailures = 0;
+        circuitBreakerLastFailure = 0;
+        console.log(`[ai-generate-text] Circuit breaker reset for user ${hashUserId(userId)}`);
+      }
+    }
 
     // Parse request body
     console.log(`[ai-generate-text] Parsing request body`);
@@ -280,10 +389,45 @@ Deno.serve(async (req: Request) => {
         errorText: errorText.substring(0, 500), // Limit error text length
         headers: Object.fromEntries(response.headers.entries())
       });
+
+      // Classify error and potentially trigger circuit breaker
+      let errorCode = "provider_error";
+      let shouldTriggerCircuitBreaker = false;
+
+      if (response.status === 429 || response.status === 503) {
+        errorCode = "provider_overload";
+        shouldTriggerCircuitBreaker = true;
+      } else if (response.status === 402) {
+        errorCode = "billing_failure";
+      } else if (response.status >= 500) {
+        errorCode = "provider_error";
+        shouldTriggerCircuitBreaker = true;
+      }
+
+      // Trigger circuit breaker for provider errors
+      if (shouldTriggerCircuitBreaker) {
+        circuitBreakerFailures++;
+        circuitBreakerLastFailure = now;
+        console.error(`[ai-generate-text] Circuit breaker triggered: ${circuitBreakerFailures}/${CIRCUIT_BREAKER_THRESHOLD} failures`);
+      }
+
+      // Log structured error event
+      console.info(
+        JSON.stringify({
+          ev: "ai_text_generation_failed",
+          uid: hashUserId(userId),
+          feature,
+          tier: userEntitlement?.tier || 'free',
+          error_code: errorCode,
+          provider_status: response.status,
+          timestamp: new Date().toISOString(),
+        })
+      );
+
       return new Response(
         JSON.stringify({
           error: "Generation failed",
-          code: response.status,
+          code: errorCode,
           details: errorText.substring(0, 200) // Include some error details for debugging
         }),
         { status: 502, headers: { "Content-Type": "application/json" } }
@@ -294,13 +438,15 @@ Deno.serve(async (req: Request) => {
     const result = await response.json();
     console.log(`[ai-generate-text] Gemini response parsed, candidates: ${result.candidates?.length || 0}`);
 
-    // Log success (PII-free)
+    // Log structured success event with enhanced metrics
     console.info(
       JSON.stringify({
         ev: "ai_text_generated",
         uid: hashUserId(userId),
         feature,
         tier: userEntitlement?.tier || 'free',
+        model: 'gemini-2.0-flash-lite',
+        tokens_consumed: payload?.contents?.[0]?.parts?.[0]?.text?.length || 0, // Estimate input tokens
         timestamp: new Date().toISOString(),
       })
     );
@@ -312,11 +458,81 @@ Deno.serve(async (req: Request) => {
         uid: hashUserId(userId),
         feature,
         tier: userEntitlement?.tier || 'free',
-        recipesRemaining: quotaResult.recipes_remaining,
-        imagesRemaining: quotaResult.images_remaining,
+        recipes_remaining: quotaResult.recipes_remaining,
+        images_remaining: quotaResult.images_remaining,
         timestamp: new Date().toISOString(),
       })
     );
+
+    // Log usage to database with fallback buffer
+    try {
+      const estimatedInputTokens = Math.ceil((payload?.contents?.[0]?.parts?.[0]?.text?.length || 0) / 4); // Rough estimate
+      const estimatedOutputTokens = Math.ceil(JSON.stringify(result).length / 4);
+      const costEstimate = (estimatedInputTokens * 0.000001 + estimatedOutputTokens * 0.000002); // Gemini pricing
+
+      const { error: usageError } = await supabase
+        .from('usage_logs')
+        .insert({
+          user_id: userId,
+          event_type: 'recipe_generated',
+          model_name: 'gemini-2.0-flash-lite',
+          input_tokens: estimatedInputTokens,
+          output_tokens: estimatedOutputTokens,
+          cost_usd: costEstimate,
+          metadata: {
+            feature,
+            tier: userEntitlement?.tier || 'free',
+            source: 'edge'
+          },
+          source: 'edge'
+        });
+
+      if (usageError) {
+        console.warn(`[ai-generate-text] Usage log write failed, buffering: ${usageError.message}`);
+        bufferUsageLog({
+          userId,
+          eventType: 'recipe_generated',
+          modelName: 'gemini-2.0-flash-lite',
+          inputTokens: estimatedInputTokens,
+          outputTokens: estimatedOutputTokens,
+          costUsd: costEstimate,
+          metadata: {
+            feature,
+            tier: userEntitlement?.tier || 'free',
+            source: 'edge',
+            error: usageError.message
+          },
+          timestamp: Date.now()
+        });
+      } else {
+        console.log(`[ai-generate-text] Usage logged successfully for user ${hashUserId(userId)}`);
+      }
+    } catch (usageLogError) {
+      console.error(`[ai-generate-text] Usage logging exception:`, usageLogError);
+      // Buffer even on exception
+      bufferUsageLog({
+        userId,
+        eventType: 'recipe_generated',
+        modelName: 'gemini-2.0-flash-lite',
+        inputTokens: null,
+        outputTokens: null,
+        costUsd: null,
+        metadata: {
+          feature,
+          tier: userEntitlement?.tier || 'free',
+          source: 'edge',
+          error: usageLogError instanceof Error ? usageLogError.message : String(usageLogError)
+        },
+        timestamp: Date.now()
+      });
+    }
+
+    // Reset circuit breaker on successful call
+    if (circuitBreakerFailures > 0) {
+      console.log(`[ai-generate-text] Circuit breaker reset after successful call`);
+      circuitBreakerFailures = 0;
+      circuitBreakerLastFailure = 0;
+    }
 
     // Include quota information in response for UI updates
     const responseData = {

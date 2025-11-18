@@ -1,34 +1,20 @@
 import { View, ScrollView, TouchableOpacity, Alert, TextInput, Modal, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Text, UsageIndicator } from '@components/base';
+import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { deleteAccount } from '@services/auth';
-import { useState, useEffect } from 'react';
-import { useQuotaState } from '@hooks/useQuotaState';
+import { useState } from 'react';
 import { logTelemetry } from '@utils/telemetry';
 
 export default function AccountSettingsScreen() {
   const { colors } = useTheme();
-  const { signOut, user, isTrial, subscriptionExpiry } = useAuthStore();
-  const { usage } = useQuotaState();
+  const { signOut, user } = useAuthStore();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
-  const [trialDaysRemaining, setTrialDaysRemaining] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (isTrial && subscriptionExpiry) {
-      const now = Date.now();
-      const expiry = subscriptionExpiry.getTime();
-      const daysRemaining = Math.ceil((expiry - now) / (1000 * 60 * 60 * 24));
-      setTrialDaysRemaining(Math.max(0, daysRemaining));
-    } else {
-      setTrialDaysRemaining(null);
-    }
-  }, [isTrial, subscriptionExpiry]);
 
   const handleBack = () => {
     router.back();
@@ -79,59 +65,6 @@ export default function AccountSettingsScreen() {
 
         <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
           <View style={{ paddingHorizontal: 20 }}>
-            {/* Trial Status Section */}
-            {isTrial && trialDaysRemaining !== null && (
-              <>
-                <Text size="sm" weight="bold" style={{ color: colors.textSecondary, marginBottom: 8, marginTop: 8, textTransform: 'uppercase' }}>
-                  subscription
-                </Text>
-                
-                <View
-                  style={{ 
-                    flexDirection: 'row', 
-                    alignItems: 'center', 
-                    justifyContent: 'space-between', 
-                    paddingVertical: 16, 
-                    paddingHorizontal: 16, 
-                    backgroundColor: colors.brandPrimaryLight, 
-                    borderRadius: 8, 
-                    marginBottom: 12 
-                  }}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text size="sm" weight="bold" style={{ color: colors.brandPrimaryDark, marginBottom: 4 }}>
-                      Free Trial Active
-                    </Text>
-                    <Text size="xs" style={{ color: colors.brandPrimaryDark, opacity: 0.8, marginBottom: 4 }}>
-                      {trialDaysRemaining === 0 
-                        ? 'Your trial ends today' 
-                        : trialDaysRemaining === 1 
-                        ? '1 day remaining in your trial' 
-                        : `${trialDaysRemaining} days remaining in your trial`}
-                    </Text>
-                    {subscriptionExpiry && (
-                      <Text size="xs" style={{ color: colors.brandPrimaryDark, opacity: 0.7, marginTop: 4 }}>
-                        Billing starts: {subscriptionExpiry.toLocaleDateString()}
-                      </Text>
-                    )}
-                  </View>
-                </View>
-              </>
-            )}
-
-            {/* Usage Indicator */}
-            {usage && (
-              <UsageIndicator
-                data={usage}
-                compact={false}
-                showPeriodEnd={true}
-              />
-            )}
-
-            <Text size="sm" weight="bold" style={{ color: colors.textSecondary, marginBottom: 8, marginTop: 8, textTransform: 'uppercase' }}>
-              profile
-            </Text>
-
             <TouchableOpacity
               style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.backgroundSecondary, borderRadius: 8, marginBottom: 12 }}
               onPress={() => router.push('/edit-profile')}

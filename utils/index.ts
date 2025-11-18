@@ -13,7 +13,7 @@ export {
 } from './telemetry';
 
 // Export formatting utilities
-export { formatServingsMultiplier, formatLikeCount } from './formatting';
+export { formatServingsMultiplier, formatLikeCount, formatTimeAgo, formatDuration } from './formatting';
 
 // Export security utilities
 export { sanitizeInput, containsPromptInjection, containsSensitiveModelOutput, isEmptyLikePrompt, isNonFoodPrompt, containsInappropriateContent } from './security';

@@ -17,6 +17,9 @@ export interface UsageData {
     limit?: number;
     unlimited: boolean;
   };
+  billingStatus?: string;
+  isOverQuota?: boolean;
+  overageCostEstimate?: number;
 }
 
 interface UsageIndicatorProps {
@@ -31,6 +34,11 @@ export const UsageIndicator: React.FC<UsageIndicatorProps> = ({
   showPeriodEnd = true,
 }) => {
   const { colors } = useTheme();
+
+  // Safety guard for colors
+  if (!colors) {
+    return null;
+  }
 
   // Get tier display name
   const getTierDisplay = (tier: string) => {
@@ -87,18 +95,32 @@ export const UsageIndicator: React.FC<UsageIndicatorProps> = ({
     );
   }
 
+  // Check for billing issues
+  const hasBillingIssue = data.billingStatus === 'delinquent';
+  const isOverQuota = data.isOverQuota === true;
+  const overageCost = data.overageCostEstimate;
+
   return (
-    <View style={[styles.container, { backgroundColor: colors.cardBackground }]}>
+    <View style={[styles.container, {
+      backgroundColor: colors.cardBackground,
+      borderLeftWidth: hasBillingIssue ? 4 : 0,
+      borderLeftColor: hasBillingIssue ? colors.error : 'transparent'
+    }]}>
       {/* Header: Tier + Icon */}
       <View style={styles.header}>
         <Ionicons
-          name={isUnlimited ? 'star' : 'flash'}
+          name={isUnlimited ? 'star' : hasBillingIssue ? 'warning' : 'flash'}
           size={16}
-          color={isUnlimited ? colors.accentPrimary : colors.text}
+          color={isUnlimited ? colors.accentPrimary : hasBillingIssue ? colors.error : colors.text}
         />
         <Text size="sm" weight="medium" style={{ color: colors.text, marginLeft: 8, flex: 1 }}>
           {tierDisplay}
         </Text>
+        {hasBillingIssue && (
+          <Text size="xs" weight="semibold" style={{ color: colors.error }}>
+            PAYMENT ISSUE
+          </Text>
+        )}
       </View>
 
       {/* Progress Bar or Unlimited Badge */}
@@ -118,7 +140,7 @@ export const UsageIndicator: React.FC<UsageIndicatorProps> = ({
                   styles.progressFill,
                   {
                     width: `${progressPercent}%`,
-                    backgroundColor: progressPercent > 80 ? '#dc2626' : colors.accentPrimary,
+                    backgroundColor: progressPercent > 80 || isOverQuota ? '#dc2626' : colors.accentPrimary,
                   }
                 ]}
               />
@@ -127,9 +149,9 @@ export const UsageIndicator: React.FC<UsageIndicatorProps> = ({
 
           {/* Usage Text */}
           <View style={styles.usageRow}>
-            <Text size="xs" style={{ color: colors.textSecondary }}>
+            <Text size="xs" style={{ color: isOverQuota ? colors.error : colors.textSecondary }}>
               {data.recipes.remaining !== undefined && data.recipes.limit ? (
-                `${data.recipes.remaining} of ${data.recipes.limit} remaining`
+                isOverQuota ? `Over limit by ${Math.abs(data.recipes.remaining)} recipes` : `${data.recipes.remaining} of ${data.recipes.limit} remaining`
               ) : (
                 'Usage unknown'
               )}
@@ -140,6 +162,26 @@ export const UsageIndicator: React.FC<UsageIndicatorProps> = ({
               </Text>
             )}
           </View>
+
+          {/* Overage Cost Warning */}
+          {overageCost && overageCost > 0 && (
+            <View style={styles.overageWarning}>
+              <Ionicons name="alert-circle" size={12} color={colors.error} />
+              <Text size="xs" style={{ color: colors.error, marginLeft: 4 }}>
+                Estimated overage: ${overageCost.toFixed(2)}
+              </Text>
+            </View>
+          )}
+
+          {/* Billing Issue Warning */}
+          {hasBillingIssue && (
+            <View style={styles.billingWarning}>
+              <Ionicons name="card" size={12} color={colors.error} />
+              <Text size="xs" style={{ color: colors.error, marginLeft: 4 }}>
+                Payment method needs attention
+              </Text>
+            </View>
+          )}
         </View>
       )}
     </View>
@@ -188,5 +230,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  overageWarning: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: 'rgba(220, 38, 38, 0.1)',
+    borderRadius: 4,
+  },
+  billingWarning: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: 'rgba(220, 38, 38, 0.1)',
+    borderRadius: 4,
   },
 });

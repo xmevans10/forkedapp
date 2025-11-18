@@ -9,6 +9,7 @@ export { useImpressionTracking } from './useImpressionTracking';
 export { useRecipeActions } from './useRecipeActions';
 export { useProfileData } from './useProfileData';
 export { useRecipeDetail } from './useRecipeDetail';
+export { useRealtimeComments } from './useRealtimeComments';
 export { useTimedProgress } from './useTimedProgress';
 export { useUserProfileScreen } from './useUserProfileScreen';
 export type { RecipeCounts } from './useRecipeCounts';

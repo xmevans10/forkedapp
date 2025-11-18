@@ -1,14 +1,19 @@
 import { useCallback } from 'react';
 import { router } from 'expo-router';
 import { ProfileScreen } from '@components/profile';
-import { useAuthStore } from '@stores';
+import { useAuthStore, useRecipeStore } from '@stores';
 import { useUserProfileScreen } from '@hooks';
 import { usePlacement } from 'expo-superwall';
+import { cookingStatsSelector } from '@stores/selectors/cookingModeSelectors';
+import { useShallow } from 'zustand/react/shallow';
 
 export default function ProfileScreenTab() {
   const { user: currentUser, isPro } = useAuthStore();
   const username = currentUser?.username;
   const { registerPlacement } = usePlacement();
+
+  // Get cooking stats using stable selector + shallow equality to avoid re-render loops
+  const cookingStats = useRecipeStore(cookingStatsSelector, useShallow);
 
   const {
     profileUser,
@@ -54,6 +59,10 @@ export default function ProfileScreenTab() {
     router.push('/settings');
   }, []);
 
+  const handleViewHistoryPress = useCallback(() => {
+    router.push('/cooking-history');
+  }, []);
+
   const handleUpgradePress = useCallback(async () => {
     await registerPlacement({ placement: 'upgrade_pro' });
   }, [registerPlacement]);
@@ -80,6 +89,8 @@ export default function ProfileScreenTab() {
       recipesScale={recipesScale}
       followersScale={followersScale}
       followingScale={followingScale}
+      cookingStats={cookingStats}
+      onViewHistory={handleViewHistoryPress}
       onBioToggle={() => setIsBioExpanded(!isBioExpanded)}
       onRefresh={handleRefresh}
       onSectionChange={setActiveSection}

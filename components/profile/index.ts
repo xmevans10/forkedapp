@@ -6,6 +6,7 @@ export { ProfileTabs } from './ProfileTabs';
 export { ProfileSections } from './ProfileSections';
 export type { ProfileSection } from './ProfileSections';
 export { ProfileScreen } from './ProfileScreen';
+export { CookingStatsCard } from './CookingStatsCard';
 
 
 

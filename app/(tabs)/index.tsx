@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
-import { View, Alert } from 'react-native';
+
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '@contexts';
 import { useRecipeStore } from '@stores';
 import { useAuthStore } from '@stores/authStore';
 import { useSocialStore } from '@stores/socialStore';
 import { useRouter } from 'expo-router';
-import { RemixModal, SearchModal } from '@components/recipe';
+import { RemixModal, ResumeCookingBanner } from '@components/recipe';
 import { SearchModal as SearchModalBase } from '@components/search';
 import { FeedHeader, FeedTabs, FeedList } from '@components/feed';
 import { useFeedData, useImpressionTracking, useRecipeActions } from '@hooks';
@@ -35,7 +35,7 @@ export default function FeedScreen() {
   const { handleLikeRecipe, handleSaveRecipe, handleShareRecipe } = useRecipeActions();
 
   // Store helpers
-  const { isRecipeLiked, isRecipeInCookbook, isGenerating, currentRecipe, generationProgress } = useRecipeStore();
+  const { isRecipeLiked, isRecipeInCookbook, isGenerating, currentRecipe } = useRecipeStore();
 
   // Remix generation tracking
   const [wasGeneratingRemix, setWasGeneratingRemix] = useState(false);
@@ -111,7 +111,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
     try {
       await generateRecipeWithImage({
         prompt: remixPrompt,
-        style: recipeToRemix.style || 'comfort',
+        imageStyle: recipeToRemix.style || 'comfort',
         dietaryTags: recipeToRemix.dietary_tags || recipeToRemix.dietaryTags || [],
         servings: recipeToRemix.servings || 4,
         originalRecipeId: recipeToRemix.id,
@@ -127,6 +127,9 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
       {/* Header */}
       <FeedHeader onSearchPress={() => setIsSearchModalOpen(true)} />
 
+      {/* Resume Cooking Banner */}
+      <ResumeCookingBanner />
+
       {/* Tabs */}
       <FeedTabs activeTab={activeTab} onTabChange={setActiveTab} />
 
@@ -138,7 +141,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
         hasMore={hasMoreRecipes}
         activeTab={activeTab}
         onRecipePress={handleRecipePress}
-        onSave={(recipe) => handleSaveRecipe(recipe)}
+        onSave={(recipe) => handleSaveRecipe(recipe.id)}
         onLike={(recipe) => handleLikeRecipe(recipe.id)}
         onShare={(recipe) => handleShareRecipe(recipe)}
         onRemix={(recipe) => {

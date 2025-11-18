@@ -21,9 +21,8 @@
 - [ ] `useQuotaState` hook loads usage data and tracks views
 
 ### UI Components
-- [ ] `UsageIndicator` shows "Unlimited" for unlimited tier
-- [ ] `UsageIndicator` shows "X of Y left" for metered tiers
-- [ ] `UsageIndicator` hides period end for unlimited users
+- [ ] No usage counters or banners appear when quota is hit
+- [ ] Quota exhaustion immediately triggers the Superwall `upgrade_unlimited` placement
 
 ## Integration Tests
 ### Database Layer
@@ -100,4 +99,3 @@
 - ✅ Superwall integration works for unlimited upgrades
 - ✅ Analytics capture all key events
 - ✅ No breaking changes to existing functionality
-

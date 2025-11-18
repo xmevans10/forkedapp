@@ -122,6 +122,26 @@ async function handleSubscriptionUpsert(
     // Trial status means user gets full Pro features during the 7-day trial
     const isTrialing = subscription.status === 'trialing';
 
+    // Determine billing status based on subscription state
+    let billingStatus = 'active';
+    if (subscription.status === 'past_due') {
+      // Check if past_due for more than 3 days (grace period)
+      const pastDueDate = subscription.status_transitions?.past_due_at
+        ? new Date(subscription.status_transitions.past_due_at * 1000)
+        : new Date();
+      const daysPastDue = (Date.now() - pastDueDate.getTime()) / (1000 * 60 * 60 * 24);
+
+      if (daysPastDue > 3) {
+        billingStatus = 'delinquent';
+      } else {
+        billingStatus = 'pending';
+      }
+    } else if (subscription.status === 'active' || subscription.status === 'trialing') {
+      billingStatus = 'active';
+    } else {
+      billingStatus = 'pending'; // canceled, incomplete, etc.
+    }
+
     // Update or create entitlement
     const { error: upsertError } = await supabase
       .from('user_entitlements')
@@ -133,6 +153,7 @@ async function handleSubscriptionUpsert(
         unlimited_images: quotas.unlimited_images,
         subscription_id: subscription.id,
         subscription_status: subscription.status,
+        billing_status: billingStatus,
         current_period_start: new Date(subscription.current_period_start * 1000).toISOString(),
         current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
         cancel_at_period_end: subscription.cancel_at_period_end || false,
@@ -258,6 +279,20 @@ async function handlePaymentSucceeded(
     const userId = subscription.metadata?.user_id;
     if (!userId) return;
 
+    // Reset billing status to active and log renewal event
+    const { error: updateError } = await supabase
+      .from('user_entitlements')
+      .update({
+        billing_status: 'active',
+        subscription_status: 'active', // Ensure subscription status is also active
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_id', userId);
+
+    if (updateError) {
+      console.error('[Stripe Webhook] Failed to reset billing status:', updateError);
+    }
+
     // Get current entitlement to determine tier
     const { data: entitlement } = await supabase
       .from('user_entitlements')
@@ -279,6 +314,7 @@ async function handlePaymentSucceeded(
           subscription_id: subscriptionId,
           invoice_id: invoice.id,
           amount_paid: invoice.amount_paid / 100, // Convert cents to dollars
+          billing_status_reset: true,
         },
       });
 
@@ -309,11 +345,48 @@ async function handlePaymentFailed(
     const userId = subscription.metadata?.user_id;
     if (!userId) return;
 
-    // Mark subscription as past_due
+    // Check if this is a repeated failure - if so, downgrade and mark as delinquent
+    const { data: currentEntitlement } = await supabase
+      .from('user_entitlements')
+      .select('tier, billing_status, subscription_status')
+      .eq('user_id', userId)
+      .single();
+
+    let newTier = currentEntitlement?.tier || 'free';
+    let newBillingStatus = 'delinquent';
+
+    // If already delinquent or this is a repeat failure, downgrade to free
+    if (currentEntitlement?.billing_status === 'delinquent' ||
+        currentEntitlement?.subscription_status === 'past_due') {
+      newTier = 'free';
+      console.error(`[Stripe Webhook] Payment failure - downgrading user ${userId} to free tier`);
+
+      // Log downgrade event
+      await supabase
+        .from('subscription_history')
+        .insert({
+          user_id: userId,
+          tier: 'free',
+          event: 'downgraded_payment_failure',
+          stripe_event_id: eventId,
+          metadata: {
+            previous_tier: currentEntitlement?.tier,
+            reason: 'repeated_payment_failure',
+            invoice_id: invoice.id,
+          },
+        });
+    }
+
+    // Update subscription status and billing status
     const { error: updateError } = await supabase
       .from('user_entitlements')
       .update({
         subscription_status: 'past_due',
+        billing_status: newBillingStatus,
+        tier: newTier,
+        recipes_quota: newTier === 'free' ? 10 : 75, // Reset quotas based on new tier
+        images_quota: newTier === 'free' ? 3 : 999999,
+        unlimited_images: newTier !== 'free',
         updated_at: new Date().toISOString(),
       })
       .eq('user_id', userId);

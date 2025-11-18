@@ -6,13 +6,14 @@ import {
   ActivityIndicator,
   StyleSheet,
   Alert,
+  TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, EmptyState, Avatar } from '@components/base';
 import { useTheme } from '@contexts';
 import type { CommentWithAuthor } from '@types/database';
-import { likeComment, unlikeComment } from '@services/comments';
+import { likeComment, unlikeComment, updateComment } from '@services/comments';
 
 export interface CommentListProps {
   /** List of comments */
@@ -22,7 +23,7 @@ export interface CommentListProps {
   /** Handler for deleting a comment */
   onDelete: (commentId: string) => Promise<void>;
   /** Handler for creating a reply */
-  onReply?: (parentCommentId: string) => void;
+  onReply?: (parentCommentId: string, username: string) => void;
   /** Handler for loading more comments */
   onLoadMore?: () => void;
   /** Whether more comments are available */
@@ -37,6 +38,8 @@ export interface CommentListProps {
   isRefreshing?: boolean;
   /** Callback when mention is pressed (e.g., to close modal) */
   onMentionPress?: () => void;
+  /** Optional callback when a comment is updated */
+  onUpdate?: (commentId: string, text: string) => void;
 }
 
 export const CommentList = ({
@@ -51,6 +54,7 @@ export const CommentList = ({
   onRefresh,
   isRefreshing = false,
   onMentionPress,
+  onUpdate,
 }: CommentListProps) => {
   const { colors } = useTheme();
   const router = useRouter();
@@ -58,6 +62,10 @@ export const CommentList = ({
   const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
   const [likeStates, setLikeStates] = useState<Record<string, boolean>>({});
   const [expandedReplies, setExpandedReplies] = useState<Set<string>>(new Set());
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState('');
+  const [savingCommentId, setSavingCommentId] = useState<string | null>(null);
+  const [optimisticTexts, setOptimisticTexts] = useState<Record<string, string>>({});
 
   const handleDelete = async (commentId: string) => {
     Alert.alert(
@@ -154,7 +162,7 @@ export const CommentList = ({
       if (onMentionPress) {
         onMentionPress();
       }
-      
+
       // Remove @ symbol if present
       const cleanUsername = username.startsWith('@') ? username.slice(1) : username;
       if (cleanUsername) {
@@ -165,9 +173,160 @@ export const CommentList = ({
     }
   }, [router, onMentionPress]);
 
-  const renderCommentText = (text: string) => {
+  const handleEditStart = (comment: CommentWithAuthor) => {
+    setEditingCommentId(comment.id);
+    setEditingText(comment.comment_text);
+  };
+
+  const handleEditCancel = () => {
+    setEditingCommentId(null);
+    setEditingText('');
+    // Clear any optimistic text for this comment
+    if (editingCommentId) {
+      setOptimisticTexts(prev => {
+        const newMap = { ...prev };
+        delete newMap[editingCommentId];
+        return newMap;
+      });
+    }
+  };
+
+  const handleEditSave = async () => {
+    if (!editingCommentId || !editingText.trim()) return;
+
+    const commentId = editingCommentId;
+    const newText = editingText.trim();
+
+    // Prevent save if unchanged
+    const originalComment = comments.find(c => c.id === commentId);
+    if (originalComment?.comment_text === newText) {
+      handleEditCancel();
+      return;
+    }
+
+    // Clamp to 500 characters
+    if (newText.length > 500) return;
+
+    // Optimistic update
+    setOptimisticTexts(prev => ({ ...prev, [commentId]: newText }));
+    setSavingCommentId(commentId);
+
+    try {
+      const { success, error } = await updateComment(commentId, newText);
+      if (success) {
+        // Update the local comments array for consistency
+        const updatedComments = comments.map(c =>
+          c.id === commentId ? { ...c, comment_text: newText } : c
+        );
+        // Replace the comments array (this mutates the reference)
+        comments.splice(0, comments.length, ...updatedComments);
+
+        // Notify parent if callback provided
+        if (onUpdate) {
+          onUpdate(commentId, newText);
+        }
+
+        // Clear optimistic text since it's now persisted
+        setOptimisticTexts(prev => {
+          const newMap = { ...prev };
+          delete newMap[commentId];
+          return newMap;
+        });
+      } else {
+        throw new Error(error?.message || 'Failed to update comment');
+      }
+    } catch (error) {
+      console.error('Error updating comment:', error);
+      Alert.alert('Error', 'Failed to update comment. Please try again.');
+      // Revert optimistic update
+      setOptimisticTexts(prev => {
+        const newMap = { ...prev };
+        delete newMap[commentId];
+        return newMap;
+      });
+    } finally {
+      setSavingCommentId(null);
+      handleEditCancel();
+    }
+  };
+
+  const renderCommentText = (comment: CommentWithAuthor) => {
+    const isEditing = editingCommentId === comment.id;
+    const optimisticText = optimisticTexts[comment.id];
+    const displayText = optimisticText || comment.comment_text;
+
+    if (isEditing) {
+      const remainingChars = 500 - editingText.length;
+      const isOverLimit = remainingChars < 0;
+
+      return (
+        <View style={styles.editingContainer}>
+          <TextInput
+            style={[
+              styles.editInput,
+              {
+                backgroundColor: colors.background,
+                color: colors.text,
+                borderColor: isOverLimit ? colors.error : colors.border,
+              },
+            ]}
+            value={editingText}
+            onChangeText={setEditingText}
+            multiline
+            maxLength={500}
+            autoFocus
+            placeholder="Edit your comment..."
+            placeholderTextColor={colors.textTertiary}
+          />
+          {remainingChars < 80 && (
+            <Text
+              size="xs"
+              style={{
+                color: isOverLimit ? colors.error : colors.textSecondary,
+                marginTop: 4,
+              }}
+            >
+              {remainingChars} characters remaining
+            </Text>
+          )}
+          <View style={styles.editActions}>
+            <TouchableOpacity
+              onPress={handleEditCancel}
+              style={styles.editButton}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text size="sm" style={{ color: colors.textSecondary }}>
+                Cancel
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleEditSave}
+              disabled={!editingText.trim() || editingText.trim() === comment.comment_text || isOverLimit || savingCommentId === comment.id}
+              style={[
+                styles.editButton,
+                {
+                  backgroundColor: (!editingText.trim() || editingText.trim() === comment.comment_text || isOverLimit || savingCommentId === comment.id)
+                    ? colors.surfaceAlt
+                    : colors.accentPrimary,
+                },
+              ]}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              {savingCommentId === comment.id ? (
+                <ActivityIndicator size="small" color={colors.background} />
+              ) : (
+                <Text size="sm" style={{ color: (!editingText.trim() || editingText.trim() === comment.comment_text || isOverLimit) ? colors.textTertiary : colors.background }}>
+                  Save
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      );
+    }
+
     // Simple mention highlighting - look for @username pattern
-    const parts = text.split(/(@\w+)/);
+    const parts = displayText.split(/(@\w+)/);
     return (
       <Text size="sm" style={{ color: colors.text, marginTop: 4 }}>
         {parts.map((part, index) => {
@@ -207,6 +366,10 @@ export const CommentList = ({
     const isDeleting = deletingId === comment.id;
     const isLiked = likeStates[comment.id] || false;
     const likesCount = (comment.likes_count || 0) + (likeStates[comment.id] ? (likeStates[comment.id] && !comment.is_liked ? 1 : -1) : 0);
+    const isEditing = editingCommentId === comment.id;
+
+    // Don't show actions while editing
+    if (isEditing) return null;
 
     return (
       <View style={styles.actionsContainer}>
@@ -229,7 +392,7 @@ export const CommentList = ({
 
         {onReply && (
           <TouchableOpacity
-            onPress={() => onReply(comment.id)}
+            onPress={() => onReply(comment.id, comment.author_username)}
             style={styles.actionButton}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
@@ -241,18 +404,31 @@ export const CommentList = ({
         )}
 
         {isOwnComment && (
-          <TouchableOpacity
-            onPress={() => handleDelete(comment.id)}
-            disabled={isDeleting}
-            style={styles.actionButton}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            {isDeleting ? (
-              <ActivityIndicator size="small" color={colors.textSecondary} />
-            ) : (
-              <Ionicons name="trash-outline" size={16} color={colors.textSecondary} />
-            )}
-          </TouchableOpacity>
+          <>
+            <TouchableOpacity
+              onPress={() => handleEditStart(comment)}
+              style={styles.actionButton}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="pencil-outline" size={16} color={colors.textTertiary} />
+              <Text size="xs" style={{ color: colors.textTertiary, marginLeft: 4 }}>
+                Edit
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => handleDelete(comment.id)}
+              disabled={isDeleting}
+              style={styles.actionButton}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              {isDeleting ? (
+                <ActivityIndicator size="small" color={colors.textSecondary} />
+              ) : (
+                <Ionicons name="trash-outline" size={16} color={colors.textSecondary} />
+              )}
+            </TouchableOpacity>
+          </>
         )}
       </View>
     );
@@ -291,7 +467,7 @@ export const CommentList = ({
             </View>
 
             {/* Comment text with mention highlighting */}
-            {renderCommentText(comment.comment_text)}
+            {renderCommentText(comment)}
 
             {/* Actions (like, reply, delete) */}
             {renderCommentActions(comment)}
@@ -430,5 +606,30 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingVertical: 32,
+  },
+  editingContainer: {
+    marginTop: 4,
+  },
+  editInput: {
+    minHeight: 40,
+    maxHeight: 100,
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    fontSize: 15,
+  },
+  editActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 12,
+    marginTop: 8,
+  },
+  editButton: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

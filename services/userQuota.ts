@@ -8,7 +8,20 @@ import { supabase } from './supabase';
 import { useAuthStore } from '@stores/authStore';
 import { logTelemetry } from '@utils/telemetry';
 import { log } from '../lib/logger';
-import type { UsageData } from '@components/base/UsageIndicator';
+
+export interface UsageData {
+  tier: string;
+  periodStart?: string;
+  periodEnd?: string;
+  billingStatus?: string;
+  isOverQuota?: boolean;
+  overageCostEstimate?: number;
+  recipes: {
+    remaining?: number;
+    limit?: number;
+    unlimited: boolean;
+  };
+}
 
 /**
  * Check if user can generate more recipes
@@ -19,7 +32,9 @@ export async function checkRecipeQuota(userId: string): Promise<{
   canGenerate: boolean;
   remainingRecipes?: number;
   quotaResetTime?: number;
-  reason?: 'quota_available' | 'quota_exceeded';
+  reason?: 'quota_available' | 'quota_exceeded' | 'billing_delinquent' | 'user_banned' | 'hard_cap_exceeded';
+  billingStatus?: string;
+  isOverQuota?: boolean;
 }> {
   log.info('[UserQuota] checkRecipeQuota called', { userId });
 
@@ -51,13 +66,19 @@ export async function checkRecipeQuota(userId: string): Promise<{
 
     const result = quotaData[0];
     const allowed = result.allowed as boolean;
+    const reason = result.reason as string;
     const recipesUsed = result.recipes_used as number;
     const recipesQuota = result.recipes_quota as number;
+    const billingStatus = result.billing_status as string;
+    const isOverQuota = result.is_over_quota as boolean;
 
     log.info('[UserQuota] Quota check result', {
       allowed,
+      reason,
       recipesUsed,
       recipesQuota,
+      billingStatus,
+      isOverQuota,
     });
 
     if (allowed) {
@@ -66,13 +87,17 @@ export async function checkRecipeQuota(userId: string): Promise<{
         canGenerate: true,
         remainingRecipes: remaining,
         reason: 'quota_available',
+        billingStatus,
+        isOverQuota: false,
       };
     } else {
-      // Quota exceeded
+      // Quota exceeded or other block reason
       return {
         canGenerate: false,
         remainingRecipes: 0,
-        reason: 'quota_exceeded',
+        reason: reason as any,
+        billingStatus,
+        isOverQuota: true,
       };
     }
   } catch (error) {
@@ -82,6 +107,7 @@ export async function checkRecipeQuota(userId: string): Promise<{
     return {
       canGenerate: true,
       reason: 'quota_available',
+      isOverQuota: false,
     };
   }
 }
@@ -258,13 +284,13 @@ export async function getQuotaDisplayInfo(userId: string): Promise<{
 
 /**
  * Get comprehensive usage status for UI display
- * Calls the new get_usage_status RPC for structured usage data
+ * Calls the new get_usage_status_detailed RPC for structured usage data with billing status
  */
 export async function getUsageStatus(userId: string): Promise<UsageData | null> {
   log.info('[UserQuota] getUsageStatus called', { userId });
 
   try {
-    const { data, error } = await supabase.rpc('get_usage_status', {
+    const { data, error } = await supabase.rpc('get_usage_status_detailed', {
       p_user_id: userId,
     });
 
@@ -280,27 +306,29 @@ export async function getUsageStatus(userId: string): Promise<UsageData | null> 
 
     const usage = data[0]; // RPC returns array with single row
 
-    // Compute remaining recipes: limit - used (only for non-unlimited tiers)
-    const isUnlimited = usage.recipes_unlimited === true;
-    const recipesRemaining = isUnlimited 
-      ? undefined 
-      : (usage.recipes_limit && usage.recipes_used !== null && usage.recipes_used !== undefined)
-        ? Math.max(0, usage.recipes_limit - usage.recipes_used)
-        : undefined;
+    // Calculate remaining recipes (limit - used)
+    const recipesUsed = usage.recipes_used || 0;
+    const recipesLimit = usage.recipes_limit || 0;
+    const recipesRemaining = Math.max(0, recipesLimit - recipesUsed);
 
     const result: UsageData = {
       tier: usage.tier || 'free',
       periodEnd: usage.period_end,
       recipes: {
         remaining: recipesRemaining,
-        limit: usage.recipes_limit,
-        unlimited: isUnlimited,
+        limit: recipesLimit,
+        unlimited: usage.tier === 'unlimited',
       },
+      billingStatus: usage.billing_status,
+      isOverQuota: usage.is_over_quota,
+      overageCostEstimate: usage.overage_cost_estimate,
     };
 
     log.info('[UserQuota] Usage status retrieved', {
       tier: result.tier,
       recipesRemaining: result.recipes.remaining,
+      billingStatus: result.billingStatus,
+      isOverQuota: result.isOverQuota,
     });
 
     return result;

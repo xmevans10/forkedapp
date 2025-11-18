@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, ReactNode } from 'react';
 import { View, ScrollView, RefreshControl, Alert } from 'react-native';
 import { EmptyState, SearchBar, Text } from '@components/base';
 import { SelectableRecipeCard } from './SelectableRecipeCard';
@@ -20,6 +20,7 @@ interface SavedSectionProps {
   onSelectionModeChange?: (isSelectionMode: boolean) => void;
   externalSelectionMode?: boolean;
   onToggleSelectionMode?: () => void;
+  header?: ReactNode;
 }
 
 export function SavedSection({
@@ -33,6 +34,7 @@ export function SavedSection({
   onSelectionModeChange,
   externalSelectionMode,
   onToggleSelectionMode,
+  header,
 }: SavedSectionProps) {
   const { colors } = useTheme();
   const { user } = useAuthStore();
@@ -114,12 +116,12 @@ export function SavedSection({
   const handleBulkUnsave = () => {
     const count = selectedIds.size;
     Alert.alert(
-      'unsave selected recipes?',
-      `unsave ${count} recipe${count > 1 ? 's' : ''}? you can save them again later.`,
+      'remove selected recipes?',
+      `remove ${count} recipe${count > 1 ? 's' : ''} from your cooking list? you can add them back anytime.`,
       [
         { text: 'cancel', style: 'cancel' },
         {
-          text: 'unsave',
+          text: 'remove',
           style: 'destructive',
           onPress: () => {
             onBulkUnsave(Array.from(selectedIds));
@@ -140,24 +142,28 @@ export function SavedSection({
 
   if (recipes.length === 0) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: spacing.lg }}>
-        <EmptyState
-          title="no saved recipes yet"
-          description="save recipes from the feed to revisit them later"
-        />
+      <View style={{ flex: 1 }}>
+        {header}
+        <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: spacing.lg }}>
+          <EmptyState
+            title="your cooking list is empty"
+            description="start cooking or save a recipe to keep it handy"
+          />
+        </View>
       </View>
     );
   }
 
   return (
     <View style={{ flex: 1 }}>
+      {header}
       {/* Search Bar - Always visible */}
       <View style={{ padding: 12 }}>
         <SearchBar
           value={searchQuery}
           onChangeText={setSearchQuery}
           onClear={() => setSearchQuery('')}
-                  placeholder="search saved recipes..."
+          placeholder="search your cooking list..."
           translucent={true}
           noMargin={true}
         />
@@ -195,7 +201,7 @@ export function SavedSection({
                 onToggleSelect={handleToggleSelect}
                 onLongPress={() => handleLongPress(recipe.id)}
                 onRecipePress={onRecipePress}
-                onPublish={() => {}} // No publish action for saved recipes
+                onPublish={() => {}} // No publish action for cooking list
                 onDelete={onUnsave}
                 onRemix={() => onRemix(recipe)}
                 selectionMode={selectionMode}
@@ -213,7 +219,7 @@ export function SavedSection({
           onSelectAll={handleSelectAll}
           onDeselectAll={handleDeselectAll}
           onBulkDelete={handleBulkUnsave}
-          onBulkPublish={() => {}} // No publish for saved recipes
+          onBulkPublish={() => {}} // No publish for cooking list
           isAllSelected={isAllSelected}
         />
       )}

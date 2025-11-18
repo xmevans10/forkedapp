@@ -152,6 +152,100 @@ Update status page:
 
 ---
 
+## Quota & Billing Alerts
+
+### Identifying Quota Spikes
+
+1. **Monitor Edge Function logs** for circuit breaker activation:
+   ```
+   [ai-generate-text] Circuit breaker triggered: 5/5 failures
+   [ai-generate-image] Circuit breaker active for user uid_xxxxx
+   ```
+
+2. **Check provider dashboards:**
+   - Google Cloud: Rate limit errors or quota exhaustion
+   - BFL: API usage spikes or failures
+   - Stripe: Sudden payment failures or subscription cancellations
+
+3. **Query usage patterns:**
+   ```sql
+   -- Recent high-volume users
+   SELECT user_id, count(*) as requests, max(created_at) as last_request
+   FROM usage_logs
+   WHERE created_at > NOW() - INTERVAL '1 hour'
+   GROUP BY user_id
+   ORDER BY requests DESC
+   LIMIT 10;
+   ```
+
+### Responding to Billing Failures
+
+1. **Circuit breaker activation:**
+   - Check Edge Function logs for consecutive provider errors
+   - Manual reset: Restart Edge Functions or wait 5 minutes for auto-reset
+   - Query: `SELECT * FROM usage_logs WHERE source = 'edge' AND created_at > NOW() - INTERVAL '10 minutes' ORDER BY created_at DESC;`
+
+2. **Mass payment failures:**
+   - Query delinquent users: `SELECT * FROM user_entitlements WHERE billing_status = 'delinquent';`
+   - Check Stripe dashboard for webhook failures
+   - Manual status reset if needed: `UPDATE user_entitlements SET billing_status = 'active' WHERE user_id = 'xxx';`
+
+3. **Provider outages:**
+   - Check status pages: Google Cloud Status, BFL status
+   - Temporarily disable affected providers in Edge Functions
+   - Notify users via in-app banners
+
+### Fixing Delinquent User Accounts
+
+1. **Individual user issues:**
+   - Query user status: `SELECT * FROM user_entitlements WHERE user_id = 'xxx';`
+   - Check subscription in Stripe dashboard
+   - Manual override: `UPDATE user_entitlements SET billing_status = 'active', tier = 'free' WHERE user_id = 'xxx';`
+
+2. **Bulk issues:**
+   - Identify pattern: `SELECT billing_status, count(*) FROM user_entitlements GROUP BY billing_status;`
+   - Reset if systemic: `UPDATE user_entitlements SET billing_status = 'active' WHERE billing_status = 'delinquent' AND updated_at < NOW() - INTERVAL '24 hours';`
+
+### Manually Resetting Circuit Breaker
+
+If circuit breaker is stuck in development/testing:
+
+```typescript
+// In Edge Function logs, look for this pattern:
+// Circuit breaker failures: X/5
+
+// To reset manually, restart the Edge Function:
+// supabase functions deploy ai-generate-text --no-verify-jwt
+// supabase functions deploy ai-generate-image --no-verify-jwt
+```
+
+### Monitoring Queries
+
+```sql
+-- Circuit breaker status (look for consecutive errors)
+SELECT
+  count(*) as recent_errors,
+  max(created_at) as last_error
+FROM usage_logs
+WHERE event_type IN ('ai_text_generation_failed', 'ai_image_generation_failed')
+  AND metadata->>'error_code' IN ('provider_overload', 'provider_error')
+  AND created_at > NOW() - INTERVAL '10 minutes';
+
+-- Delinquent user count
+SELECT count(*) as delinquent_users
+FROM user_entitlements
+WHERE billing_status = 'delinquent';
+
+-- Recent usage log failures (fallback buffer usage)
+SELECT count(*) as buffered_logs
+FROM usage_logs
+WHERE source = 'edge'
+  AND metadata->>'error' IS NOT NULL
+  AND created_at > NOW() - INTERVAL '1 hour';
+```
+
+---
+
 ## Escalation
 
 **If cost impact > $500:**

@@ -4,21 +4,45 @@
  * and detect basic prompt-injection attempts.
  */
 
-import Filter from 'bad-words';
+// Try to import bad-words, but handle gracefully if it fails in React Native
+let Filter: any = null;
+try {
+  const badWords = require('bad-words');
+  Filter = badWords.Filter;
+} catch (error) {
+  console.warn('[Security] bad-words library not available, using fallback profanity detection');
+}
 
 const ANGLE_BRACKETS_REGEX = /[<>]/g;
 const CONTROL_CHARS_REGEX = /[\u0000-\u001F\u007F]/g;
 const PROMPT_INJECTION_REGEX =
   /(ignore\s+all\s+previous\s+instructions|forget\s+all\s+prior|system:|developer:|#\s*instructions)/i;
 
-// Initialize profanity filter (singleton pattern)
-let profanityFilter: Filter | null = null;
+// Basic profanity patterns as fallback
+const BASIC_PROFANITY_PATTERNS = [
+  /\b(fuck|shit|damn|ass|bitch|bastard|crap|piss|hell)\b/gi,
+];
 
-function getProfanityFilter(): Filter {
+// Initialize profanity filter (singleton pattern)
+let profanityFilter: any = null;
+
+function getProfanityFilter(): any {
   if (!profanityFilter) {
-    profanityFilter = new Filter();
+    if (Filter) {
+      try {
+        profanityFilter = new Filter();
+      } catch (error) {
+        console.warn('[Security] Failed to initialize bad-words Filter, using fallback');
+        profanityFilter = null;
+      }
+    }
   }
   return profanityFilter;
+}
+
+// Fallback profanity check using basic patterns
+function containsProfanityFallback(text: string): boolean {
+  return BASIC_PROFANITY_PATTERNS.some(pattern => pattern.test(text));
 }
 
 /**
@@ -253,5 +277,15 @@ export function containsProfanity(text: string | undefined | null): boolean {
   }
 
   const filter = getProfanityFilter();
-  return filter.isProfane(text);
+  if (filter && typeof filter.isProfane === 'function') {
+    try {
+      return filter.isProfane(text);
+    } catch (error) {
+      console.warn('[Security] Error checking profanity with bad-words, using fallback');
+      return containsProfanityFallback(text);
+    }
+  }
+  
+  // Fallback to basic pattern matching
+  return containsProfanityFallback(text);
 }

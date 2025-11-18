@@ -7,11 +7,19 @@ import { router } from 'expo-router';
 import { Text, Avatar, Button, Skeleton, ErrorState } from '@components/base';
 import { RecipeCard } from '@components/recipe';
 import { ProfileSections, type ProfileSection } from './ProfileSections';
+import { CookingStatsCard } from './CookingStatsCard';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
 import type { User, UserStats } from '@types';
 
 const BANNER_PATTERN_SOURCE = require('../../715f4d0d-32c4-44e6-9217-e389e79e4040.png');
+
+interface CookingStats {
+  totalCookedRecipes: number;
+  currentStreak: number;
+  lastCookedAt: number | null;
+  hasHistory: boolean;
+}
 
 interface ProfileScreenProps {
   profileUser: User | null;
@@ -33,6 +41,8 @@ interface ProfileScreenProps {
   recipesScale: Animated.Value;
   followersScale: Animated.Value;
   followingScale: Animated.Value;
+  cookingStats?: CookingStats;
+  onViewHistory?: () => void;
   onBioToggle: () => void;
   onRefresh: () => Promise<void>;
   onSectionChange: (section: ProfileSection) => void;
@@ -65,6 +75,8 @@ export function ProfileScreen({
   recipesScale,
   followersScale,
   followingScale,
+  cookingStats,
+  onViewHistory,
   onBioToggle,
   onRefresh,
   onSectionChange,
@@ -495,12 +507,12 @@ export function ProfileScreen({
 
       {/* Bio Section */}
       {profileUser.bio && (
-        <TouchableOpacity 
-          onPress={onBioToggle} 
+        <TouchableOpacity
+          onPress={onBioToggle}
           style={{ paddingHorizontal: SPACING, marginBottom: SPACING, backgroundColor: colors.background }}
         >
-          <Text 
-            size="sm" 
+          <Text
+            size="sm"
             style={{ color: colors.text, lineHeight: 20 }}
             numberOfLines={isBioExpanded ? undefined : 3}
           >
@@ -512,6 +524,16 @@ export function ProfileScreen({
             </Text>
           )}
         </TouchableOpacity>
+      )}
+
+      {/* Cooking Stats Card - only show if viewing own profile and has cooking history */}
+      {isViewingOwnProfile && cookingStats?.hasHistory && onViewHistory && (
+        <CookingStatsCard
+          totalCookedRecipes={cookingStats.totalCookedRecipes}
+          currentStreak={cookingStats.currentStreak}
+          lastCookedAt={cookingStats.lastCookedAt}
+          onViewHistory={onViewHistory}
+        />
       )}
 
       {/* Stats Row */}

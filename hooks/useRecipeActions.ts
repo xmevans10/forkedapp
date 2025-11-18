@@ -13,7 +13,7 @@ import { logTelemetry } from '@utils/telemetry';
 
 interface UseRecipeActionsReturn {
   handleLikeRecipe: (recipeId: string) => Promise<void>;
-  handleSaveRecipe: (recipeId: string) => Promise<void>;
+  handleSaveRecipe: (recipe: any) => Promise<void>;
   handleShareRecipe: (recipe: any) => Promise<void>;
 }
 
@@ -134,7 +134,6 @@ export function useRecipeActions(): UseRecipeActionsReturn {
     handleShareRecipe,
   };
 }
-
 
 
 

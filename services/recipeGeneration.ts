@@ -369,6 +369,154 @@ function cleanTitleFromStyle(title: string): string {
 }
 
 /**
+ * Remove image style language from recipe text fields
+ * Strips style-related keywords and phrases (e.g., "hand-drawn", "sketch", "watercolor", "cartoon-style")
+ * from titles, descriptions, ingredients, and steps to keep recipe content focused on the actual dish.
+ * @param text The text to clean
+ * @param imageStyle The image style being used (to help identify what to remove)
+ * @returns Cleaned text without style-related language
+ */
+export function removeStyleLanguageFromText(text: string, imageStyle?: string): string {
+  if (!text || typeof text !== 'string') {
+    return text;
+  }
+
+  // Comprehensive list of style-related keywords and phrases to remove
+  // Order matters: longer/more specific phrases should come first to avoid partial matches
+  const styleKeywords = [
+    // Multi-word art styles (longest first)
+    'pencil sketch',
+    'pencil drawing',
+    'hand-drawn',
+    'hand drawn',
+    'handdrawn',
+    'cartoon-style',
+    'cartoon style',
+    'polaroid-style',
+    'polaroid style',
+    'disposable camera',
+    'disposable-camera',
+    'vintage photo',
+    'vintage photograph',
+    'retro photo',
+    'film photography',
+    'instant camera',
+    'water color',
+    'water-colour',
+    'artistic style',
+    'artistic rendering',
+    'stylized rendering',
+    'visual style',
+    'photography style',
+    'photo style',
+    'sketch style',
+    'sketch-style',
+    'drawn style',
+    'drawn-style',
+    'illustrated style',
+    'illustrated-style',
+    // Single-word art styles
+    'sketchbook',
+    'sketched',
+    'sketch',
+    'drawing',
+    'illustration',
+    'illustrated',
+    'watercolor',
+    'painted',
+    'painting',
+    'cartoon',
+    'cartoonish',
+    'animated',
+    'drawn',
+    'polaroid',
+    // Visual aesthetics
+    'artistic',
+    'stylized',
+    'aesthetic',
+  ];
+
+  let cleanedText = text;
+
+  // Sort keywords by length (longest first) to handle multi-word phrases correctly
+  const sortedKeywords = [...styleKeywords].sort((a, b) => b.length - a.length);
+
+  // Remove style keywords and phrases (case-insensitive, whole word matching where possible)
+  for (const keyword of sortedKeywords) {
+    // Create regex patterns to match the keyword in various contexts
+    // Match whole words/phrases, handling hyphens and spaces
+    const escapedKeyword = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    
+    // For keywords with hyphens, we need special handling
+    // Word boundaries (\b) don't work well with hyphens, so we use a different approach
+    const hasHyphen = keyword.includes('-');
+    
+    // Patterns to match:
+    // - "hand-drawn" (exact match)
+    // - "hand-drawn," (with punctuation)
+    // - "hand-drawn " (with space)
+    // - " hand-drawn" (with leading space)
+    // - "hand-drawn pizza" (as part of phrase)
+    // - "hand-drawn style" (with "style" after)
+    // Process "keyword style" pattern first (to avoid partial matches)
+    const stylePattern = hasHyphen
+      ? new RegExp(`(^|[^\\w-])${escapedKeyword}\\s+style\\b`, 'gi')
+      : new RegExp(`\\b${escapedKeyword}\\s+style\\b`, 'gi');
+    
+    // Process regular keyword pattern second
+    const regularPattern = hasHyphen
+      ? new RegExp(`(^|[^\\w-])${escapedKeyword}([^\\w-]|$)`, 'gi')
+      : new RegExp(`\\b${escapedKeyword}\\b`, 'gi');
+
+    // First, remove "keyword style" phrases
+    if (hasHyphen) {
+      cleanedText = cleanedText.replace(stylePattern, (match, before) => {
+        return before || '';
+      });
+    } else {
+      cleanedText = cleanedText.replace(stylePattern, '');
+    }
+
+    // Then, remove standalone keywords
+    if (hasHyphen) {
+      cleanedText = cleanedText.replace(regularPattern, (match, before, after) => {
+        return (before || '') + (after || '');
+      });
+    } else {
+      cleanedText = cleanedText.replace(regularPattern, '');
+    }
+  }
+
+  // Remove standalone "style" words that might be left behind (but be careful not to remove it from legitimate words)
+  // Only remove "style" if it appears as a standalone word, not as part of another word
+  cleanedText = cleanedText.replace(/\bstyle\b/gi, '');
+
+  // Clean up extra spaces and punctuation artifacts
+  cleanedText = cleanedText
+    .replace(/\s+/g, ' ') // Multiple spaces to single space
+    .replace(/\s*,\s*,/g, ',') // Double commas
+    .replace(/\s*\.\s*\./g, '.') // Double periods
+    .replace(/^\s*[,\-\.]\s*/g, '') // Leading punctuation
+    .replace(/\s*[,\-\.]\s*$/g, '') // Trailing punctuation (but preserve period if it was there)
+    // Remove orphaned word fragments left by partial matches (e.g., "hand-" from "hand-drawn")
+    .replace(/\b\w+-\s+/g, '') // Remove words ending with hyphen followed by space
+    .replace(/\s+/g, ' ') // Multiple spaces again
+    .trim();
+  
+  // Restore trailing period if original had one and it was removed
+  if (text.trim().endsWith('.') && !cleanedText.endsWith('.')) {
+    cleanedText = cleanedText + '.';
+  }
+
+  // If text becomes empty after cleaning, return original
+  if (!cleanedText) {
+    return text.trim();
+  }
+
+  return cleanedText;
+}
+
+/**
  * Generate a complete recipe using Gemini with retry logic and fallback models
  */
 export async function generateRecipe(options: RecipeGenerationOptions): Promise<GeneratedRecipe> {
@@ -456,10 +604,13 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
 
     sanitizedRecipe.prompt = sanitizedPrompt;
     const rawTitle = sanitizeInput(sanitizedRecipe.title ?? '', 120) || 'Untitled Recipe';
-    sanitizedRecipe.title = cleanTitleFromStyle(rawTitle);
-    sanitizedRecipe.description = sanitizeInput(sanitizedRecipe.description ?? '', 1600);
+    sanitizedRecipe.title = removeStyleLanguageFromText(cleanTitleFromStyle(rawTitle), sanitizedImageStyle);
+    sanitizedRecipe.description = removeStyleLanguageFromText(
+      sanitizeInput(sanitizedRecipe.description ?? '', 1600),
+      sanitizedImageStyle
+    );
     sanitizedRecipe.caption = sanitizedRecipe.caption
-      ? sanitizeInput(sanitizedRecipe.caption, 200)
+      ? removeStyleLanguageFromText(sanitizeInput(sanitizedRecipe.caption, 200), sanitizedImageStyle)
       : undefined;
     sanitizedRecipe.imagePrompt = sanitizedRecipe.imagePrompt
       ? sanitizeInput(sanitizedRecipe.imagePrompt, 600)
@@ -483,14 +634,17 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
     sanitizedRecipe.ingredients = (sanitizedRecipe.ingredients || [])
       .slice(0, 50)
       .map(ingredient => ({
-        name: sanitizeInput(ingredient?.name ?? '', 120) || 'ingredient',
+        name: removeStyleLanguageFromText(
+          sanitizeInput(ingredient?.name ?? '', 120) || 'ingredient',
+          sanitizedImageStyle
+        ),
         amount: sanitizeInput(ingredient?.amount ?? '', 60),
         unit: ingredient?.unit ? sanitizeInput(String(ingredient.unit), 40) : undefined,
       }))
       .filter(ingredient => ingredient.name.length > 0);
     sanitizedRecipe.steps = (sanitizedRecipe.steps || [])
       .slice(0, 50)
-      .map(step => sanitizeInput(step ?? '', 600))
+      .map(step => removeStyleLanguageFromText(sanitizeInput(step ?? '', 600), sanitizedImageStyle))
       .filter(Boolean);
 
     const suspiciousFields = findSensitiveRecipeFields(sanitizedRecipe);
@@ -584,14 +738,50 @@ export async function generateRecipeWithQuotaCheck(
     reason: quotaCheck.reason,
   });
 
-  if (!quotaCheck.canGenerate && quotaCheck.reason === 'quota_exceeded') {
-    log.error('[RecipeGeneration] Quota exceeded for user', { userId });
-    // Throw error - paywall will be triggered at component level via Superwall placement
-    throw createRecipeGenerationError(
-      'Daily recipe limit reached. Upgrade to Pro for more access.',
-      'quota-exceeded',
-      { status: 429 }
-    );
+  if (!quotaCheck.canGenerate) {
+    log.error('[RecipeGeneration] Generation blocked for user', {
+      userId,
+      reason: quotaCheck.reason,
+      billingStatus: quotaCheck.billingStatus,
+      isOverQuota: quotaCheck.isOverQuota
+    });
+
+    // Handle different block reasons
+    if (quotaCheck.reason === 'billing_delinquent') {
+      throw createRecipeGenerationError(
+        'Your account has a billing issue. Please update your payment method to continue generating recipes.',
+        'billing-delinquent',
+        { status: 402 }
+      );
+    } else if (quotaCheck.reason === 'user_banned') {
+      throw createRecipeGenerationError(
+        'Your account has been suspended. Please contact support for assistance.',
+        'user-banned',
+        { status: 403 }
+      );
+    } else if (quotaCheck.reason === 'hard_cap_exceeded') {
+      throw createRecipeGenerationError(
+        'You have reached the maximum recipe generation limit. Please contact support if you need assistance.',
+        'hard-cap-exceeded',
+        { status: 429 }
+      );
+    } else {
+      // Default to quota exceeded
+      throw createRecipeGenerationError(
+        'Daily recipe limit reached. Upgrade to Pro for more access.',
+        'quota-exceeded',
+        { status: 429 }
+      );
+    }
+  }
+
+  // Log telemetry for generation blocked by any reason
+  if (quotaCheck.isOverQuota) {
+    logTelemetry('generation_blocked_quota', {
+      user_id: userId,
+      reason: quotaCheck.reason,
+      billing_status: quotaCheck.billingStatus,
+    });
   }
 
   // Generate recipe

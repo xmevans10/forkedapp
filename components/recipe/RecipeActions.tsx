@@ -57,8 +57,8 @@ export function RecipeActions({
 
   return (
     <>
-      {/* Start Cooking Button (only in cookbook mode) */}
-      {isInCookbook && (activeTab === 'ingredients' || activeTab === 'steps') && onStartCooking && (
+      {/* Start Cooking Button (available whenever steps are visible) */}
+      {(activeTab === 'ingredients' || activeTab === 'steps') && onStartCooking && (
         <View style={styles.startCookingContainer}>
           <Animated.View style={{ transform: [{ scale: startCookingScale }] }}>
             <TouchableOpacity
@@ -130,7 +130,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
 });
-
 
 
 

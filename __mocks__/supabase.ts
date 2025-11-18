@@ -3,19 +3,6 @@
  * Used by services/auth.test.ts and services/pushNotifications.test.ts
  */
 
-// Prevent the real supabase initialization
-jest.mock('expo-constants', () => ({
-  default: {
-    expoConfig: {
-      extra: {
-        SUPABASE_URL: 'https://test-supabase-url.supabase.co',
-        SUPABASE_ANON_KEY: 'test-anon-key',
-        BFL_API_KEY: 'test-api-key-12345',
-      },
-    },
-  },
-}), { virtual: true });
-
 // Track custom responses set by tests
 const customResponses = new Map<string, any>();
 
@@ -107,12 +94,20 @@ export const mockSupabase = {
       getPublicUrl: jest.fn(() => ({ data: { publicUrl: 'https://example.com/file' } })),
     })),
   },
+  // Realtime functionality
+  channel: jest.fn((_name: string) => ({
+    on: jest.fn().mockReturnThis(),
+    subscribe: jest.fn(() => ({
+      unsubscribe: jest.fn(),
+    })),
+  })),
+  removeChannel: jest.fn(),
   // Helper methods for tests
-  reset: jest.fn().mockImplementation(function() {
+  reset: jest.fn().mockImplementation(function(this: any) {
     customResponses.clear();
     jest.clearAllMocks();
   }),
-  mockAuthResponse: jest.fn().mockImplementation(function(method: string, response: any) {
+  mockAuthResponse: jest.fn().mockImplementation(function(this: any, method: string, response: any) {
     if (method === 'getSession') {
       this.auth.getSession.mockResolvedValue(response);
     } else if (method === 'signUp') {
@@ -125,10 +120,23 @@ export const mockSupabase = {
       this.auth.signInWithIdToken.mockResolvedValue(response);
     }
   }),
-  mockQueryResponse: jest.fn().mockImplementation(function(table: string, method: string, response: any) {
-    const key = `${table}:${method}`;
+  mockQueryResponse: jest.fn().mockImplementation(function(_table: string, method: string, response: any) {
+    const key = `${_table}:${method}`;
     customResponses.set(key, response);
   }),
+};
+
+// Add reset function to clear all mocks
+(mockSupabase as any).reset = () => {
+  Object.values(mockSupabase.auth).forEach(mock => {
+    if (typeof mock === 'function' && mock.mockClear) {
+      mock.mockClear();
+    }
+  });
+  if (mockSupabase.from.mockClear) mockSupabase.from.mockClear();
+  if (mockSupabase.rpc.mockClear) mockSupabase.rpc.mockClear();
+  if (mockSupabase.functions.invoke.mockClear) mockSupabase.functions.invoke.mockClear();
+  if (mockSupabase.storage.from.mockClear) mockSupabase.storage.from.mockClear();
 };
 
 export const supabase = mockSupabase;

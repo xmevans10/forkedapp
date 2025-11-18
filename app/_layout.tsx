@@ -1,5 +1,5 @@
 import '../global.css';
-import { Stack, useRouter, useSegments, usePathname } from 'expo-router';
+import { Stack, useRouter, useSegments, usePathname, useGlobalSearchParams } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts, DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
@@ -7,6 +7,7 @@ import { View, ActivityIndicator, AppState } from 'react-native';
 import { ThemeProvider, SuperwallIdentityBridge } from '@contexts';
 import { useAuthStore, useRecipeStore } from '@stores';
 import { migrateLocalDraftsToDb } from '@stores/recipeStore';
+import { resumeCookingSessionIfNeeded } from '@stores/recipe';
 import { useEffect, useRef } from 'react';
 import { initSentry } from '@services/sentry';
 import NetInfo from '@react-native-community/netinfo';
@@ -19,13 +20,14 @@ import { SuperwallProvider } from 'expo-superwall';
 import { StripeProvider } from '@stripe/stripe-react-native';
 import { shouldRequireBiometric, authenticateWithBiometric } from '@services/biometric';
 import { Alert } from 'react-native';
+import { log, logSafeUserId } from '@lib/logger';
 
 // Initialize Sentry error monitoring on app start
 initSentry();
 
 // Initialize push notifications
 initializePushNotifications().catch(error => {
-  console.error('Failed to initialize push notifications:', error);
+  log.error('push_init_failed', { error });
 });
 
 export default function RootLayout() {
@@ -39,13 +41,19 @@ export default function RootLayout() {
   const segments = useSegments();
   const pathname = usePathname();
   const router = useRouter();
-  
-  // Check if force query parameter is in the pathname
-  const forceOnboarding = pathname.includes('force=true');
+  const globalSearchParams = useGlobalSearchParams();
+
+  // Check if force query parameter is present
+  const forceOnboarding = globalSearchParams.force === 'true';
 
   // Initialize auth store on app startup
   useEffect(() => {
     initialize();
+  }, []);
+
+  // Resume cooking session if needed on app startup
+  useEffect(() => {
+    resumeCookingSessionIfNeeded();
   }, []);
 
   // Run migration when user is authenticated (one-shot per user per device)
@@ -78,7 +86,10 @@ export default function RootLayout() {
         // Process any pending sync queue items
         useRecipeStore.getState().processSyncQueue();
       } catch (error) {
-        console.error('[Migration] Error during one-shot migration:', error);
+        log.error('[Migration] Error during one-shot migration', {
+          error,
+          userId: user?.id ? logSafeUserId(user.id) : undefined,
+        });
         const { logTelemetry } = await import('@utils/telemetry');
         logTelemetry('migration_error', { 
           user_id: user.id, 
@@ -129,7 +140,10 @@ export default function RootLayout() {
               time_since_last_sync_ms: lastSubscriptionSyncAt ? now - lastSubscriptionSyncAt : null
             });
           } catch (error) {
-            console.error('[AppLayout] Error syncing subscription on foreground:', error);
+            log.error('[AppLayout] Error syncing subscription on foreground', {
+              error,
+              userId: logSafeUserId(user.id),
+            });
           }
         }
 
@@ -143,7 +157,10 @@ export default function RootLayout() {
             if (!result.success) {
               // If biometric fails, sign out the user for security
               if (result.error && !result.error.includes('cancelled')) {
-                console.warn('[AppLayout] Biometric authentication failed, signing out:', result.error);
+                log.warn('[AppLayout] Biometric authentication failed, signing out', {
+                  error: result.error,
+                  userId: logSafeUserId(user.id),
+                });
                 useAuthStore.getState().signOut();
                 logTelemetry('biometric_auth_failed', { 
                   user_id: user.id,
@@ -155,7 +172,10 @@ export default function RootLayout() {
             }
           }
         } catch (error) {
-          console.error('[AppLayout] Error checking biometric authentication:', error);
+          log.error('[AppLayout] Error checking biometric authentication', {
+            error,
+            userId: logSafeUserId(user.id),
+          });
           // Don't block app usage if biometric check fails
         }
       }
@@ -166,15 +186,18 @@ export default function RootLayout() {
     };
   }, [isAuthenticated, user?.id]);
 
-  // Force flag is now read from pathname (query parameter)
+  // Force flag is now read from global search params (query parameter)
   useEffect(() => {
-    console.log('[Layout] Checking pathname for force parameter:', pathname, 'forceOnboarding:', forceOnboarding);
-  }, [pathname, forceOnboarding]);
+    log.debug('[Layout] Checking global search params for force parameter', {
+      globalSearchParams,
+      forceOnboarding,
+    });
+  }, [globalSearchParams, forceOnboarding]);
 
   // Handle navigation based on auth state
   useEffect(() => {
     if (!isInitialized) {
-      console.log('[Layout] Navigation check skipped - not initialized');
+      log.debug('[Layout] Navigation check skipped - not initialized');
       return;
     }
 
@@ -185,7 +208,7 @@ export default function RootLayout() {
     const inIndex = segments.includes('index');
 
     // Allowed routes for authenticated users outside of tabs
-    const protectedRoutes = ['generating', 'recipe', 'recipe-preview', 'edit-profile', 'user', 'followers-following', 'searchresults', 'settings'];
+    const protectedRoutes = ['generating', 'recipe', 'recipe-preview', 'edit-profile', 'user', 'followers-following', 'searchresults', 'settings', 'cooking-history'];
     const inProtectedRoute = segments.some(segment => protectedRoutes.includes(segment));
 
     // Allow access to legal screens (terms/privacy) even when not authenticated
@@ -193,7 +216,7 @@ export default function RootLayout() {
 
     const shouldShowOnboarding = !hasCompletedOnboarding || forceOnboarding;
 
-    console.log('🧭 [Layout] Navigation check:', {
+    log.debug('navigation_check', {
       segments: segments.join('/'),
       isAuthenticated,
       hasCompletedOnboarding,
@@ -204,49 +227,50 @@ export default function RootLayout() {
       inAuthScreens,
       inIndex,
       inProtectedRoute,
-      userId: user?.id,
+      userId: user?.id ? logSafeUserId(user.id) : undefined,
       isLoading: useAuthStore.getState().isLoading,
     });
     
     // Log when isAuthenticated changes
     if (isAuthenticated) {
-      console.log('✅ [Layout] isAuthenticated is TRUE - should navigate to app');
+      log.debug('auth_state_true');
     } else {
-      console.log('❌ [Layout] isAuthenticated is FALSE - user not authenticated');
+      log.debug('auth_state_false');
     }
 
     // Navigation logic - simplified to prevent loops
     if (isAuthenticated) {
-      console.log('✅ [Layout] User is authenticated, checking navigation...');
+      log.debug('authenticated_navigation_check');
       // Authenticated user logic
       if (shouldShowOnboarding && !inOnboarding && !forceOnboarding) {
-        console.log('🧭 [Layout] Redirecting authenticated user to onboarding');
+        log.debug('redirect_authenticated_to_onboarding');
         router.replace('/onboarding');
       } else if (!shouldShowOnboarding && inOnboarding && !forceOnboarding) {
-        console.log('🧭 [Layout] Redirecting completed user to tabs');
+        log.debug('redirect_authenticated_to_tabs_from_onboarding');
         router.replace('/(tabs)');
       } else if (inAuthScreens && !inProtectedRoute && !inLegalScreen) {
         // If authenticated and on auth screens (including callback), redirect to tabs
-        console.log('🧭 [Layout] Redirecting authenticated user away from auth screens to tabs');
-        console.log('🧭 [Layout] Current segments:', segments.join('/'));
-        console.log('🧭 [Layout] isAuthenticated:', isAuthenticated);
+        log.debug('redirect_authenticated_away_from_auth', {
+          segments: segments.join('/'),
+          isAuthenticated,
+        });
         router.replace('/(tabs)');
       } else if (!inAuthGroup && !inProtectedRoute && !inLegalScreen && !inOnboarding && segments.length > 0) {
-        console.log('🧭 [Layout] Redirecting authenticated user to tabs (unknown route)');
+        log.debug('redirect_authenticated_unknown_route');
         router.replace('/(tabs)');
       }
     } else {
-      console.log('❌ [Layout] User is not authenticated, checking navigation...');
+      log.debug('unauthenticated_navigation_check');
       // Unauthenticated user logic
       if (shouldShowOnboarding && !inOnboarding) {
-        console.log('🧭 [Layout] Redirecting unauthenticated user to onboarding');
+        log.debug('redirect_unauthenticated_to_onboarding');
         router.replace('/onboarding');
       } else if (!shouldShowOnboarding && !inAuthScreens && !inLegalScreen) {
-        console.log('🧭 [Layout] Redirecting completed unauthenticated user to auth');
+        log.debug('redirect_unauthenticated_to_auth');
         router.replace('/auth');
       }
     }
-  }, [isAuthenticated, hasCompletedOnboarding, segments, isInitialized, forceOnboarding, user?.id]);
+  }, [isAuthenticated, hasCompletedOnboarding, segments, isInitialized, forceOnboarding, globalSearchParams, user?.id]);
 
   if (!fontsLoaded || !isInitialized) {
     return (
@@ -259,7 +283,7 @@ export default function RootLayout() {
   const renderRoot = () => {
     const superwallKey = Constants.expoConfig?.extra?.superwall?.publicApiKey;
     if (!superwallKey) {
-      console.warn('[RootLayout] WARNING: EXPO_PUBLIC_SUPERWALL_API_KEY is not configured. Paywalls will not function.');
+      log.warn('[RootLayout] WARNING: EXPO_PUBLIC_SUPERWALL_API_KEY is not configured. Paywalls will not function.');
     }
 
     return (
@@ -284,7 +308,7 @@ export default function RootLayout() {
                 >
                   <Stack.Screen name="auth" options={{ headerShown: false }} />
                   <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
-                  <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+                  <Stack.Screen name="onboarding/index" options={{ headerShown: false }} />
                   <Stack.Screen name="generating" options={{ headerShown: false }} />
                   <Stack.Screen name="recipe-preview" options={{ headerShown: false }} />
                   <Stack.Screen name="recipe/[id]" options={{ headerShown: false }} />

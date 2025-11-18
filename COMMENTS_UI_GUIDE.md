@@ -363,3 +363,147 @@ Replies collapse, button becomes "View 3 replies"
 - Button gaps: 16px between action buttons
 - Dropdown margin-top: 4px
 
+## Realtime Comments
+
+### Automatic Updates
+
+Comments now update in real-time without requiring manual refresh. When users open the comments modal on a recipe, the app subscribes to comment changes for that specific recipe.
+
+#### How It Works
+
+```
+User opens comments modal
+↓
+useRealtimeComments hook activates
+↓
+Supabase channel subscribes to comments table
+↓
+INSERT/DELETE events trigger automatic refresh
+↓
+Comments list updates instantly
+```
+
+#### Event Types
+
+**INSERT Events**: When a new comment or reply is added
+- Triggers immediate refresh of comment list
+- New comments appear at the top (or nested under parent)
+- No manual pull-to-refresh needed
+
+**DELETE Events**: When a comment is removed
+- Triggers immediate refresh of comment list
+- Deleted comments disappear instantly
+- Maintains thread integrity
+
+#### Subscription Lifecycle
+
+```
+Modal opens → Subscription created
+Modal closes → Subscription cleaned up
+Recipe changes → Old subscription removed, new one created
+App background → Subscriptions paused
+App foreground → Subscriptions resumed
+```
+
+### Performance Considerations
+
+- **Single Query Optimization**: Comments are fetched once using `get_recipe_comments_tree` RPC
+- **Efficient Updates**: Realtime events trigger targeted refreshes, not full re-fetches
+- **Memory Management**: Subscriptions automatically clean up on component unmount
+- **Debouncing**: Rapid events are handled gracefully without overwhelming the UI
+
+### Extending Realtime Support
+
+To add realtime support for comment edits (UPDATE events):
+
+```typescript
+// In useRealtimeComments.ts
+.on(
+  'postgres_changes',
+  {
+    event: 'UPDATE',
+    schema: 'public',
+    table: 'comments',
+    filter: `recipe_id=eq.${recipeId}`,
+  },
+  async () => {
+    console.log('[useRealtimeComments] Comment updated, refreshing...');
+    await onRefresh();
+  }
+)
+```
+
+For like count updates, you could listen to the `comment_likes` table:
+
+```typescript
+.on(
+  'postgres_changes',
+  {
+    event: '*',
+    schema: 'public',
+    table: 'comment_likes',
+    filter: `comment_id=in.(${commentIds.join(',')})`,
+  },
+  async () => {
+    // Update like counts without full refresh
+  }
+)
+```
+
+## Editing Comments
+
+### Inline Editor Design
+
+Comments can be edited inline by their authors. When the Edit button is pressed, the comment text is replaced with a TextInput field styled to match the comment input component, featuring:
+
+- Rounded border with theme-aware colors
+- Multiline support with max height of ~100px
+- Auto-focus for immediate typing
+- Character counter when approaching the 500-character limit
+- Save/Cancel buttons below the input
+
+```
+┌─────────────────────────────────────┐
+│ [👤] sarah_k         3h ago         │
+│ ┌─────────────────────────────────┐ │
+│ │ This is the edited comment...   │ │
+│ │                                 │ │
+│ └─────────────────────────────────┘ │
+│ 245 characters remaining           │
+│          [Cancel] [Save]           │
+└─────────────────────────────────────┘
+```
+
+### Save/Cancel Behavior
+
+- **Save Button**: Disabled when text is empty, unchanged from original, or exceeds 500 characters
+- **Cancel Button**: Always available, immediately restores original text without calling any services
+- **Loading State**: Save button shows ActivityIndicator during update request
+- **Validation**: 500-character limit enforced client-side with visual feedback
+
+### Optimistic Updates
+
+When saving an edit:
+
+1. Text immediately updates in the UI (optimistic)
+2. Update request sent to server
+3. On success: optimistic text becomes permanent
+4. On failure: text reverts to original with error alert
+
+### Character Limits
+
+- Maximum 500 characters (same as new comments)
+- Counter appears when under 80 characters remaining
+- Save disabled when over limit
+- Visual feedback with red border and error color text
+
+### Testing
+
+Realtime functionality is tested with mocked Supabase channels:
+- Subscription setup conditions
+- Event handler execution
+- Error handling for failed subscriptions
+- Cleanup verification
+
+See `hooks/__tests__/useRealtimeComments.test.ts` for comprehensive test coverage.
+

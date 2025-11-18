@@ -4,7 +4,7 @@ import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { Text, EmptyState, BannerNotification } from '@components/base';
-import { RemixModal } from '@components/recipe';
+import { RemixModal, ResumeCookingBanner } from '@components/recipe';
 import { SearchModal } from '@components/search';
 import { CookbookHeader, CookbookTabs, DraftsSectionEnhanced, SavedSection } from '@components/cookbook';
 import { useTheme } from '@contexts';
@@ -15,7 +15,14 @@ import { useRouter } from 'expo-router';
 import { spacing } from '@constants';
 import type { Recipe } from '@types';
 
-type Tab = 'drafts' | 'saved';
+type Tab = 'drafts' | 'cooking';
+
+const normalizeCookbookTab = (value?: string): Tab => {
+  if (value === 'cooking' || value === 'saved') {
+    return 'cooking';
+  }
+  return 'drafts';
+};
 
 export default function CookbookScreen() {
   const { colors } = useTheme();
@@ -25,7 +32,7 @@ export default function CookbookScreen() {
 
   const [activeTab, setActiveTab] = useState<Tab>(() => {
     // Initialize tab from URL parameter, defaulting to 'drafts'
-    return (tab === 'saved' || tab === 'drafts') ? tab : 'drafts';
+    return normalizeCookbookTab(tab);
   });
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
@@ -108,14 +115,14 @@ export default function CookbookScreen() {
     try {
       const success = await unsaveRecipe(recipe.id, user.id);
       if (success) {
-        showBanner('recipe unsaved ✨', 'info');
+        showBanner('removed from cooking list ✨', 'info');
         await refetch();
       } else {
-        showBanner('couldn\'t unsave that recipe', 'error');
+        showBanner('couldn\'t update your cooking list', 'error');
       }
     } catch (error) {
       console.error('Error unsaving recipe:', error);
-      showBanner('couldn\'t unsave that recipe', 'error');
+      showBanner('couldn\'t update your cooking list', 'error');
     }
   };
 
@@ -206,14 +213,14 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
     try {
       const result = await bulkUnsaveRecipes(user.id, recipeIds);
       if (result.success) {
-        showBanner(`${result.unsavedCount} recipe${result.unsavedCount > 1 ? 's' : ''} unsaved ✨`, 'info');
+        showBanner(`${result.unsavedCount} recipe${result.unsavedCount > 1 ? 's' : ''} removed from cooking list ✨`, 'info');
         await refetch();
       } else {
-        showBanner('couldn\'t unsave some recipes', 'error');
+        showBanner('couldn\'t update your cooking list', 'error');
       }
     } catch (error) {
       console.error('Error bulk unsaving recipes:', error);
-      showBanner('couldn\'t unsave some recipes', 'error');
+      showBanner('couldn\'t update your cooking list', 'error');
     }
   };
 
@@ -238,13 +245,13 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
 
   // Sync activeTab with URL parameter
   useEffect(() => {
-    const validTab = (tab === 'saved' || tab === 'drafts') ? tab : 'drafts';
+    const validTab = normalizeCookbookTab(tab);
     if (validTab !== activeTab) {
       setActiveTab(validTab);
     }
   }, [tab, activeTab]);
 
-  const currentRecipes = activeTab === 'saved' ? savedRecipes : draftRecipes;
+  const currentRecipes = activeTab === 'cooking' ? savedRecipes : draftRecipes;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
@@ -260,7 +267,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
         activeTab={activeTab}
         onTabChange={handleTabChange}
         draftCount={counts.drafts + counts.localPending}
-        savedCount={savedRecipes.length}
+        cookingCount={savedRecipes.length}
       />
 
       {/* Recipe List or Sections */}
@@ -305,6 +312,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
               onBulkUnsave={handleBulkUnsave}
               externalSelectionMode={selectionMode}
               onSelectionModeChange={handleSelectionModeChange}
+              header={<ResumeCookingBanner />}
             />
           )}
         </ScrollView>
@@ -339,6 +347,7 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
           refreshing={isRefreshing}
           externalSelectionMode={selectionMode}
           onSelectionModeChange={handleSelectionModeChange}
+          header={<ResumeCookingBanner />}
         />
       )}
 

@@ -65,33 +65,20 @@ jest.mock('expo-font', () => ({
   isLoaded: jest.fn(() => true),
 }));
 
-// Mock expo-constants to provide Supabase environment variables for tests
-jest.mock('expo-constants', () => ({
-  default: {
-    expoConfig: {
-      extra: {
-        SUPABASE_URL: 'https://test-supabase-url.supabase.co',
-        SUPABASE_ANON_KEY: 'test-anon-key',
-        BFL_API_KEY: 'test-api-key-12345', // Required for flux tests
-      },
-    },
-  },
-}));
-
 // Mock services/supabase.ts to prevent initialization errors
 jest.mock('services/supabase', () => {
   const mockSupabase = {
     auth: {
       onAuthStateChange: jest.fn(),
       signInWithPassword: jest.fn().mockResolvedValue({
-        data: { 
+        data: {
           user: { id: 'test-user-id', email: 'test@example.com', user_metadata: { username: 'testuser' } },
           session: { access_token: 'test-token', user: { id: 'test-user-id', email: 'test@example.com' } }
         },
         error: null,
       }),
       signUp: jest.fn().mockResolvedValue({
-        data: { 
+        data: {
           user: { id: 'test-user-id', email: 'test@example.com', user_metadata: { username: 'testuser' } },
           session: { access_token: 'test-token', user: { id: 'test-user-id', email: 'test@example.com' } }
         },
@@ -112,7 +99,7 @@ jest.mock('services/supabase', () => {
         error: null,
       }),
       signInWithIdToken: jest.fn().mockResolvedValue({
-        data: { 
+        data: {
           user: { id: 'test-user-id', email: 'test@example.com', user_metadata: { username: 'testuser' } },
           session: { access_token: 'test-token', user: { id: 'test-user-id', email: 'test@example.com' } }
         },
@@ -149,6 +136,18 @@ jest.mock('services/supabase', () => {
       })),
     },
   };
+
+  // Add reset function to clear all mocks
+  (mockSupabase as any).reset = () => {
+    Object.values(mockSupabase.auth).forEach(mock => {
+      if (typeof mock === 'function') mock.mockClear();
+    });
+    mockSupabase.from.mockClear();
+    mockSupabase.rpc.mockClear();
+    mockSupabase.functions.invoke.mockClear();
+    mockSupabase.storage.from.mockClear();
+  };
+
   return { supabase: mockSupabase };
 });
 

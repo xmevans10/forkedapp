@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { View, StyleSheet, Modal, Dimensions, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -10,8 +10,9 @@ import { RecipeStepsList } from './RecipeStepsList';
 import { RecipeCommentsSection } from './RecipeCommentsSection';
 import { RecipeActions } from './RecipeActions';
 import { useTheme } from '@contexts';
-import { useAuthStore } from '@stores';
+import { useAuthStore, useRecipeStore } from '@stores';
 import { GeneratedRecipe } from '@services/recipeGeneration';
+import { saveRecipe } from '@services/recipes';
 import { useParallaxHeader } from '@hooks/useRecipeAnimations';
 import { useRecipeModalData } from '@hooks/useRecipeModalData';
 import { ensureString } from '@utils';
@@ -65,6 +66,23 @@ export const RecipeModal = ({ recipe, isOpen, onClose, isInCookbook = false, onR
     servingsMultiplier,
   });
 
+  // Store selectors for auto-resume functionality
+  const sessionStatus = useRecipeStore((s) => s.sessionStatus);
+  const storeRecipeId = useRecipeStore((s) => s.recipeId);
+  const saveRecipeToCookbook = useRecipeStore((s) => s.saveRecipeToCookbook);
+  const isRecipeInCookbook = useRecipeStore((s) => s.isRecipeInCookbook);
+
+  // Auto-resume existing cooking session
+  useEffect(() => {
+    if (isOpen && safeRecipe?.id && sessionStatus === 'active' && storeRecipeId === safeRecipe.id) {
+      // Existing session found for this recipe - auto-open stepper without creating new session
+      setIsStepperVisible(true);
+    } else if (isOpen && safeRecipe?.id && (sessionStatus !== 'active' || storeRecipeId !== safeRecipe.id)) {
+      // No active session or different recipe - ensure stepper is closed
+      setIsStepperVisible(false);
+    }
+  }, [isOpen, safeRecipe?.id, sessionStatus, storeRecipeId]);
+
   const toggleIngredient = (index: number) => {
     const newChecked = new Set(checkedIngredients);
     if (newChecked.has(index)) {
@@ -76,6 +94,14 @@ export const RecipeModal = ({ recipe, isOpen, onClose, isInCookbook = false, onR
     
     // Haptic feedback
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+    if (safeRecipe?.id) {
+      console.log('[CookingMode] Ingredient toggled', {
+        recipeId: safeRecipe.id,
+        stepIndex: index,
+        checked: newChecked.has(index),
+      });
+    }
   };
 
   const toggleStep = (index: number) => {
@@ -89,10 +115,82 @@ export const RecipeModal = ({ recipe, isOpen, onClose, isInCookbook = false, onR
     
     // Haptic feedback
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+    if (safeRecipe?.id) {
+      console.log('[CookingMode] Step toggled', {
+        recipeId: safeRecipe.id,
+        stepIndex: index,
+        checked: newChecked.has(index),
+      });
+    }
   };
 
-  const handleServingsChange = (servings: number, multiplier: number) => {
+  const handleServingsChange = (_servings: number, multiplier: number) => {
     setServingsMultiplier(multiplier);
+  };
+
+  const handleStartCooking = () => {
+    if (!safeRecipe?.id) return;
+
+    console.log('[CookingMode] Start cooking pressed', {
+      recipeId: safeRecipe.id,
+      recipeTitle: titleText,
+      activeTab,
+      fromCookbook: isInCookbook,
+    });
+
+    const alreadySaved = isRecipeInCookbook(safeRecipe.id);
+    if (!alreadySaved) {
+      saveRecipeToCookbook(safeRecipe);
+      if (user?.id) {
+        saveRecipe(safeRecipe.id, user.id).catch((error) => {
+          console.error('Failed to add recipe to cooking list before starting session:', error);
+        });
+        console.log('[CookingMode] Auto-added recipe to cooking list', {
+          recipeId: safeRecipe.id,
+          userId: user.id,
+        });
+      }
+    }
+
+    // Check if there's already an active session for this recipe
+    if (sessionStatus === 'active' && storeRecipeId === safeRecipe.id) {
+      // Session already exists - just show the stepper
+      setIsStepperVisible(true);
+      return;
+    }
+
+    // No active session or different recipe - create new session
+    const cookingSteps = stepTexts.map((text, index) => ({
+      id: `step_${index}`,
+      text,
+      status: 'pending' as const,
+    }));
+
+    // Initialize cooking session
+    const { startCooking } = useRecipeStore.getState();
+    startCooking({
+      recipeId: safeRecipe.id,
+      recipeName: titleText,
+      steps: cookingSteps,
+      servings: safeRecipe.servings || 1,
+      checklists: {
+        ingredients: ingredientTexts,
+        utensils: [],
+      },
+    });
+    console.log('[CookingMode] Cooking session initialized', {
+      recipeId: safeRecipe.id,
+      totalSteps: cookingSteps.length,
+    });
+
+    // Show the stepper
+    setIsStepperVisible(true);
+  };
+
+  const handleCookingFinished = () => {
+    setIsStepperVisible(false);
+    onClose();
   };
 
   if (!safeRecipe) return null;
@@ -133,7 +231,7 @@ export const RecipeModal = ({ recipe, isOpen, onClose, isInCookbook = false, onR
           {/* Actions Component (Start Cooking, Remix Button) */}
           <RecipeActions
             onRemix={onRemix}
-            onStartCooking={() => setIsStepperVisible(true)}
+            onStartCooking={handleStartCooking}
             isInCookbook={isInCookbook}
             activeTab={activeTab}
           />
@@ -175,6 +273,7 @@ export const RecipeModal = ({ recipe, isOpen, onClose, isInCookbook = false, onR
                   isInCookbook={isInCookbook}
                   checkedItems={checkedSteps}
                   onToggle={toggleStep}
+                  onStartCooking={handleStartCooking}
                 />
               )}
 
@@ -187,9 +286,11 @@ export const RecipeModal = ({ recipe, isOpen, onClose, isInCookbook = false, onR
         <CookingStepperSheet
           visible={isStepperVisible}
           onClose={() => setIsStepperVisible(false)}
-          steps={stepTexts}
-          ingredients={ingredientTexts}
-          recipeTitle={titleText}
+          recipeId={safeRecipe.id}
+          steps={stepTexts} // Fallback for display
+          ingredients={ingredientTexts} // Fallback for display
+          recipeTitle={titleText} // Fallback for display
+          onFinishedCooking={handleCookingFinished}
         />
       </SafeAreaView>
     </Modal>

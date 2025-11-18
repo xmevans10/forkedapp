@@ -6,14 +6,56 @@
 import * as Sentry from '@sentry/react-native';
 import Constants from 'expo-constants';
 
-// Get Sentry DSN from environment
-const SENTRY_DSN = Constants.expoConfig?.extra?.SENTRY_DSN || '';
+// Get Sentry DSN from environment (read dynamically to allow testing)
+let getSentryDSN = () => Constants.expoConfig?.extra?.SENTRY_DSN || '';
+
+// Export for testing - allows overriding the DSN getter in tests
+export const __testSetSentryDSN = (dsn: string) => {
+  getSentryDSN = () => dsn;
+};
+
+// Export for testing - restores original DSN getter
+export const __testResetSentryDSN = () => {
+  getSentryDSN = () => Constants.expoConfig?.extra?.SENTRY_DSN || '';
+};
+
+// Export for testing - get current DSN value
+export const __testGetSentryDSN = () => getSentryDSN();
+
+/**
+ * Validate Sentry configuration
+ */
+export function validateSentryConfig(dsn?: string) {
+  const SENTRY_DSN = dsn !== undefined ? dsn : getSentryDSN();
+  if (!SENTRY_DSN) {
+    return { valid: false, error: 'SENTRY_DSN is not configured' };
+  }
+
+  // Basic DSN format validation: should contain @ and / (Sentry DSN structure)
+  if (!SENTRY_DSN.includes('@') || !SENTRY_DSN.includes('/')) {
+    return { valid: false, error: 'SENTRY_DSN format appears invalid (should contain @ and /)' };
+  }
+
+  return { valid: true };
+}
 
 // Initialize Sentry (only if DSN is configured)
-export function initSentry() {
-  if (!SENTRY_DSN) {
+export function initSentry(dsn?: string) {
+  const SENTRY_DSN = dsn !== undefined ? dsn : getSentryDSN();
+
+  // In development, allow missing DSN but warn
+  if (__DEV__ && !SENTRY_DSN) {
     console.warn('⚠️ Sentry DSN not configured. Error monitoring disabled.');
     return;
+  }
+
+  // In production, require DSN
+  if (!__DEV__ && !SENTRY_DSN) {
+    throw new Error(
+      '❌ SENTRY_DSN is required for production builds. ' +
+      'Set EXPO_PUBLIC_SENTRY_DSN in your environment variables. ' +
+      'See docs/setup/ENVIRONMENT_SETUP.md for configuration instructions.'
+    );
   }
 
   Sentry.init({
@@ -51,14 +93,6 @@ export function initSentry() {
           Constants.expoConfig?.android?.versionCode?.toString() || 
           '1',
     
-    // Integrations
-    integrations: [
-      // Automatically capture unhandled promise rejections
-      new Sentry.ReactNativeTracing({
-        // Enable automatic route change tracking
-        routingInstrumentation: Sentry.routingInstrumentation,
-      }),
-    ],
     
     // Before send hook (filter/modify events)
     beforeSend(event, hint) {
@@ -127,10 +161,10 @@ export function captureMessage(message: string, level: 'info' | 'warning' | 'err
 }
 
 /**
- * Start a performance transaction
+ * Start a performance span
  */
-export function startTransaction(name: string, op: string) {
-  return Sentry.startTransaction({ name, op });
+export function startSpan(name: string, op: string) {
+  return Sentry.startSpan({ name, op }, () => {});
 }
 
 export default Sentry;

@@ -5,8 +5,7 @@
 
 import { useState, useEffect } from 'react';
 import { getQuotaState, isImageGenerationAllowed, getNextRetryTime, type QuotaState } from '@services/quotaState';
-import { getUsageStatus, mapEdgeQuotaToUsage } from '@services/userQuota';
-import type { UsageData } from '@components/base/UsageIndicator';
+import { getUsageStatus, mapEdgeQuotaToUsage, type UsageData } from '@services/userQuota';
 import { useAuthStore } from '@stores/authStore';
 import { logTelemetry } from '@utils/telemetry';
 
@@ -102,4 +101,3 @@ export function useQuotaState(autoRefresh: boolean = false): UseQuotaStateReturn
     updateFromEdgeQuota,
   };
 }
-

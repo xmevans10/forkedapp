@@ -20,7 +20,10 @@ import { createSyncSlice } from './slices/syncSlice';
 import type { SocialSlice } from './slices/socialSlice';
 import { createSocialSlice } from './slices/socialSlice';
 
-export type RecipeStore = GenerationSlice & CookbookSlice & SyncSlice & SocialSlice;
+import type { CookingModeSlice } from './slices/cookingModeSlice';
+import { createCookingModeSlice } from './slices/cookingModeSlice';
+
+export type RecipeStore = GenerationSlice & CookbookSlice & SyncSlice & SocialSlice & CookingModeSlice;
 
 export const useRecipeStore = create<RecipeStore>()(
   persist(
@@ -30,6 +33,7 @@ export const useRecipeStore = create<RecipeStore>()(
       ...createCookbookSlice(set, get),
       ...createSyncSlice(set, get),
       ...createSocialSlice(set, get),
+      ...createCookingModeSlice(set, get),
     }),
     {
       name: 'recipe-store-v2',
@@ -41,6 +45,20 @@ export const useRecipeStore = create<RecipeStore>()(
         likedRecipeIds: state.likedRecipeIds,
         syncQueue: state.syncQueue,
         quarantinedRecipes: state.quarantinedRecipes,
+        // Cooking mode - persist essential state fields directly at top level for proper hydration
+        sessionId: state.sessionId,
+        recipeId: state.recipeId,
+        recipeName: state.recipeName,
+        servings: state.servings,
+        startedAt: state.startedAt,
+        lastPersistedAt: state.lastPersistedAt,
+        stepIndex: state.stepIndex,
+        steps: state.steps,
+        ingredientChecklist: state.ingredientChecklist,
+        utensilChecklist: state.utensilChecklist,
+        timers: state.timers,
+        sessionStatus: state.sessionStatus,
+        completionHistory: state.completionHistory,
       }),
     }
   )
@@ -49,6 +67,14 @@ export const useRecipeStore = create<RecipeStore>()(
 // Export types for external use
 export type { GeneratedRecipe, RecipeGenerationOptions } from '@services/recipeGeneration';
 export type { RecipeStore };
+
+// Boot-time utilities
+export function resumeCookingSessionIfNeeded(): void {
+  const store = useRecipeStore.getState();
+  if (store.selectHasActiveCookingSession()) {
+    store.resumeSessionFromStorage();
+  }
+}
 
 
 

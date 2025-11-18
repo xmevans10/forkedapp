@@ -24,15 +24,57 @@ export function parseMentions(text: string): string[] {
 }
 
 /**
- * Get comments for a recipe with author information and replies
+ * Helper function to build comment tree from flat comment data
+ */
+function buildCommentTree(flatComments: any[]): CommentWithAuthor[] {
+  const commentMap = new Map<string, CommentWithAuthor>();
+  const rootComments: CommentWithAuthor[] = [];
+
+  // First pass: create all comment objects
+  flatComments.forEach(comment => {
+    commentMap.set(comment.id, {
+      ...comment,
+      replies: [],
+    });
+  });
+
+  // Second pass: build the tree structure
+  flatComments.forEach(comment => {
+    const commentWithReplies = commentMap.get(comment.id)!;
+
+    if (comment.parent_comment_id) {
+      // This is a reply - add it to its parent's replies
+      const parent = commentMap.get(comment.parent_comment_id);
+      if (parent) {
+        parent.replies!.push(commentWithReplies);
+      }
+    } else {
+      // This is a root comment
+      rootComments.push(commentWithReplies);
+    }
+  });
+
+  // Sort replies by creation time (ascending, so oldest first)
+  rootComments.forEach(comment => {
+    if (comment.replies) {
+      comment.replies.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+    }
+  });
+
+  // Sort root comments by creation time (descending, so newest first)
+  return rootComments.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+}
+
+/**
+ * Get comments for a recipe with author information and replies (optimized single query)
  */
 export async function getRecipeComments(
   recipeId: string,
-  limit: number = 20,
+  limit: number = 50,
   offset: number = 0
 ): Promise<{ data: CommentWithAuthor[] | null; error: any }> {
   try {
-    const { data, error } = await supabase.rpc('get_recipe_comments', {
+    const { data, error } = await supabase.rpc('get_recipe_comments_tree', {
       p_recipe_id: recipeId,
       p_limit: limit,
       p_offset: offset,
@@ -43,27 +85,10 @@ export async function getRecipeComments(
       return { data: null, error };
     }
 
-    // Fetch replies for each top-level comment
-    const commentsWithReplies = await Promise.all(
-      (data || []).map(async (comment: CommentWithAuthor) => {
-        const { data: replies, error: repliesError } = await supabase.rpc('get_comment_replies', {
-          p_comment_id: comment.id,
-          p_limit: 10,
-          p_offset: 0,
-        });
+    // Build the comment tree from flat data
+    const commentTree = buildCommentTree(data || []);
 
-        if (!repliesError && replies) {
-          return {
-            ...comment,
-            replies: replies as CommentWithAuthor[],
-          };
-        }
-
-        return { ...comment, replies: [] };
-      })
-    );
-
-    return { data: commentsWithReplies, error: null };
+    return { data: commentTree, error: null };
   } catch (error) {
     console.error('getRecipeComments failed:', error);
     return { data: null, error };
@@ -377,5 +402,52 @@ export async function checkUserLikedComment(
   } catch (error) {
     console.error('checkUserLikedComment failed:', error);
     return { isLiked: false, error };
+  }
+}
+
+/**
+ * Update a comment (only by the comment author)
+ */
+export async function updateComment(
+  commentId: string,
+  commentText: string
+): Promise<{ success: boolean; error: any }> {
+  try {
+    // Get authenticated user from session
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      console.error('Error getting authenticated user:', authError);
+      return { success: false, error: { message: 'User not authenticated' } };
+    }
+
+    const userId = user.id;
+
+    // Validate comment text
+    if (!commentText.trim() || commentText.length > 500) {
+      return {
+        success: false,
+        error: { message: 'Comment must be between 1 and 500 characters' },
+      };
+    }
+
+    const { error } = await supabase
+      .from('comments')
+      .update({
+        comment_text: commentText.trim(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', commentId)
+      .eq('user_id', userId); // RLS will also enforce this
+
+    if (error) {
+      console.error('Error updating comment:', error);
+      return { success: false, error };
+    }
+
+    return { success: true, error: null };
+  } catch (error) {
+    console.error('updateComment failed:', error);
+    return { success: false, error };
   }
 }

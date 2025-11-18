@@ -82,7 +82,7 @@ export function scaleIngredientQuantity(
 ): any {
   // Handle string ingredients (return as-is)
   if (typeof ingredient === 'string') return ingredient;
-  
+
   // Handle object ingredients
   const amount = ingredient.amount || ingredient.quantity;
   if (typeof amount === 'number') {
@@ -92,6 +92,61 @@ export function scaleIngredientQuantity(
       quantity: amount * multiplier,
     };
   }
-  
+
   return ingredient;
+}
+
+/**
+ * Format a timestamp as relative time (e.g., "2d ago", "1w ago")
+ * @param timestamp - ISO timestamp string or number (epoch ms)
+ * @returns Formatted relative time string
+ */
+export function formatTimeAgo(timestamp: string | number): string {
+  try {
+    const date = new Date(typeof timestamp === 'string' ? timestamp : timestamp);
+    const now = new Date();
+    const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+
+    if (seconds < 60) return 'just now';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes}m ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days}d ago`;
+    const weeks = Math.floor(days / 7);
+    if (weeks < 4) return `${weeks}w ago`;
+    const months = Math.floor(days / 30);
+    if (months < 12) return `${months}mo ago`;
+    const years = Math.floor(days / 365);
+    return `${years}y ago`;
+  } catch (error) {
+    return 'just now';
+  }
+}
+
+/**
+ * Format duration in milliseconds to human-readable format
+ * @param durationMs - Duration in milliseconds
+ * @returns Formatted duration string (e.g., "45m", "1h 30m", "2h 15m")
+ */
+export function formatDuration(durationMs: number): string {
+  if (durationMs <= 0) {
+    return '0m';
+  }
+
+  const totalMinutes = Math.round(durationMs / (1000 * 60));
+
+  if (totalMinutes < 60) {
+    return `${totalMinutes}m`;
+  }
+
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+
+  if (minutes === 0) {
+    return `${hours}h`;
+  }
+
+  return `${hours}h ${minutes}m`;
 }

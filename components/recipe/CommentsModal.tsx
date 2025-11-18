@@ -4,7 +4,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
-import { CommentList, CommentInput } from '@components/recipe';
+import { CommentList } from './CommentList';
+import { CommentInput } from './CommentInput';
 import type { CommentWithAuthor } from '@types/database';
 
 interface CommentsModalProps {

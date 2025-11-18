@@ -9,13 +9,13 @@ import { CommentList, CommentInput, RemixModal, CommentsModal } from '@component
 import { RecipeHeader, RecipeInfo, RecipeMetadata } from '@components/recipe-detail';
 import { useTheme } from '@contexts';
 import { useRecipeStore, useAuthStore } from '@stores';
-import { useRecipeDetail } from '@hooks';
+import { useRecipeDetail, useRealtimeComments } from '@hooks';
 import { DIETARY_TAGS } from '@services/recipeGeneration';
 import { getRecipeComments, createComment, deleteComment } from '@services/comments';
 import { publishRecipe, updateRecipe, deleteRecipe, getRemixSource } from '@services/recipes';
 import { safeArray, formatIngredientDisplay } from '@utils/index';
 import { MEAL_TYPES, SPICE_LEVELS, COURSE_TYPES } from '@types/database';
-import { CookingModal } from '@components/recipe';
+import { CookingStepperSheet } from '@components/recipe';
 
 type TabType = 'ingredients' | 'steps' | 'comments';
 
@@ -31,6 +31,12 @@ export default function RecipeDetailScreen() {
   // Store helpers for generation tracking
   const { isGenerating, currentRecipe, generationProgress } = useRecipeStore();
 
+  // Store selectors for cooking session management
+  const sessionStatus = useRecipeStore((s) => s.sessionStatus);
+  const storeRecipeId = useRecipeStore((s) => s.recipeId);
+  const saveRecipeToCookbook = useRecipeStore((s) => s.saveRecipeToCookbook);
+  const isRecipeInCookbook = useRecipeStore((s) => s.isRecipeInCookbook);
+
   // Local state
   const [activeTab, setActiveTab] = useState<TabType>('ingredients');
   const [comments, setComments] = useState<any[]>([]);
@@ -39,7 +45,7 @@ export default function RecipeDetailScreen() {
   const [recipeToRemix, setRecipeToRemix] = useState<any>(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const [showActionMenu, setShowActionMenu] = useState(false);
-  const [showCookingModal, setShowCookingModal] = useState(false);
+  const [isStepperVisible, setIsStepperVisible] = useState(false);
   const [showCommentsModal, setShowCommentsModal] = useState(false);
 
   // Remix generation tracking
@@ -66,6 +72,13 @@ export default function RecipeDetailScreen() {
     }
   }, [recipe?.id]);
 
+  // Set up realtime comments subscription when modal is open
+  useRealtimeComments({
+    recipeId: recipe?.id,
+    onRefresh: loadComments,
+    enabled: showCommentsModal,
+  });
+
   // Watch for remix generation completion
   useEffect(() => {
     if (wasGeneratingRemix && !isGenerating && currentRecipe) {
@@ -89,6 +102,28 @@ export default function RecipeDetailScreen() {
     };
     checkIfRemix();
   }, [recipe?.id]);
+
+  // Auto-resume existing cooking session
+  useEffect(() => {
+    if (recipe?.id && sessionStatus === 'active' && storeRecipeId === recipe.id) {
+      // Existing session found for this recipe - auto-open stepper without creating new session
+      console.log('[CookingMode] Auto-resuming existing session', {
+        recipeId: recipe.id,
+        sessionStatus,
+        storeRecipeId,
+      });
+      setIsStepperVisible(true);
+    } else if (recipe?.id && (sessionStatus !== 'active' || storeRecipeId !== recipe.id)) {
+      // No active session or different recipe - ensure stepper is closed
+      console.log('[CookingMode] No active session or different recipe', {
+        recipeId: recipe.id,
+        sessionStatus,
+        storeRecipeId,
+        isStepperVisible,
+      });
+      setIsStepperVisible(false);
+    }
+  }, [recipe?.id, sessionStatus, storeRecipeId]);
 
   if (isLoading) {
     return (
@@ -183,7 +218,69 @@ export default function RecipeDetailScreen() {
   };
 
   const handleStartCooking = () => {
-    setShowCookingModal(true);
+    if (!recipe?.id) return;
+
+    console.log('[CookingMode] Start cooking pressed', {
+      recipeId: recipe.id,
+      recipeTitle: recipe.title,
+      activeTab,
+      fromRecipeDetail: true,
+    });
+
+    const alreadySaved = isRecipeInCookbook(recipe.id);
+    if (!alreadySaved) {
+      saveRecipeToCookbook(recipe);
+      if (user?.id) {
+        import('@services/recipes').then(({ saveRecipe }) => {
+          saveRecipe(recipe.id, user.id).catch((error) => {
+            console.error('Failed to add recipe to cooking list before starting session:', error);
+          });
+        });
+        console.log('[CookingMode] Auto-added recipe to cooking list', {
+          recipeId: recipe.id,
+          userId: user.id,
+        });
+      }
+    }
+
+    // Check if there's already an active session for this recipe
+    if (sessionStatus === 'active' && storeRecipeId === recipe.id) {
+      // Session already exists - just show the stepper
+      setIsStepperVisible(true);
+      return;
+    }
+
+    // No active session or different recipe - create new session
+    const cookingSteps = safeArray(recipe.steps).map((step: any, index: number) => ({
+      id: `step_${index}`,
+      text: typeof step === 'string' ? step : step?.instruction || 'Step',
+      status: 'pending' as const,
+    }));
+
+    const cookingIngredients = safeArray(recipe.ingredients).map((ingredient: any) =>
+      typeof ingredient === 'string' ? ingredient : ingredient?.name || ''
+    );
+
+    // Initialize cooking session
+    const { startCooking } = useRecipeStore.getState();
+    startCooking({
+      recipeId: recipe.id,
+      recipeName: recipe.title || 'Untitled Recipe',
+      steps: cookingSteps,
+      servings: recipe.servings || 1,
+      checklists: {
+        ingredients: cookingIngredients,
+        utensils: [],
+      },
+    });
+    console.log('[CookingMode] Cooking session initialized', {
+      recipeId: recipe.id,
+      totalSteps: cookingSteps.length,
+      totalIngredients: cookingIngredients.length,
+    });
+
+    // Show the stepper
+    setIsStepperVisible(true);
   };
 
   const handleEdit = () => {
@@ -433,14 +530,17 @@ export default function RecipeDetailScreen() {
         }
       }} recipe={recipeToRemix} />
 
-      {/* Cooking Modal */}
-      <CookingModal
-        visible={showCookingModal}
-        onClose={() => setShowCookingModal(false)}
-        title={recipe.title || 'cook this recipe'}
-        ingredients={recipe.ingredients || []}
-        steps={recipe.steps || []}
-      />
+      {/* Cooking Stepper Sheet */}
+      {sessionStatus === 'active' && (
+        <CookingStepperSheet
+          visible={isStepperVisible}
+          onClose={() => setIsStepperVisible(false)}
+          recipeId={recipe.id}
+          steps={recipe.steps} // Fallback for display
+          ingredients={recipe.ingredients} // Fallback for display
+          recipeTitle={recipe.title} // Fallback for display
+        />
+      )}
 
       {/* Comments Modal */}
       <CommentsModal
