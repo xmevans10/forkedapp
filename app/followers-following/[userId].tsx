@@ -173,7 +173,7 @@ export default function FollowersFollowingScreen() {
             disabled={isFollowLoading}
             style={{ marginLeft: 12 }}
           >
-            {isFollowing ? 'Following' : 'Follow'}
+            {isFollowing ? 'following' : 'follow'}
           </Button>
         )}
       </TouchableOpacity>
@@ -201,7 +201,7 @@ export default function FollowersFollowingScreen() {
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </TouchableOpacity>
         <Text size="lg" weight="bold" style={{ color: colors.text }}>
-          {activeTab === 'followers' ? `Followers (${totalCount})` : `Following (${totalCount})`}
+          {activeTab === 'followers' ? `followers (${totalCount})` : `following (${totalCount})`}
         </Text>
       </View>
 
@@ -225,7 +225,7 @@ export default function FollowersFollowingScreen() {
               color: activeTab === 'followers' ? '#FFFFFF' : colors.textSecondary,
             }}
           >
-            Followers
+            followers
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -246,7 +246,7 @@ export default function FollowersFollowingScreen() {
               color: activeTab === 'following' ? '#FFFFFF' : colors.textSecondary,
             }}
           >
-            Following
+            following
           </Text>
         </TouchableOpacity>
       </View>

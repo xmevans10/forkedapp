@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text, Button } from '@components/base';
 import { useTheme } from '@contexts';
 
-interface RemixModalProps {
+interface ForkModalProps {
   visible: boolean;
   onClose: () => void;
   onSubmit: (changes: string) => void;
@@ -17,7 +17,7 @@ interface RemixModalProps {
   } | null;
 }
 
-export const RemixModal: React.FC<RemixModalProps> = ({
+export const ForkModal: React.FC<ForkModalProps> = ({
   visible,
   onClose,
   onSubmit,
@@ -55,7 +55,7 @@ export const RemixModal: React.FC<RemixModalProps> = ({
             <Ionicons name="close" size={24} color={colors.text} />
           </TouchableOpacity>
           <Text size="lg" weight="semibold" style={{ color: colors.text }}>
-            Remix Recipe
+            Fork Recipe
           </Text>
           <View style={styles.placeholder} />
         </View>
@@ -134,7 +134,7 @@ export const RemixModal: React.FC<RemixModalProps> = ({
             style={styles.submitButton}
             disabled={!changes.trim()}
           >
-            Create Remix
+            Create Fork
           </Button>
         </View>
       </SafeAreaView>

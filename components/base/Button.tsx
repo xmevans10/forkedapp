@@ -36,6 +36,8 @@ export interface ButtonProps extends Omit<TouchableOpacityProps, 'style'> {
   accessibilityLabel?: string;
   /** Accessibility hint */
   accessibilityHint?: string;
+  /** Text weight */
+  textWeight?: 'regular' | 'medium' | 'semibold' | 'bold';
 }
 
 const sizeStyles = {
@@ -71,6 +73,7 @@ export const Button = ({
   className = '',
   accessibilityLabel,
   accessibilityHint,
+  textWeight = 'medium',
   onPress,
   ...props
 }: ButtonProps) => {
@@ -98,21 +101,25 @@ export const Button = ({
     }).start();
   };
 
-  // Determine background color
+  // Determine background color with glassmorphic effect (15% liquid glass)
   const getBackgroundColor = () => {
     if (isDisabled) return colors.border;
-    
+
     switch (variant) {
       case 'primary':
-        return colors.brandPrimaryDark;
+        // Semi-transparent primary color (85% opacity) with subtle white overlay
+        return `${colors.brandPrimaryDark}D9`; // D9 = 85% opacity in hex
       case 'secondary':
-        return colors.backgroundSecondary;
+        // Semi-transparent secondary (85% opacity)
+        return `${colors.backgroundSecondary}D9`;
       case 'ghost':
-        return 'transparent';
+        // Keep transparent but add subtle tint
+        return 'rgba(255, 255, 255, 0.05)';
       case 'danger':
-        return colors.error;
+        // Semi-transparent danger color (85% opacity)
+        return `${colors.error}D9`;
       default:
-        return colors.brandPrimaryDark;
+        return `${colors.brandPrimaryDark}D9`;
     }
   };
 
@@ -135,15 +142,35 @@ export const Button = ({
   // Determine icon color (same as text)
   const iconColor = getTextColor();
 
-  // Determine border style
+  // Determine border style with glassmorphic highlights
   const getBorderStyle = () => {
-    if (variant === 'secondary' || variant === 'ghost') {
+    if (isDisabled) {
       return {
         borderWidth: 1,
-        borderColor: isDisabled ? colors.border : colors.border,
+        borderColor: colors.border,
       };
     }
-    return {};
+
+    // Add subtle border highlights for all variants (glassmorphic effect)
+    switch (variant) {
+      case 'primary':
+      case 'danger':
+        return {
+          borderWidth: 1,
+          borderColor: 'rgba(255, 255, 255, 0.2)', // Subtle white shimmer
+        };
+      case 'secondary':
+      case 'ghost':
+        return {
+          borderWidth: 1,
+          borderColor: isDisabled ? colors.border : 'rgba(255, 255, 255, 0.15)',
+        };
+      default:
+        return {
+          borderWidth: 1,
+          borderColor: 'rgba(255, 255, 255, 0.2)',
+        };
+    }
   };
 
   const buttonStyle = [
@@ -188,7 +215,7 @@ export const Button = ({
               )}
               <Text
                 size={sizeConfig.fontSize}
-                weight="medium"
+                weight={textWeight}
                 style={{ color: getTextColor() }}
               >
                 {children}
@@ -222,10 +249,10 @@ const styles = StyleSheet.create({
   },
   primaryShadow: {
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 4,
   },
   iconLeft: {
     marginRight: 8,

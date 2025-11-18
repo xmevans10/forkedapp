@@ -5,19 +5,19 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { Text, Divider, Spinner, Input, TextArea, ComboBox, TagInput } from '@components/base';
-import { CommentList, CommentInput, RemixModal, CommentsModal } from '@components/recipe';
+import { CommentList, CommentInput, ForkModal, CommentsModal, ReviewsModal } from '@components/recipe';
 import { RecipeHeader, RecipeInfo, RecipeMetadata } from '@components/recipe-detail';
 import { useTheme } from '@contexts';
 import { useRecipeStore, useAuthStore } from '@stores';
 import { useRecipeDetail, useRealtimeComments } from '@hooks';
 import { DIETARY_TAGS } from '@services/recipeGeneration';
 import { getRecipeComments, createComment, deleteComment } from '@services/comments';
-import { publishRecipe, updateRecipe, deleteRecipe, getRemixSource } from '@services/recipes';
+import { publishRecipe, updateRecipe, deleteRecipe, getForkSource } from '@services/recipes';
 import { safeArray, formatIngredientDisplay } from '@utils/index';
 import { MEAL_TYPES, SPICE_LEVELS, COURSE_TYPES } from '@types/database';
 import { CookingStepperSheet } from '@components/recipe';
 
-type TabType = 'ingredients' | 'steps' | 'comments';
+type TabType = 'ingredients' | 'steps' | 'comments' | 'reviews';
 
 export default function RecipeDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -41,16 +41,17 @@ export default function RecipeDetailScreen() {
   const [activeTab, setActiveTab] = useState<TabType>('ingredients');
   const [comments, setComments] = useState<any[]>([]);
   const [isLoadingComments, setIsLoadingComments] = useState(false);
-  const [isRemixModalOpen, setIsRemixModalOpen] = useState(false);
-  const [recipeToRemix, setRecipeToRemix] = useState<any>(null);
+  const [isForkModalOpen, setIsForkModalOpen] = useState(false);
+  const [recipeToFork, setRecipeToFork] = useState<any>(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const [showActionMenu, setShowActionMenu] = useState(false);
   const [isStepperVisible, setIsStepperVisible] = useState(false);
   const [showCommentsModal, setShowCommentsModal] = useState(false);
+  const [showReviewsModal, setShowReviewsModal] = useState(false);
 
-  // Remix generation tracking
-  const [wasGeneratingRemix, setWasGeneratingRemix] = useState(false);
-  const [isRemix, setIsRemix] = useState(false);
+  // Fork generation tracking
+  const [wasGeneratingFork, setWasGeneratingFork] = useState(false);
+  const [isFork, setIsFork] = useState(false);
 
   // Edit state
   const [editTitle, setEditTitle] = useState('');
@@ -79,51 +80,30 @@ export default function RecipeDetailScreen() {
     enabled: showCommentsModal,
   });
 
-  // Watch for remix generation completion
+  // Watch for fork generation completion
   useEffect(() => {
-    if (wasGeneratingRemix && !isGenerating && currentRecipe) {
-      setWasGeneratingRemix(false);
+    if (wasGeneratingFork && !isGenerating && currentRecipe) {
+      setWasGeneratingFork(false);
       router.push('/(tabs)/cookbook?tab=drafts');
     }
-  }, [isGenerating, currentRecipe, wasGeneratingRemix, router]);
+  }, [isGenerating, currentRecipe, wasGeneratingFork, router]);
 
-  // Check if recipe is a remix
+  // Check if recipe is a fork
   useEffect(() => {
-    const checkIfRemix = async () => {
+    const checkIfFork = async () => {
       if (recipe?.id) {
         try {
-          const remixSource = await getRemixSource(recipe.id);
-          setIsRemix(!!remixSource);
+          const forkSource = await getForkSource(recipe.id);
+          setIsFork(!!forkSource);
         } catch (error) {
-          console.error('Error checking if recipe is remix:', error);
-          setIsRemix(false);
+          console.error('Error checking if recipe is fork:', error);
+          setIsFork(false);
         }
       }
     };
-    checkIfRemix();
+    checkIfFork();
   }, [recipe?.id]);
 
-  // Auto-resume existing cooking session
-  useEffect(() => {
-    if (recipe?.id && sessionStatus === 'active' && storeRecipeId === recipe.id) {
-      // Existing session found for this recipe - auto-open stepper without creating new session
-      console.log('[CookingMode] Auto-resuming existing session', {
-        recipeId: recipe.id,
-        sessionStatus,
-        storeRecipeId,
-      });
-      setIsStepperVisible(true);
-    } else if (recipe?.id && (sessionStatus !== 'active' || storeRecipeId !== recipe.id)) {
-      // No active session or different recipe - ensure stepper is closed
-      console.log('[CookingMode] No active session or different recipe', {
-        recipeId: recipe.id,
-        sessionStatus,
-        storeRecipeId,
-        isStepperVisible,
-      });
-      setIsStepperVisible(false);
-    }
-  }, [recipe?.id, sessionStatus, storeRecipeId]);
 
   if (isLoading) {
     return (
@@ -146,8 +126,8 @@ export default function RecipeDetailScreen() {
       return;
     }
 
-    // If this is a remix and user is the owner, navigate to cookbook drafts
-    if (isRemix && isOwner) {
+    // If this is a fork and user is the owner, navigate to cookbook drafts
+    if (isFork && isOwner) {
       router.push('/(tabs)/cookbook?tab=drafts');
     } else {
       router.back();
@@ -161,7 +141,7 @@ export default function RecipeDetailScreen() {
       const supabaseUrl = Constants.expoConfig?.extra?.SUPABASE_URL || '';
       const projectRef = supabaseUrl.replace('https://', '').replace('.supabase.co', '');
       const shareUrl = `https://${projectRef}.supabase.co/functions/v1/recipe-share/${recipe.id}`;
-      
+
       if (Platform.OS === 'ios') {
         // iOS: Use only url parameter - iOS will generate preview from Open Graph tags
         // Including message can cause binary plist encoding issues
@@ -289,7 +269,7 @@ export default function RecipeDetailScreen() {
       Alert.alert('published recipes cannot be edited', 'only draft recipes can be modified.');
       return;
     }
-    
+
     setEditTitle(recipe.title || '');
     setEditDescription(recipe.description || '');
     setEditCaption(recipe.caption || '');
@@ -359,7 +339,7 @@ export default function RecipeDetailScreen() {
 
         {/* Tab Navigation */}
         <View style={styles.tabs}>
-          {['ingredients', 'steps', 'comments'].map((tab) => (
+          {['ingredients', 'steps', 'comments', 'reviews'].map((tab) => (
             <TouchableOpacity
               key={tab}
               style={styles.tab}
@@ -367,6 +347,8 @@ export default function RecipeDetailScreen() {
                 if (tab === 'comments') {
                   setShowCommentsModal(true);
                   loadComments();
+                } else if (tab === 'reviews') {
+                  setShowReviewsModal(true);
                 } else {
                   setActiveTab(tab as TabType);
                 }
@@ -417,6 +399,18 @@ export default function RecipeDetailScreen() {
               ))}
             </View>
           )}
+
+          {activeTab === 'reviews' && (
+            <View style={styles.emptyState}>
+              <Ionicons name="star-outline" size={48} color={colors.textTertiary} />
+              <Text size="lg" weight="medium" style={{ color: colors.text, marginTop: 16, marginBottom: 8 }}>
+                No reviews yet
+              </Text>
+              <Text size="base" style={{ color: colors.textSecondary, textAlign: 'center' }}>
+                Be the first to share your experience cooking this recipe!
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* Bottom action button */}
@@ -424,13 +418,13 @@ export default function RecipeDetailScreen() {
           {isOwner && !recipe.is_public ? (
             <TouchableOpacity onPress={handlePost} style={[styles.button, { backgroundColor: colors.accentPrimary }]}>
               <Text size="base" weight="semibold" style={{ color: '#FFFFFF' }}>
-                Post to Feed
+                post to feed
               </Text>
             </TouchableOpacity>
           ) : (
             <TouchableOpacity onPress={handleStartCooking} style={[styles.button, { backgroundColor: colors.accentPrimary }]}>
               <Text size="base" weight="semibold" style={{ color: '#FFFFFF' }}>
-                Start Cooking
+                start cooking
               </Text>
             </TouchableOpacity>
           )}
@@ -448,20 +442,20 @@ export default function RecipeDetailScreen() {
               <TouchableOpacity style={styles.actionMenuItem} onPress={() => { setShowActionMenu(false); handleEdit(); }}>
                 <Ionicons name="create-outline" size={20} color={colors.accentPrimary} />
                 <Text size="base" style={{ color: colors.text, marginLeft: 12 }}>
-                  Edit Recipe
+                  edit recipe
                 </Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity style={styles.actionMenuItem} onPress={() => { setShowActionMenu(false); setRecipeToRemix(recipe); setIsRemixModalOpen(true); }}>
+            <TouchableOpacity style={styles.actionMenuItem} onPress={() => { setShowActionMenu(false); setRecipeToFork(recipe); setIsForkModalOpen(true); }}>
               <Ionicons name="git-branch-outline" size={20} color={colors.text} />
               <Text size="base" style={{ color: colors.text, marginLeft: 12 }}>
-                Remix Recipe
+                fork recipe
               </Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.actionMenuItem} onPress={() => { setShowActionMenu(false); handleShare(); }}>
               <Ionicons name="share-outline" size={20} color={colors.text} />
               <Text size="base" style={{ color: colors.text, marginLeft: 12 }}>
-                Share Recipe
+                share recipe
               </Text>
             </TouchableOpacity>
             {/* Delete Recipe - Only show for drafts */}
@@ -469,7 +463,7 @@ export default function RecipeDetailScreen() {
               <TouchableOpacity style={styles.actionMenuItem} onPress={() => { setShowActionMenu(false); handleDelete(); }}>
                 <Ionicons name="trash-outline" size={20} color={colors.error} />
                 <Text size="base" style={{ color: colors.error, marginLeft: 12 }}>
-                  Delete Recipe
+                  delete recipe
                 </Text>
               </TouchableOpacity>
             )}
@@ -483,15 +477,15 @@ export default function RecipeDetailScreen() {
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => setIsEditMode(false)}>
               <Text size="base" weight="medium" style={{ color: colors.textSecondary }}>
-                Cancel
+                cancel
               </Text>
             </TouchableOpacity>
             <Text size="lg" weight="semibold" style={{ color: colors.text }}>
-              Edit Recipe
+              edit recipe
             </Text>
             <TouchableOpacity onPress={handleSaveEdit} disabled={isSavingEdits}>
               <Text size="base" weight="semibold" style={{ color: isSavingEdits ? colors.textSecondary : colors.accentPrimary }}>
-                {isSavingEdits ? 'Saving...' : 'Save'}
+                {isSavingEdits ? 'saving...' : 'save'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -503,44 +497,42 @@ export default function RecipeDetailScreen() {
         </SafeAreaView>
       </Modal>
 
-      {/* Remix Modal */}
-      <RemixModal visible={isRemixModalOpen} onClose={() => setIsRemixModalOpen(false)} onSubmit={async (changes) => {
-        if (!recipeToRemix) return;
+      {/* Fork Modal */}
+      <ForkModal visible={isForkModalOpen} onClose={() => setIsForkModalOpen(false)} onSubmit={async (changes) => {
+        if (!recipeToFork) return;
         const { logTelemetry } = await import('@utils/telemetry');
-        logTelemetry('remix_started', { original_recipe_id: recipeToRemix.id });
-        setIsRemixModalOpen(false);
+        logTelemetry('fork_started', { original_recipe_id: recipeToFork.id });
+        setIsForkModalOpen(false);
 
         // Navigate to generating screen
         router.push('/generating');
 
-        // Start remix generation
-        setWasGeneratingRemix(true);
+        // Start fork generation
+        setWasGeneratingFork(true);
         const { generateRecipeWithImage } = useRecipeStore.getState();
         try {
           await generateRecipeWithImage({
-            prompt: `Create a new recipe based on "${recipeToRemix.title}" with these modifications: ${changes}.`,
-            style: recipeToRemix.style || 'comfort',
-            dietaryTags: recipeToRemix.dietary_tags || [],
-            servings: recipeToRemix.servings || 4,
-            originalRecipeId: recipeToRemix.id,
+            prompt: `Create a new recipe based on "${recipeToFork.title}" with these modifications: ${changes}.`,
+            style: recipeToFork.style || 'comfort',
+            dietaryTags: recipeToFork.dietary_tags || [],
+            servings: recipeToFork.servings || 4,
+            originalRecipeId: recipeToFork.id,
           });
         } catch (error) {
-          console.error('Remix generation failed:', error);
-          setWasGeneratingRemix(false);
+          console.error('Fork generation failed:', error);
+          setWasGeneratingFork(false);
         }
-      }} recipe={recipeToRemix} />
+      }} recipe={recipeToFork} />
 
       {/* Cooking Stepper Sheet */}
-      {sessionStatus === 'active' && (
-        <CookingStepperSheet
-          visible={isStepperVisible}
-          onClose={() => setIsStepperVisible(false)}
-          recipeId={recipe.id}
-          steps={recipe.steps} // Fallback for display
-          ingredients={recipe.ingredients} // Fallback for display
-          recipeTitle={recipe.title} // Fallback for display
-        />
-      )}
+      <CookingStepperSheet
+        visible={isStepperVisible}
+        onClose={() => setIsStepperVisible(false)}
+        recipeId={recipe.id}
+        steps={recipe.steps} // Fallback for display
+        ingredients={recipe.ingredients} // Fallback for display
+        recipeTitle={recipe.title} // Fallback for display
+      />
 
       {/* Comments Modal */}
       <CommentsModal
@@ -562,6 +554,13 @@ export default function RecipeDetailScreen() {
         onRefresh={loadComments}
       />
 
+      {/* Reviews Modal */}
+      <ReviewsModal
+        visible={showReviewsModal}
+        onClose={() => setShowReviewsModal(false)}
+        recipeId={recipe?.id || ''}
+      />
+
     </SafeAreaView>
   );
 }
@@ -574,6 +573,7 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#E5E4E2' },
   tab: { flex: 1, paddingVertical: 12, alignItems: 'center' },
   tabContent: { paddingTop: 16 },
+  emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 48, paddingHorizontal: 24 },
   ingredientItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingLeft: 8 },
   stepItem: { flexDirection: 'row', paddingVertical: 16, paddingLeft: 8 },
   calloutBox: { flexDirection: 'row', alignItems: 'center', padding: 16, backgroundColor: '#F8F8F7', borderRadius: 8, marginTop: 16 },

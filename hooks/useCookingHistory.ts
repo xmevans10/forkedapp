@@ -1,10 +1,12 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useRecipeStore } from '@stores/recipeStore';
+import { useRecipeStore } from '@stores';
 import { useAuthStore } from '@stores/authStore';
 import { cookingHistorySelectors } from '@stores/selectors/cookingModeSelectors';
 import { getRecipeById } from '@services/recipes/crud';
 import { fetchRemoteCompletionHistory } from '@services/cookingHistory';
+import { getUserRecipeReviews } from '@services/reviewService';
 import type { CompletionHistoryItem } from '@stores/recipe/slices/cookingModeSlice';
+import type { Review } from '../types/database';
 
 const REMOTE_PAGE_SIZE = 100;
 
@@ -14,6 +16,7 @@ export interface RecipeInfo {
   id: string;
   title: string;
   isLoading: boolean;
+  review?: Review | null;
 }
 
 export interface GroupedHistorySection {
@@ -95,8 +98,13 @@ export function useCookingHistory(): UseCookingHistoryReturn {
 
       try {
         const remoteItems = await fetchRemoteCompletionHistory(userId, REMOTE_PAGE_SIZE, offset);
-        if (remoteItems.length > 0) {
-          mergeRemoteCompletionHistory(remoteItems);
+        
+        if (reset) {
+          // When reset=true, replace local history entirely with remote (even if empty)
+          mergeRemoteCompletionHistory(remoteItems, true);
+        } else if (remoteItems.length > 0) {
+          // Normal merge: add remote items to local
+          mergeRemoteCompletionHistory(remoteItems, false);
         }
 
         const fetchedCount = remoteItems.length;
@@ -124,7 +132,19 @@ export function useCookingHistory(): UseCookingHistoryReturn {
   // Get filtered and grouped history
   const groupedHistory = useMemo(() => {
     const days = filter === 'all' ? null : parseInt(filter);
-    return cookingHistorySelectors.getGroupedHistoryByDay({ completionHistory } as any, days);
+    const grouped = cookingHistorySelectors.getGroupedHistoryByDay({ completionHistory } as any, days);
+    
+    // Defensive deduplication: ensure no duplicates within each group
+    const deduplicatedGroups = new Map<string, CompletionHistoryItem[]>();
+    grouped.forEach((items, dateKey) => {
+      // Deduplicate items within each group by historyId
+      const deduplicatedItems = Array.from(
+        new Map(items.map(item => [item.historyId, item])).values()
+      );
+      deduplicatedGroups.set(dateKey, deduplicatedItems);
+    });
+    
+    return deduplicatedGroups;
   }, [completionHistory, filter]);
 
   const groupedHistoryArray = useMemo<GroupedHistorySection[]>(() => {
@@ -170,6 +190,7 @@ export function useCookingHistory(): UseCookingHistoryReturn {
       setIsLoading(true);
 
       try {
+        // Fetch recipe titles
         const fetchPromises = missingIds.map(async (recipeId) => {
           try {
             const recipe = await getRecipeById(recipeId);
@@ -190,9 +211,18 @@ export function useCookingHistory(): UseCookingHistoryReturn {
 
         const results = await Promise.all(fetchPromises);
 
+        // Fetch user reviews for these recipes
+        const { data: reviewsMap, error: reviewError } = await getUserRecipeReviews(missingIds);
+        if (reviewError) {
+          console.error('Failed to fetch user reviews:', reviewError);
+        }
+
         setRecipeInfo(prev => {
           const next = new Map(prev);
-          results.forEach(info => next.set(info.id, info));
+          results.forEach(info => {
+            const review = reviewsMap?.get(info.id) || null;
+            next.set(info.id, { ...info, review });
+          });
           return next;
         });
       } catch (error) {
@@ -200,10 +230,11 @@ export function useCookingHistory(): UseCookingHistoryReturn {
       } finally {
         setIsLoading(false);
       }
-    };
+    }
 
     fetchMissingRecipes();
-  }, [recipeIds, recipeInfo]);
+  }, [recipeIds]); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   // Clear history handler
   const clearHistory = useCallback(() => {

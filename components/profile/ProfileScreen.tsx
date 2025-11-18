@@ -1,5 +1,5 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
-import { View, TouchableOpacity, RefreshControl, Alert, Animated, Share, Platform, ImageBackground } from 'react-native';
+import { useState, useCallback, useRef } from 'react';
+import { View, TouchableOpacity, RefreshControl, Animated, Share, Platform, ImageBackground } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -7,7 +7,6 @@ import { router } from 'expo-router';
 import { Text, Avatar, Button, Skeleton, ErrorState } from '@components/base';
 import { RecipeCard } from '@components/recipe';
 import { ProfileSections, type ProfileSection } from './ProfileSections';
-import { CookingStatsCard } from './CookingStatsCard';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
 import type { User, UserStats } from '@types';
@@ -91,7 +90,7 @@ export function ProfileScreen({
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [isShareLoading, setIsShareLoading] = useState(false);
-  
+
   // Button animations
   const upgradeButtonScale = useRef(new Animated.Value(1)).current;
   const settingsButtonScale = useRef(new Animated.Value(1)).current;
@@ -157,7 +156,7 @@ export function ProfileScreen({
       setIsShareLoading(true);
       const shareText = `Check out ${profileUser?.display_name || profileUser?.username}'s recipes on Forked! They have ${stats?.recipes_count || 0} amazing recipes.`;
       const shareUrl = `https://forked.app/user/${profileUser.username}`;
-      
+
       if (Platform.OS === 'ios') {
         // iOS: Use url parameter for native link sharing with preview
         await Share.share({
@@ -295,9 +294,9 @@ export function ProfileScreen({
           style={{ width: '100%', height: '100%' }}
           imageStyle={{ opacity: 0.33 }}
         >
-          <View style={{ 
-            width: '100%', 
-            height: '100%', 
+          <View style={{
+            width: '100%',
+            height: '100%',
             backgroundColor: colors.background,
             opacity: 0.7,
           }} />
@@ -306,12 +305,12 @@ export function ProfileScreen({
 
       {/* "Set Banner" CTA overlay when viewing own profile without banner */}
       {isViewingOwnProfile && !profileUser.cover_url && (
-        <View 
-          style={{ 
-            position: 'absolute', 
-            top: 0, 
-            left: 0, 
-            right: 0, 
+        <View
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
             bottom: 0,
             justifyContent: 'center',
             alignItems: 'center',
@@ -332,7 +331,7 @@ export function ProfileScreen({
   const renderHeader = () => (
     <View style={{ backgroundColor: colors.background }}>
       {/* Banner container - fixed height, banner will scroll with content */}
-      <View style={{ 
+      <View style={{
         height: COVER_HEIGHT,
         backgroundColor: colors.border,
         overflow: 'visible',
@@ -340,7 +339,7 @@ export function ProfileScreen({
         marginBottom: AVATAR_OVERLAP / 2, // Space for avatar overlap
       }}>
         {isViewingOwnProfile ? (
-          <TouchableOpacity 
+          <TouchableOpacity
             onPress={handleBannerPress}
             activeOpacity={0.8}
             style={{ width: '100%', height: '100%' }}
@@ -416,10 +415,10 @@ export function ProfileScreen({
                 onPress={onUpgradePress}
                 onPressIn={handleUpgradePressIn}
                 onPressOut={handleUpgradePressOut}
-                style={{ 
+                style={{
                   paddingVertical: 4,
                   paddingHorizontal: 8,
-                  justifyContent: 'center', 
+                  justifyContent: 'center',
                   alignItems: 'center',
                   borderRadius: 16,
                   borderWidth: 1,
@@ -443,10 +442,10 @@ export function ProfileScreen({
                   onPress={onSettingsPress}
                   onPressIn={handleSettingsPressIn}
                   onPressOut={handleSettingsPressOut}
-                  style={{ 
-                    minHeight: 44, 
-                    minWidth: 44, 
-                    justifyContent: 'center', 
+                  style={{
+                    minHeight: 44,
+                    minWidth: 44,
+                    justifyContent: 'center',
                     alignItems: 'center',
                     borderRadius: 22,
                   }}
@@ -466,10 +465,10 @@ export function ProfileScreen({
                   onPressIn={handleSharePressIn}
                   onPressOut={handleSharePressOut}
                   disabled={isShareLoading}
-                  style={{ 
-                    minHeight: 44, 
-                    minWidth: 44, 
-                    justifyContent: 'center', 
+                  style={{
+                    minHeight: 44,
+                    minWidth: 44,
+                    justifyContent: 'center',
                     alignItems: 'center',
                     borderRadius: 22,
                     opacity: isShareLoading ? 0.6 : 1,
@@ -499,7 +498,7 @@ export function ProfileScreen({
               loading={isFollowLoading}
               disabled={isFollowLoading}
             >
-              {isFollowing ? 'Following' : 'Follow'}
+              {isFollowing ? 'following' : 'follow'}
             </Button>
           </View>
         )}
@@ -526,21 +525,11 @@ export function ProfileScreen({
         </TouchableOpacity>
       )}
 
-      {/* Cooking Stats Card - only show if viewing own profile and has cooking history */}
-      {isViewingOwnProfile && cookingStats?.hasHistory && onViewHistory && (
-        <CookingStatsCard
-          totalCookedRecipes={cookingStats.totalCookedRecipes}
-          currentStreak={cookingStats.currentStreak}
-          lastCookedAt={cookingStats.lastCookedAt}
-          onViewHistory={onViewHistory}
-        />
-      )}
-
       {/* Stats Row */}
-      <View style={{ 
+      <View style={{
         paddingHorizontal: SPACING,
-        flexDirection: 'row', 
-        gap: 28, 
+        flexDirection: 'row',
+        gap: 20,
         marginBottom: SPACING - 4,
         paddingBottom: SPACING,
         borderBottomWidth: 1,
@@ -549,8 +538,8 @@ export function ProfileScreen({
       }}>
         <Animated.View style={{ transform: [{ scale: recipesScale }] }}>
           <TouchableOpacity
-            style={{ minHeight: 44, minWidth: 44, justifyContent: 'center' }}
-            onPress={() => {}}
+            style={{ alignItems: 'center', minHeight: 44, minWidth: 44, justifyContent: 'center' }}
+            onPress={() => { }}
             onPressIn={() => onStatPressIn(recipesScale)}
             onPressOut={() => onStatPressOut(recipesScale)}
             accessible
@@ -568,7 +557,7 @@ export function ProfileScreen({
 
         <Animated.View style={{ transform: [{ scale: followersScale }] }}>
           <TouchableOpacity
-            style={{ minHeight: 44, minWidth: 44, justifyContent: 'center' }}
+            style={{ alignItems: 'center', minHeight: 44, minWidth: 44, justifyContent: 'center' }}
             onPress={onFollowersPress}
             onPressIn={() => onStatPressIn(followersScale)}
             onPressOut={() => onStatPressOut(followersScale)}
@@ -587,7 +576,7 @@ export function ProfileScreen({
 
         <Animated.View style={{ transform: [{ scale: followingScale }] }}>
           <TouchableOpacity
-            style={{ minHeight: 44, minWidth: 44, justifyContent: 'center' }}
+            style={{ alignItems: 'center', minHeight: 44, minWidth: 44, justifyContent: 'center' }}
             onPress={onFollowingPress}
             onPressIn={() => onStatPressIn(followingScale)}
             onPressOut={() => onStatPressOut(followingScale)}
@@ -603,6 +592,19 @@ export function ProfileScreen({
             </Text>
           </TouchableOpacity>
         </Animated.View>
+
+        {/* Cooking History Button - only show if viewing own profile and has cooking history */}
+        {isViewingOwnProfile && cookingStats?.hasHistory && onViewHistory && (
+          <View style={{ justifyContent: 'center' }}>
+            <Button
+              onPress={onViewHistory}
+              variant="primary"
+              size="sm"
+            >
+              cooking history
+            </Button>
+          </View>
+        )}
       </View>
 
       {/* Section Tabs */}
@@ -618,9 +620,9 @@ export function ProfileScreen({
         keyExtractor={(item, index) => `recipe-${item.id || index}`}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={
-          <View style={{ 
-            paddingHorizontal: SPACING, 
-            paddingVertical: 48, 
+          <View style={{
+            paddingHorizontal: SPACING,
+            paddingVertical: 48,
             alignItems: 'center',
             justifyContent: 'center',
           }}>
@@ -629,21 +631,21 @@ export function ProfileScreen({
               {activeSection === 'recipes' ? 'no recipes yet' : `no ${activeSection} yet`}
             </Text>
             <Text size="sm" style={{ color: colors.textSecondary, textAlign: 'center', marginTop: SPACING_SM, lineHeight: 20 }}>
-              {isViewingOwnProfile 
-                ? activeSection === 'recipes' 
+              {isViewingOwnProfile
+                ? activeSection === 'recipes'
                   ? 'create your first recipe to get started!'
-                  : activeSection === 'remixes'
-                  ? 'you haven\'t remixed anything yet'
-                  : `you haven't ${activeSection} anything yet`
+                  : activeSection === 'forks'
+                    ? 'you haven\'t forked anything yet'
+                    : `you haven't ${activeSection} anything yet`
                 : `${profileUser?.display_name || profileUser?.username} hasn't shared anything in this section yet.`
               }
             </Text>
           </View>
         }
         refreshControl={
-          <RefreshControl 
-            refreshing={refreshing} 
-            onRefresh={onRefresh} 
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
             tintColor={colors.brandPrimaryDark}
             colors={[colors.brandPrimaryDark]}
           />

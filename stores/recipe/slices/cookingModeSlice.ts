@@ -110,7 +110,8 @@ export interface CookingModeActions {
 
   // History management
   clearLocalHistory: () => void;
-  mergeRemoteCompletionHistory: (remoteItems: CompletionHistoryItem[]) => void;
+  clearAllHistory: () => void;
+  mergeRemoteCompletionHistory: (remoteItems: CompletionHistoryItem[], clearLocal?: boolean) => void;
 
   // Cleanup
   resetSession: () => void;
@@ -436,12 +437,23 @@ export function createCookingModeSlice(
     },
 
     markSessionCompleted: ({ }) => {
-      const { recipeId, startedAt, completionHistory } = get();
-      if (!recipeId || !startedAt) return;
+      const { sessionId, recipeId, startedAt, completionHistory } = get();
+      if (!recipeId || !startedAt || !sessionId) return;
+
+      // Check if this session already has a completion entry (prevent duplicates)
+      const existingEntry = completionHistory.find(
+        (item: CompletionHistoryItem) => item.historyId.startsWith(`${sessionId}_`)
+      );
+
+      if (existingEntry) {
+        console.log('[markSessionCompleted] Session already completed, skipping duplicate');
+        return;
+      }
 
       const completedAt = Date.now();
       const durationMs = completedAt - startedAt;
-      const historyId = `${recipeId}_${completedAt}_${Math.random().toString(36).substr(2, 9)}`;
+      // Use sessionId for deterministic history ID (prevents duplicates)
+      const historyId = `${sessionId}_${completedAt}`;
 
       const historyItem: CompletionHistoryItem = {
         historyId,
@@ -457,6 +469,9 @@ export function createCookingModeSlice(
         sessionStatus: 'completed',
         completionHistory: [...completionHistory, historyItem],
       });
+
+      // Automatically trigger sync to Supabase
+      get().queueCompletionSync();
     },
 
     resumeSessionFromStorage: () => {
@@ -548,7 +563,21 @@ export function createCookingModeSlice(
       set({ completionHistory: syncedHistory });
     },
 
-    mergeRemoteCompletionHistory: (remoteItems: CompletionHistoryItem[]) => {
+    clearAllHistory: () => {
+      set({ completionHistory: [] });
+    },
+
+    mergeRemoteCompletionHistory: (remoteItems: CompletionHistoryItem[], clearLocal: boolean = false) => {
+      // If clearLocal is true, replace entirely with remote (even if empty)
+      if (clearLocal) {
+        const sanitizedRemote = filterValidCompletionHistoryItems(remoteItems, {
+          logDroppedItems: true,
+          context: 'remote history',
+        });
+        set({ completionHistory: sanitizedRemote });
+        return;
+      }
+
       const { completionHistory } = get();
 
       // Sanitize both local and remote history before merging to prevent corrupted data from crashing selectors
@@ -561,10 +590,15 @@ export function createCookingModeSlice(
         context: 'remote history',
       });
 
+      // Deduplicate local history by historyId before merging (keep first occurrence)
+      const deduplicatedLocal = Array.from(
+        new Map(sanitizedLocal.map((item: CompletionHistoryItem) => [item.historyId, item])).values()
+      );
+
       const historyMap = new Map<string, CompletionHistoryItem>();
 
       // Add all existing local items first (local takes precedence)
-      sanitizedLocal.forEach((item: CompletionHistoryItem) => {
+      deduplicatedLocal.forEach((item: CompletionHistoryItem) => {
         historyMap.set(item.historyId, item);
       });
 

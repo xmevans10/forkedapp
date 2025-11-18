@@ -82,7 +82,7 @@ export function RecipeActions({
       {/* Remix Button */}
       {onRemix && (
         <Animated.View style={{ transform: [{ scale: remixScale }] }}>
-          <TouchableOpacity 
+          <TouchableOpacity
             onPress={onRemix}
             onPressIn={handleRemixPressIn}
             onPressOut={handleRemixPressOut}
@@ -90,7 +90,7 @@ export function RecipeActions({
           >
             <Ionicons name="git-branch-outline" size={20} color={colors.accentPrimary} />
             <Text size="base" weight="medium" style={{ color: colors.accentPrimary }}>
-              Remix this recipe
+              fork this recipe
             </Text>
           </TouchableOpacity>
         </Animated.View>

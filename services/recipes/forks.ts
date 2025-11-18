@@ -1,6 +1,6 @@
 /**
- * Recipe Remixes
- * Remix tracking and remix-related operations
+ * Recipe Forks
+ * Fork tracking and fork-related operations
  */
 
 import { supabase } from '../supabase';
@@ -24,36 +24,36 @@ const throwIfMetadataColumnsMissing = (error: any) => {
 };
 
 /**
- * Create a remix linkage between original and remixed recipe
+ * Create a fork linkage between original and forked recipe
  */
-export async function createRemix(
+export async function createFork(
   originalRecipeId: string,
-  remixedRecipeId: string
+  forkedRecipeId: string
 ): Promise<boolean> {
   try {
     // Validate UUIDs
-    if (!isValidUUID(originalRecipeId) || !isValidUUID(remixedRecipeId)) {
+    if (!isValidUUID(originalRecipeId) || !isValidUUID(forkedRecipeId)) {
       return false;
     }
 
-    // Check if remix already exists
+    // Check if fork already exists
     const { data: existing, error: _checkError } = await supabase
       .from('remixes')
       .select('id')
       .eq('original_recipe_id', originalRecipeId)
-      .eq('remixed_recipe_id', remixedRecipeId)
+      .eq('remixed_recipe_id', forkedRecipeId)
       .single();
 
     if (existing) {
       return true;
     }
 
-    // Insert remix linkage
+    // Insert fork linkage
     const { error } = await supabase
       .from('remixes')
       .insert([{
         original_recipe_id: originalRecipeId,
-        remixed_recipe_id: remixedRecipeId,
+        remixed_recipe_id: forkedRecipeId,
       }]);
 
     if (error) {
@@ -61,14 +61,14 @@ export async function createRemix(
       if (error.code === '23505') {
         return true;
       }
-      console.error('Error creating remix:', error);
-      
+      console.error('Error creating fork:', error);
+
       // Log telemetry for failure
       const { logTelemetry } = await import('@utils/telemetry');
-      logTelemetry('remix_failed', { 
-        original_id: originalRecipeId, 
-        remixed_id: remixedRecipeId, 
-        error: error.message 
+      logTelemetry('fork_failed', {
+        original_id: originalRecipeId,
+        forked_id: forkedRecipeId,
+        error: error.message
       });
       
       throw new Error(error.message);
@@ -76,22 +76,22 @@ export async function createRemix(
 
     // Log telemetry for success
     const { logTelemetry } = await import('@utils/telemetry');
-    logTelemetry('remix_created', { 
-      original_id: originalRecipeId, 
-      remixed_id: remixedRecipeId 
+    logTelemetry('fork_created', {
+      original_id: originalRecipeId,
+      forked_id: forkedRecipeId
     });
 
     return true;
   } catch (error) {
-    console.error('createRemix failed:', error);
+    console.error('createFork failed:', error);
     return false;
   }
 }
 
 /**
- * Get the count of remixes for a recipe
+ * Get the count of forks for a recipe
  */
-export async function getRemixCount(recipeId: string): Promise<number> {
+export async function getForkCount(recipeId: string): Promise<number> {
   try {
     // Validate UUID
     if (!isValidUUID(recipeId)) {
@@ -104,28 +104,28 @@ export async function getRemixCount(recipeId: string): Promise<number> {
       .eq('original_recipe_id', recipeId);
 
     if (error) {
-      console.error('Error getting remix count:', error);
+      console.error('Error getting fork count:', error);
       return 0;
     }
 
     return count || 0;
   } catch (error) {
-    console.error('getRemixCount failed:', error);
+    console.error('getForkCount failed:', error);
     return 0;
   }
 }
 
 /**
- * Get the original recipe if this recipe is a remix
+ * Get the original recipe if this recipe is a fork
  */
-export async function getRemixSource(recipeId: string): Promise<Recipe | null> {
+export async function getForkSource(recipeId: string): Promise<Recipe | null> {
   try {
     // Validate UUID
     if (!isValidUUID(recipeId)) {
       return null;
     }
 
-    // Find the remix record where this recipe is the remixed_recipe_id
+    // Find the fork record where this recipe is the remixed_recipe_id
     const { data: remixData, error: remixError } = await supabase
       .from('remixes')
       .select('original_recipe_id')
@@ -133,7 +133,7 @@ export async function getRemixSource(recipeId: string): Promise<Recipe | null> {
       .single();
 
     if (remixError || !remixData) {
-      // Not a remix or error
+      // Not a fork or error
       return null;
     }
 
@@ -145,21 +145,21 @@ export async function getRemixSource(recipeId: string): Promise<Recipe | null> {
       .single();
 
     if (error) {
-      console.error('Error fetching remix source:', error);
+      console.error('Error fetching fork source:', error);
       return null;
     }
 
     return data;
   } catch (error) {
-    console.error('getRemixSource failed:', error);
+    console.error('getForkSource failed:', error);
     return null;
   }
 }
 
 /**
- * Get all remixes of a recipe
+ * Get all forks of a recipe
  */
-export async function getRemixes(
+export async function getForks(
   originalRecipeId: string,
   limit: number = 10
 ): Promise<any[]> {
@@ -169,7 +169,7 @@ export async function getRemixes(
       return [];
     }
 
-    // Get remix records
+    // Get fork records
     const { data: remixData, error: remixError } = await supabase
       .from('remixes')
       .select('remixed_recipe_id')
@@ -180,24 +180,24 @@ export async function getRemixes(
       return [];
     }
 
-    // Get the remixed recipes
-    const remixedIds = remixData.map(r => r.remixed_recipe_id);
+    // Get the forked recipes
+    const forkedIds = remixData.map(r => r.remixed_recipe_id);
     const { data: recipes, error: recipesError } = await supabase
       .from('recipes')
       .select('id, title, description, caption, image_url, style, difficulty, dietary_tags, prep_time, cook_time, servings, meal_type, spice_level, course_type, custom_tags, is_public, created_at')
-      .in('id', remixedIds)
-      .eq('is_public', true) // Only show public remixes
+      .in('id', forkedIds)
+      .eq('is_public', true) // Only show public forks
       .order('created_at', { ascending: false });
 
     if (recipesError) {
       throwIfMetadataColumnsMissing(recipesError);
-      console.error('Error fetching remixes:', recipesError);
+      console.error('Error fetching forks:', recipesError);
       return [];
     }
 
     return recipes || [];
   } catch (error) {
-    console.error('getRemixes failed:', error);
+    console.error('getForks failed:', error);
     return [];
   }
 }

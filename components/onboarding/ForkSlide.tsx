@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   View,
   ScrollView,
@@ -17,7 +17,7 @@ import { RecipeDifficulty } from '@types';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-interface RemixSlideProps {
+interface ForkSlideProps {
   isVisible: boolean;
   onNext?: () => void;
 }
@@ -39,10 +39,10 @@ const CHOCOLATE_CHIP_RECIPE: Recipe = {
   style: 'professional',
 };
 
-// Actual blueberry pancakes recipe (remixed from xmevans10)
+// Actual blueberry pancakes recipe (forked from xmevans10)
 const BLUEBERRY_RECIPE: Recipe = {
   id: '6546ceed-2095-4b30-a6a2-dc97a24c874e',
-  title: 'Remixed Fluffy Blueberry Banana Pancakes',
+  title: 'Forked Fluffy Blueberry Banana Pancakes',
   description: 'Fluffy, flavorful pancakes bursting with sweet blueberries and ripe banana. A delightful and comforting breakfast treat.',
   imageUrl: 'https://bfldeliverysc.blob.core.windows.net/results/bf/62277166bcbfba/66bcbfba400a440fa901c12ca1d58db4/sample.jpeg?se=2025-11-15T16%3A47%3A03Z&sp=r&sv=2024-11-04&sr=b&rsct=image/jpeg&sig=5GrEGaORebBQfl5B0PKqdusJ9KMDKh7%2BrJ%2BbXpRPllY%3D',
   authorName: 'xmevans10',
@@ -56,7 +56,7 @@ const BLUEBERRY_RECIPE: Recipe = {
   style: 'professional',
 };
 
-export function RemixSlide({ isVisible, onNext }: RemixSlideProps) {
+export function ForkSlide({ isVisible, onNext }: ForkSlideProps) {
   const { colors } = useTheme();
   const [showBlueberryRecipe, setShowBlueberryRecipe] = useState(false);
   const blueberryCardFadeAnim = useRef(new Animated.Value(0)).current;
@@ -112,7 +112,7 @@ export function RemixSlide({ isVisible, onNext }: RemixSlideProps) {
                 weight="bold"
                 style={[styles.title, { color: colors.text }]}
               >
-                remix any recipe to make it your own
+                fork any recipe to make it your own
               </Text>
             </View>
 
@@ -133,7 +133,7 @@ export function RemixSlide({ isVisible, onNext }: RemixSlideProps) {
                   {/* Empty close button space to match actual modal layout */}
                 </View>
                 <Text size="lg" weight="semibold" style={{ color: colors.text }}>
-                  Remix Recipe
+                  Fork Recipe
                 </Text>
                 <View style={styles.placeholder} />
               </View>
@@ -180,9 +180,10 @@ export function RemixSlide({ isVisible, onNext }: RemixSlideProps) {
                       speed={35}
                       onDone={handleTypingDone}
                       size="base"
-                      weight="normal"
+                      weight="regular"
                       color={colors.text}
                       enableCursor={true}
+                      isVisible={isVisible}
                     />
                   </View>
                 </View>

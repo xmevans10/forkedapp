@@ -55,6 +55,10 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
   const followersScale = useRef(new Animated.Value(1)).current;
   const followingScale = useRef(new Animated.Value(1)).current;
 
+  // Refs to track if sections have been loaded
+  const likedRecipesLoadedRef = useRef(false);
+  const savedRecipesLoadedRef = useRef(false);
+
   // Derived state
   const isFollowing = profileUser?.id ? isFollowingUser(profileUser.id) : false;
   const isFollowLoading = profileUser?.id ? isLoadingFollow[profileUser.id] || false : false;
@@ -105,7 +109,8 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
   const loadSectionData = useCallback(async (section: ProfileSection, userId: string) => {
     switch (section) {
       case 'likes': {
-        if (likedRecipes.length === 0) {
+        if (!likedRecipesLoadedRef.current) {
+          likedRecipesLoadedRef.current = true;
           try {
             console.log('[useUserProfileScreen] Fetching liked recipes for user:', userId);
             const { data: likedData } = await getUserLikedRecipes(userId, 20, 0);
@@ -117,12 +122,14 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
             }
           } catch (error) {
             console.error('Error loading liked recipes:', error);
+            likedRecipesLoadedRef.current = false; // Reset on error
           }
         }
         break;
       }
       case 'saved': {
-        if (savedRecipes.length === 0) {
+        if (!savedRecipesLoadedRef.current) {
+          savedRecipesLoadedRef.current = true;
           try {
             const { data: savedData } = await getUserSavedRecipes(userId, 20, 0);
             if (savedData && savedData.data) {
@@ -130,6 +137,7 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
             }
           } catch (error) {
             console.error('Error loading saved recipes:', error);
+            savedRecipesLoadedRef.current = false; // Reset on error
           }
         }
         break;
@@ -145,10 +153,13 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
         break;
       }
     }
-  }, [likedRecipes, savedRecipes]);
+  }, []); // Empty dependency array - use refs instead
 
   useEffect(() => {
     if (username) {
+      // Reset loaded refs when username changes
+      likedRecipesLoadedRef.current = false;
+      savedRecipesLoadedRef.current = false;
       fetchUserData();
     }
   }, [username, fetchUserData]);

@@ -7,12 +7,10 @@ import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useCookingHistory, type FilterOption } from '@hooks/useCookingHistory';
-import { useConfirmationDialog } from '@hooks/useConfirmationDialog';
 import type { CompletionHistoryItem } from '@stores/recipe/slices/cookingModeSlice';
 
 export default function CookingHistoryScreen() {
   const { colors } = useTheme();
-  const { showConfirmation } = useConfirmationDialog();
   const {
     groupedHistory,
     groupedHistoryArray,
@@ -21,7 +19,6 @@ export default function CookingHistoryScreen() {
     isLoadingRemote,
     filter,
     setFilter,
-    clearHistory,
     hasHistory,
     hasMoreRemote,
     loadMoreRemoteHistory,
@@ -40,15 +37,6 @@ export default function CookingHistoryScreen() {
     { key: '90', label: '90 days' },
   ];
 
-  const handleClearHistory = () => {
-    showConfirmation({
-      title: 'Clear Local History',
-      message: 'This will remove all locally stored cooking history entries. Synced entries from your account will remain. This action cannot be undone.',
-      confirmText: 'Clear History',
-      cancelText: 'Cancel',
-      onConfirm: clearHistory,
-    });
-  };
 
   // Retry banner state
   const [showRetryBanner, setShowRetryBanner] = useState(false);
@@ -107,7 +95,14 @@ export default function CookingHistoryScreen() {
   };
 
   const renderSectionHeader = ({ section }: { section: { dateKey: string; data: CompletionHistoryItem[] } }) => (
-    <View style={{ marginBottom: 12, marginTop: 24 }}>
+    <View style={{
+      backgroundColor: colors.background,
+      paddingVertical: 8,
+      paddingBottom: 12,
+      zIndex: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border + '20',
+    }}>
       <Text
         size="sm"
         weight="bold"
@@ -228,6 +223,7 @@ export default function CookingHistoryScreen() {
             onEndReached={loadMoreRemoteHistory}
             onEndReachedThreshold={0.5}
             ListFooterComponent={renderListFooter}
+            stickySectionHeadersEnabled={false}
           />
         ) : (
           <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
@@ -249,28 +245,6 @@ export default function CookingHistoryScreen() {
           </ScrollView>
         )}
 
-        {/* Clear History Button */}
-        {hasHistory && (
-          <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}>
-            <TouchableOpacity
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                paddingVertical: 12,
-                paddingHorizontal: 16,
-                backgroundColor: colors.errorLight,
-                borderRadius: 8,
-              }}
-              onPress={handleClearHistory}
-            >
-              <Ionicons name="trash-outline" size={16} color={colors.error} style={{ marginRight: 8 }} />
-              <Text size="sm" weight="semibold" style={{ color: colors.error }}>
-                clear history
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
       </View>
     </SafeAreaView>
   );

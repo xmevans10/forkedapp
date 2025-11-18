@@ -35,7 +35,10 @@ export function OnboardingSlide({
 
   const handleTypingDone = () => {
     if (isLastSlide) {
-      setShowContinueButton(true);
+      // Add 0.5s delay before showing continue button
+      setTimeout(() => {
+        setShowContinueButton(true);
+      }, 500);
     }
   };
 
@@ -55,27 +58,38 @@ export function OnboardingSlide({
 
   // Handle continue button appearance after animations complete
   useEffect(() => {
-    if (!isVisible || isLastSlide || !onNext) {
+    // Reset button state when slide becomes invisible
+    if (!isVisible) {
       setShowContinueButton(false);
       return;
     }
 
+    // For last slide, button is shown by handleTypingDone after typing completes
+    if (isLastSlide) {
+      return;
+    }
+
+    // For slides without onNext, don't show button
+    if (!onNext) {
+      return;
+    }
+
     if (isLogoSlide) {
-      // Logo slide: wait for both typing animations to complete + 500ms
+      // Logo slide: wait for both typing animations to complete + 1000ms
       // First part: 50ms delay + (24 chars × 35ms) = ~890ms
       // Second part starts at 3000ms, types in ~630ms (18 chars × 35ms)
       // Total: 3000ms + 630ms = 3630ms
-      // Button appears at: 3630ms + 500ms = 4130ms
+      // Button appears at: 3630ms + 1000ms = 4630ms
       const timer = setTimeout(() => {
         setShowContinueButton(true);
-      }, 4130);
+      }, 4630);
 
       return () => clearTimeout(timer);
     } else {
-      // Non-logo slides: show button immediately since they have no animations
+      // Non-logo slides: show button with 0.5s delay
       const timer = setTimeout(() => {
         setShowContinueButton(true);
-      }, 500); // Small delay for smooth transition
+      }, 500);
 
       return () => clearTimeout(timer);
     }
@@ -99,6 +113,7 @@ export function OnboardingSlide({
                 weight="semibold"
                 color={colors.text}
                 enableCursor={!showSecondPart}
+                isVisible={isVisible}
               />
               {showSecondPart && (
                 <TypingText
@@ -108,6 +123,7 @@ export function OnboardingSlide({
                   size="lg"
                   weight="semibold"
                   color={colors.text}
+                  isVisible={isVisible && showSecondPart}
                 />
               )}
             </View>
@@ -144,6 +160,7 @@ export function OnboardingSlide({
                   weight="semibold"
                   color={colors.text}
                   onDone={handleTypingDone}
+                  isVisible={isVisible}
                 />
               </View>
             ) : (

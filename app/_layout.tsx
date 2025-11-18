@@ -7,7 +7,6 @@ import { View, ActivityIndicator, AppState } from 'react-native';
 import { ThemeProvider, SuperwallIdentityBridge } from '@contexts';
 import { useAuthStore, useRecipeStore } from '@stores';
 import { migrateLocalDraftsToDb } from '@stores/recipeStore';
-import { resumeCookingSessionIfNeeded } from '@stores/recipe';
 import { useEffect, useRef } from 'react';
 import { initSentry } from '@services/sentry';
 import NetInfo from '@react-native-community/netinfo';
@@ -51,10 +50,6 @@ export default function RootLayout() {
     initialize();
   }, []);
 
-  // Resume cooking session if needed on app startup
-  useEffect(() => {
-    resumeCookingSessionIfNeeded();
-  }, []);
 
   // Run migration when user is authenticated (one-shot per user per device)
   useEffect(() => {

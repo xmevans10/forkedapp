@@ -1,6 +1,6 @@
 // Barrel export for recipe components
 export * from './RecipeModal';
-export * from './RemixModal';
+export * from './ForkModal';
 export { RecipeCard } from './RecipeCard';
 export { RecipeCardSkeleton } from './RecipeCardSkeleton';
 export { RecipeGridItem } from './RecipeGridItem';
@@ -9,6 +9,9 @@ export type { RecipeDifficulty } from '@types';
 export { CommentInput } from './CommentInput';
 export { CommentList } from './CommentList';
 export { CommentsModal } from './CommentsModal';
+export { ReviewsModal } from './ReviewsModal';
+export { ReviewList } from './ReviewList';
+export { RecipeReviewModal } from './RecipeReviewModal';
 export { MentionAutocomplete } from './MentionAutocomplete';
 export type { CommentInputProps } from './CommentInput';
 export type { CommentListProps } from './CommentList';

@@ -3,7 +3,7 @@ import { useRef, useEffect } from 'react';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 
-export type ProfileSection = 'recipes' | 'likes' | 'saved' | 'comments' | 'remixes';
+export type ProfileSection = 'recipes' | 'likes' | 'saved' | 'comments' | 'forks';
 
 interface ProfileSectionsProps {
   activeSection: ProfileSection;
@@ -15,7 +15,7 @@ const SECTIONS: { id: ProfileSection; label: string }[] = [
   { id: 'likes', label: 'likes' },
   { id: 'saved', label: 'saved' },
   { id: 'comments', label: 'comments' },
-  { id: 'remixes', label: 'remixes' },
+  { id: 'forks', label: 'forks' },
 ];
 
 export function ProfileSections({

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 
@@ -8,9 +8,10 @@ interface TypingTextProps {
   speed?: number; // Speed per character in ms (default: ~6ms for ~250ms total)
   onDone?: () => void;
   color?: string;
-  size?: 'xs' | 'sm' | 'base' | 'lg' | 'xl' | '2xl';
-  weight?: 'normal' | 'bold' | 'semibold';
+  size?: 'xs' | 'sm' | 'base' | 'lg' | 'xl' | 'xxl';
+  weight?: 'regular' | 'medium' | 'semibold' | 'bold';
   enableCursor?: boolean; // Whether to show blinking cursor (default: true)
+  isVisible?: boolean; // Whether the containing slide is visible
 }
 
 export function TypingText({
@@ -20,8 +21,9 @@ export function TypingText({
   onDone,
   color,
   size = 'base',
-  weight = 'normal',
+  weight = 'regular',
   enableCursor = true,
+  isVisible = true,
 }: TypingTextProps) {
   const { colors } = useTheme();
   const [displayText, setDisplayText] = useState('');
@@ -45,6 +47,15 @@ export function TypingText({
       }
     };
   }, [enableCursor]);
+
+  // Reset animation when slide becomes visible
+  useEffect(() => {
+    if (isVisible) {
+      setDisplayText('');
+      setHasStarted(false);
+      setIsComplete(false);
+    }
+  }, [isVisible]);
 
   useEffect(() => {
     if (isComplete) return; // Only animate once

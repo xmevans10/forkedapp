@@ -145,9 +145,14 @@ export const cookingHistorySelectors = {
   getGroupedHistoryByDay: (state: RecipeStore, days: number | null): Map<string, CompletionHistoryItem[]> => {
     const filteredHistory = cookingHistorySelectors.getFilteredHistory(state, days);
 
+    // Deduplicate by historyId before grouping (keep first occurrence)
+    const deduplicatedHistory = Array.from(
+      new Map(filteredHistory.map(item => [item.historyId, item])).values()
+    );
+
     // Group by day
     const groups = new Map<string, CompletionHistoryItem[]>();
-    filteredHistory.forEach(item => {
+    deduplicatedHistory.forEach(item => {
       const dayKey = getDayKeyFromTimestamp(item.completedAt);
       if (!dayKey) {
         return;
@@ -176,11 +181,10 @@ export const cookingHistorySelectors = {
 };
 
 /**
- * Combined selector for all cooking stats (for convenience)
+ * Calculate cooking stats from completion history
  */
-export const cookingStatsSelector = (state: RecipeStore) => {
+export function calculateCookingStats(completionHistory: CompletionHistoryItem[]) {
   try {
-    const completionHistory = getValidCompletionHistory(state);
     return {
       totalCookedRecipes: completionHistory.length,
       currentStreak: calculateCurrentStreakFromHistory(completionHistory),
@@ -191,4 +195,12 @@ export const cookingStatsSelector = (state: RecipeStore) => {
     console.error('[CookingStatsSelector] Failed to compute cooking stats', error);
     return DEFAULT_COOKING_STATS;
   }
+}
+
+/**
+ * Combined selector for all cooking stats (for convenience)
+ */
+export const cookingStatsSelector = (state: RecipeStore) => {
+  const completionHistory = getValidCompletionHistory(state);
+  return calculateCookingStats(completionHistory);
 };

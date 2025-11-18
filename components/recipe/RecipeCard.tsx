@@ -31,7 +31,7 @@ export interface Recipe {
   dietaryTags?: string[]; // e.g., ['Vegan', 'Gluten-Free']
   remixedFromId?: string;
   remixedFromTitle?: string;
-  remixesCount?: number; // Number of times this recipe has been remixed
+  remixesCount?: number; // Number of times this recipe has been forked
   mealType?: string;
   spiceLevel?: string;
   courseType?: string;
@@ -290,7 +290,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
               justifyContent: 'center',
             })}
             accessibilityRole="button"
-            accessibilityLabel="Remix recipe"
+            accessibilityLabel="Fork recipe"
           >
             <Ionicons
               name="git-branch-outline"
@@ -311,11 +311,11 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
     ) : null
   );
 
-  const RemixBadge = () => (
+  const ForkBadge = () => (
     recipe.remixedFromId ? (
       <View style={{ position: 'absolute', top: recipe.cuisine ? 40 : 8, right: 8, backgroundColor: 'rgba(168, 197, 168, 0.9)', paddingHorizontal: 8, paddingVertical: 6, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         <Ionicons name="git-branch" size={12} color="#FFFFFF" />
-        <RNText style={{ fontSize: 11, fontWeight: '500', color: '#FFFFFF' }} numberOfLines={1}>remix</RNText>
+        <RNText style={{ fontSize: 11, fontWeight: '500', color: '#FFFFFF' }} numberOfLines={1}>fork</RNText>
       </View>
     ) : null
   );
@@ -431,7 +431,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
           
           {/* Top badges */}
           <CuisineBadge />
-          <RemixBadge />
+          <ForkBadge />
           
           {/* Glassmorphic Profile Overlay - only show for non-trending variants */}
           {variant !== 'trending' && (
@@ -509,7 +509,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
               {/* Custom tags */}
               <CustomTagsRow />
 
-              {/* Remixed from (clickable) */}
+              {/* Forked from (clickable) */}
               {!!recipe.remixedFromTitle && (
                 <Pressable
                   onPress={() => {
@@ -529,17 +529,17 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
                 >
                   <Ionicons name="git-branch-outline" size={16} color={recipeTokens.color.subtext} />
                   <RNText numberOfLines={1} ellipsizeMode="tail" style={{ fontSize: 14, lineHeight: 20, color: recipeTokens.color.subtext, textDecorationLine: 'underline' }}>
-                    Remixed from "{recipe.remixedFromTitle}"
+                    Forked from "{recipe.remixedFromTitle}"
                   </RNText>
                 </Pressable>
               )}
               
-              {/* Remix count badge */}
+              {/* Fork count badge */}
               {typeof recipe.remixesCount === 'number' && recipe.remixesCount > 0 && (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <Ionicons name="git-branch" size={16} color={recipeTokens.color.primary} />
                   <Small bold>
-                    Remixed {recipe.remixesCount} {recipe.remixesCount === 1 ? 'time' : 'times'}
+                    Forked {recipe.remixesCount} {recipe.remixesCount === 1 ? 'time' : 'times'}
                   </Small>
                 </View>
               )}

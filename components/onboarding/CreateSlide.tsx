@@ -109,6 +109,7 @@ export function CreateSlide({ isVisible, onNext }: CreateSlideProps) {
                 size="lg"
                 weight="semibold"
                 color={colors.text}
+                isVisible={isVisible}
               />
             </View>
 

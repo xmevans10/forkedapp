@@ -13,8 +13,8 @@ interface RecipeModalLayoutProps {
   activeTab: TabType;
   onTabChange: (tab: TabType) => void;
   onClose: () => void;
-  remixSource: any;
-  remixesCount?: number;
+  forkSource: any;
+  forksCount?: number;
   servingsMultiplier: number;
   commentCount: number;
   headerStyle: Animated.AnimatedProps<any>;
@@ -26,8 +26,8 @@ export function RecipeModalLayout({
   activeTab,
   onTabChange,
   onClose,
-  remixSource,
-  remixesCount,
+  forkSource,
+  forksCount,
   servingsMultiplier,
   commentCount,
   headerStyle,
@@ -171,32 +171,32 @@ export function RecipeModalLayout({
         </View>
       </View>
 
-      {/* Remix Information */}
-      {(remixSource || (remixesCount && remixesCount > 0)) && (
-        <View style={[styles.remixSection, { backgroundColor: colors.backgroundSecondary, borderColor: colors.border }]}>
-          {remixSource && (
+      {/* Fork Information */}
+      {(forkSource || (forksCount && forksCount > 0)) && (
+        <View style={[styles.forkSection, { backgroundColor: colors.backgroundSecondary, borderColor: colors.border }]}>
+          {forkSource && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
               <Ionicons name="git-branch-outline" size={16} color={colors.accentPrimary} />
               <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
                 <Text size="sm" style={{ color: colors.textSecondary }}>
-                  Remixed from 
+                  Forked from
                 </Text>
                 <Text size="sm" weight="semibold" style={{ color: colors.text, marginLeft: 4 }}>
-                  {String(remixSource.title || 'Unknown Recipe')}
+                  {String(forkSource.title || 'Unknown Recipe')}
                 </Text>
               </View>
             </View>
           )}
           
-          {typeof remixesCount === 'number' && remixesCount > 0 && (
+          {typeof forksCount === 'number' && forksCount > 0 && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Ionicons name="git-branch" size={16} color={colors.accentPrimary} />
               <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
                 <Text size="sm" style={{ color: colors.textSecondary }}>
-                  This recipe has been remixed 
+                  This recipe has been forked
                 </Text>
                 <Text size="sm" weight="semibold" style={{ color: colors.text, marginLeft: 4 }}>
-                  {String(remixesCount)} {remixesCount === 1 ? 'time' : 'times'}
+                  {String(forksCount)} {forksCount === 1 ? 'time' : 'times'}
                 </Text>
               </View>
             </View>
@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: 20,
   },
-  remixSection: {
+  forkSection: {
     marginHorizontal: 16,
     marginBottom: 16,
     padding: 16,

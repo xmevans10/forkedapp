@@ -50,7 +50,7 @@ export const GoogleButton: React.FC<GoogleButtonProps> = ({ onPress, disabled = 
       <View style={styles.content}>
         <GoogleIcon />
         <Text weight="semibold" style={[styles.text, { color: colors.text }]}>
-          Continue with Google
+          continue with google
         </Text>
       </View>
     </TouchableOpacity>

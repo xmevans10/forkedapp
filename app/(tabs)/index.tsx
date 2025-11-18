@@ -6,7 +6,7 @@ import { useRecipeStore } from '@stores';
 import { useAuthStore } from '@stores/authStore';
 import { useSocialStore } from '@stores/socialStore';
 import { useRouter } from 'expo-router';
-import { RemixModal, ResumeCookingBanner } from '@components/recipe';
+import { ForkModal } from '@components/recipe';
 import { SearchModal as SearchModalBase } from '@components/search';
 import { FeedHeader, FeedTabs, FeedList } from '@components/feed';
 import { useFeedData, useImpressionTracking, useRecipeActions } from '@hooks';
@@ -20,9 +20,9 @@ export default function FeedScreen() {
   const [activeTab, setActiveTab] = useState<'following' | 'foryou'>('foryou');
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
 
-  // Remix modal state
-  const [isRemixModalOpen, setIsRemixModalOpen] = useState(false);
-  const [recipeToRemix, setRecipeToRemix] = useState<any>(null);
+  // Fork modal state
+  const [isForkModalOpen, setIsForkModalOpen] = useState(false);
+  const [recipeToFork, setRecipeToFork] = useState<any>(null);
 
   // Use unified feed data hook
   const { feedRecipes, isLoadingFeed, isLoadingMore, hasMoreRecipes, loadFeedData, loadMoreRecipes } =
@@ -37,8 +37,8 @@ export default function FeedScreen() {
   // Store helpers
   const { isRecipeLiked, isRecipeInCookbook, isGenerating, currentRecipe } = useRecipeStore();
 
-  // Remix generation tracking
-  const [wasGeneratingRemix, setWasGeneratingRemix] = useState(false);
+  // Fork generation tracking
+  const [wasGeneratingFork, setWasGeneratingFork] = useState(false);
 
   // Load following data when user changes
   useEffect(() => {
@@ -47,13 +47,13 @@ export default function FeedScreen() {
     }
   }, [user?.id]);
 
-  // Watch for remix generation completion
+  // Watch for fork generation completion
   useEffect(() => {
-    if (wasGeneratingRemix && !isGenerating && currentRecipe) {
-      setWasGeneratingRemix(false);
+    if (wasGeneratingFork && !isGenerating && currentRecipe) {
+      setWasGeneratingFork(false);
       router.push('/(tabs)/cookbook');
     }
-  }, [isGenerating, currentRecipe, wasGeneratingRemix, router]);
+  }, [isGenerating, currentRecipe, wasGeneratingFork, router]);
 
   const handleRecipePress = (recipe: any) => {
     router.push(`/recipe/${recipe.id}`);
@@ -63,11 +63,11 @@ export default function FeedScreen() {
     await loadFeedData(true);
   };
 
-  const handleRemix = async (changes: string) => {
-    if (!recipeToRemix) return;
+  const handleFork = async (changes: string) => {
+    if (!recipeToFork) return;
 
     // Safely format ingredients and steps
-    const ingredientList = safeArray(recipeToRemix.ingredients)
+    const ingredientList = safeArray(recipeToFork.ingredients)
       .map((i: any) => {
         if (typeof i === 'string') return i;
         const amount = i?.amount || '';
@@ -77,48 +77,48 @@ export default function FeedScreen() {
       })
       .filter(Boolean);
 
-    const stepList = safeArray(recipeToRemix.steps)
+    const stepList = safeArray(recipeToFork.steps)
       .map((s: any) => (typeof s === 'string' ? s : s?.instruction || s?.text || ''))
       .filter(Boolean);
 
     const ingredientsText = ingredientList.length > 0 ? ingredientList.join(', ') : 'Not specified';
     const stepsText = stepList.length > 0 ? stepList.join('. ') : 'Not specified';
 
-    // Build remix prompt with original recipe context
-    const remixPrompt = `Create a new recipe based on "${recipeToRemix.title}" with these modifications: ${changes}.
+    // Build fork prompt with original recipe context
+    const forkPrompt = `Create a new recipe based on "${recipeToFork.title}" with these modifications: ${changes}.
 
 Original recipe details:
-- Description: ${recipeToRemix.description || 'No description'}
-- Style: ${recipeToRemix.style || recipeToRemix.cuisine || 'comfort'}
+- Description: ${recipeToFork.description || 'No description'}
+- Style: ${recipeToFork.style || recipeToFork.cuisine || 'comfort'}
 - Ingredients: ${ingredientsText}
 - Steps: ${stepsText}
 
-Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remixed Gelato Sundae" for gelato version of sundae). Keep the same general structure but apply the requested changes.`;
+Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked Gelato Sundae" for gelato version of sundae). Keep the same general structure but apply the requested changes.`;
 
     // Log telemetry
     const { logTelemetry } = await import('@utils/telemetry');
-    logTelemetry('remix_started', { original_recipe_id: recipeToRemix.id });
+    logTelemetry('fork_started', { original_recipe_id: recipeToFork.id });
 
     // Close modal
-    setIsRemixModalOpen(false);
+    setIsForkModalOpen(false);
 
     // Navigate to generating screen
     router.push('/generating');
 
-    // Start remix generation
-    setWasGeneratingRemix(true);
+    // Start fork generation
+    setWasGeneratingFork(true);
     const { generateRecipeWithImage } = useRecipeStore.getState();
     try {
       await generateRecipeWithImage({
-        prompt: remixPrompt,
-        imageStyle: recipeToRemix.style || 'comfort',
-        dietaryTags: recipeToRemix.dietary_tags || recipeToRemix.dietaryTags || [],
-        servings: recipeToRemix.servings || 4,
-        originalRecipeId: recipeToRemix.id,
+        prompt: forkPrompt,
+        imageStyle: recipeToFork.style || 'comfort',
+        dietaryTags: recipeToFork.dietary_tags || recipeToFork.dietaryTags || [],
+        servings: recipeToFork.servings || 4,
+        originalRecipeId: recipeToFork.id,
       });
     } catch (error) {
-      console.error('Remix generation failed:', error);
-      setWasGeneratingRemix(false);
+      console.error('Fork generation failed:', error);
+      setWasGeneratingFork(false);
     }
   };
 
@@ -126,9 +126,6 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
       {/* Header */}
       <FeedHeader onSearchPress={() => setIsSearchModalOpen(true)} />
-
-      {/* Resume Cooking Banner */}
-      <ResumeCookingBanner />
 
       {/* Tabs */}
       <FeedTabs activeTab={activeTab} onTabChange={setActiveTab} />
@@ -145,8 +142,8 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
         onLike={(recipe) => handleLikeRecipe(recipe.id)}
         onShare={(recipe) => handleShareRecipe(recipe)}
         onRemix={(recipe) => {
-          setRecipeToRemix(recipe);
-          setIsRemixModalOpen(true);
+          setRecipeToFork(recipe);
+          setIsForkModalOpen(true);
         }}
         onViewableItemsChanged={handleViewableItemsChanged}
         onEndReached={loadMoreRecipes}
@@ -156,12 +153,12 @@ Generate a simple title following the pattern "Remixed [new item]" (e.g., "Remix
         isRecipeInCookbook={isRecipeInCookbook}
       />
 
-      {/* Remix Modal */}
-      <RemixModal
-        visible={isRemixModalOpen}
-        onClose={() => setIsRemixModalOpen(false)}
-        onSubmit={handleRemix}
-        recipe={recipeToRemix}
+      {/* Fork Modal */}
+      <ForkModal
+        visible={isForkModalOpen}
+        onClose={() => setIsForkModalOpen(false)}
+        onSubmit={handleFork}
+        recipe={recipeToFork}
       />
 
       {/* Search Modal */}

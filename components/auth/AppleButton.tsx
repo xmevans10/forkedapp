@@ -29,7 +29,7 @@ export const AppleButton: React.FC<AppleButtonProps> = ({ onPress, disabled = fa
       <View style={styles.content}>
         <Ionicons name="logo-apple" size={20} color={colors.text} />
         <Text weight="semibold" style={[styles.text, { color: colors.text }]}>
-          Continue with Apple
+          continue with apple
         </Text>
       </View>
     </TouchableOpacity>

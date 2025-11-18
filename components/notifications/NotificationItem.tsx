@@ -18,7 +18,7 @@ const getNotificationIcon = (type: string) => {
       return 'person-add';
     case 'like':
       return 'heart';
-    case 'remix':
+    case 'fork':
       return 'git-branch';
     case 'comment':
       return 'chatbubble';

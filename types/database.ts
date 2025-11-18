@@ -193,6 +193,40 @@ export interface CommentMention {
   created_at: Timestamp;
 }
 
+// Review
+export interface Review {
+  id: UUID;
+  recipe_id: UUID;
+  user_id: UUID;
+  rating: number;
+  difficulty: 'easy' | 'medium' | 'hard';
+  comment_text: string;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface ReviewInsert extends Omit<Review, 'id' | 'created_at' | 'updated_at'> {}
+
+// Review with author info (from get_recipe_reviews function)
+export interface ReviewWithAuthor {
+  id: UUID;
+  recipe_id: UUID;
+  user_id: UUID;
+  rating: number;
+  difficulty: 'easy' | 'medium' | 'hard';
+  comment_text: string;
+  created_at: Timestamp;
+  author_username: string;
+  author_display_name: string | null;
+  author_avatar_url: string | null;
+}
+
+// Review summary (from get_recipe_reviews_summary function)
+export interface ReviewSummary {
+  total_reviews: number;
+  average_rating: number;
+}
+
 // User statistics (from get_user_stats function)
 export interface UserStats {
   recipes_count: number;
@@ -248,7 +282,7 @@ export interface SavedRecipe {
 }
 
 // Notification types
-export type NotificationType = 'follow' | 'like' | 'remix' | 'comment';
+export type NotificationType = 'follow' | 'like' | 'fork' | 'comment';
 
 export interface Notification {
   id: UUID;

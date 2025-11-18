@@ -15,7 +15,7 @@ import { OnboardingSlide } from './OnboardingSlide';
 import { OnboardingProgressDots } from './OnboardingProgressDots';
 import { CreateSlide } from './CreateSlide';
 import { DiscoverSlide } from './DiscoverSlide';
-import { RemixSlide } from './RemixSlide';
+import { ForkSlide } from './ForkSlide';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -129,7 +129,7 @@ export function OnboardingScreen() {
 
     if (item.id === 'remix') {
       return (
-        <RemixSlide
+        <ForkSlide
           key={`remix-slide-${currentIndex}`} // Force remount when slide becomes active
           isVisible={index === currentIndex}
           onNext={handleNextSlide}

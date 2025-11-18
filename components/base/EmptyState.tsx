@@ -2,11 +2,12 @@ import { View, StyleSheet } from 'react-native';
 import { Text } from './Text';
 import { Button } from './Button';
 import { useTheme } from '@contexts';
+import { Ionicons } from '@expo/vector-icons';
 import type { ComponentType } from 'react';
 
 export interface EmptyStateProps {
-  /** Icon component */
-  icon?: ComponentType<any>;
+  /** Icon component or Ionicon name string */
+  icon?: ComponentType<any> | string;
   /** Title text */
   title: string;
   /** Description text */
@@ -33,7 +34,11 @@ export const EmptyState = ({
     <View style={styles.container} className={className}>
       {Icon && (
         <View style={styles.iconContainer}>
-          <Icon size={64} color={colors.textTertiary} strokeWidth={1.5} />
+          {typeof Icon === 'string' ? (
+            <Ionicons name={Icon as any} size={64} color={colors.textTertiary} />
+          ) : (
+            <Icon size={64} color={colors.textTertiary} strokeWidth={1.5} />
+          )}
         </View>
       )}
       

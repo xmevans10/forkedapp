@@ -45,8 +45,14 @@ export async function fetchRemoteCompletionHistory(
       return [];
     }
 
+    // Deduplicate by history_id to prevent duplicate rows from database
+    // Use Map to keep the first occurrence of each history_id
+    const deduplicatedData = Array.from(
+      new Map(data.map(row => [row.history_id, row])).values()
+    );
+
     // Transform Supabase rows to CompletionHistoryItem format
-    const transformedData: CompletionHistoryItem[] = data.map(row => ({
+    const transformedData: CompletionHistoryItem[] = deduplicatedData.map(row => ({
       historyId: row.history_id,
       recipeId: row.recipe_id,
       completedAt: new Date(row.completed_at).getTime(),
