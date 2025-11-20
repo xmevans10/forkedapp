@@ -3,6 +3,7 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { View, KeyboardAvoidingView, Platform, Keyboard, StyleSheet, TouchableOpacity } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { Logo } from '@components/base';
@@ -20,7 +21,6 @@ import { useNotification } from '@hooks';
 export default function CreateScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { generateRecipeWithImage, isGenerating, currentRecipe, error, clearError } = useRecipeStore();
 
   const { user } = useAuthStore();
