@@ -3,12 +3,9 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { View, KeyboardAvoidingView, Platform, Keyboard, StyleSheet, TouchableOpacity } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { Logo } from '@components/base';
-import { Text } from '@components/base';
 import { BannerNotification } from '@components/base';
 import { ComposeForm } from '@components/create';
 import { useTheme } from '@contexts';
@@ -24,7 +21,7 @@ export default function CreateScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { generateRecipeWithImage, isGenerating, currentRecipe, error, clearError, generationProgress, imageSkipped, imageSkipReason, imageRetryTime } = useRecipeStore();
+  const { generateRecipeWithImage, isGenerating, currentRecipe, error, clearError } = useRecipeStore();
 
   const { user } = useAuthStore();
   const lastGenerateTime = useRef(0);
@@ -42,9 +39,10 @@ export default function CreateScreen() {
       console.log('[CreateScreen] Paywall presented:', info);
       logTelemetry('paywall_presented', { placement: 'upgrade_pro', ...info });
     },
-    onError: (error) => {
-      console.error('[CreateScreen] Paywall error:', error);
-      logTelemetry('paywall_error', { placement: 'upgrade_pro', error: error.message });
+    onError: (err) => {
+      console.error('[CreateScreen] Paywall error:', err);
+      const errorMessage = typeof err === 'string' ? err : (err as any)?.message || 'Unknown error';
+      logTelemetry('paywall_error', { placement: 'upgrade_pro', error: errorMessage });
     },
   });
 
