@@ -65,6 +65,9 @@ export * from './features';
 export * from './event-logger';
 export * from './recall';
 export * from './ranker';
+export * from './simple-fyp';
+export * from './user-interests';
+
 
 
 

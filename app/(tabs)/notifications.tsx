@@ -96,12 +96,41 @@ export default function NotificationsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
+      {/* Header */}
+      <View
+        style={{
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          borderBottomWidth: 1,
+          borderBottomColor: colors.border,
+        }}
+      >
+        <Text size="lg" weight="bold" style={{ color: colors.text }}>
+          notifications
+        </Text>
+        {unreadCount > 0 && (
+          <TouchableOpacity
+            onPress={handleMarkAllAsRead}
+            activeOpacity={0.7}
+            style={{ paddingVertical: 4, paddingHorizontal: 8 }}
+          >
+            <Text size="sm" weight="medium" style={{ color: colors.accentPrimary }}>
+              mark all read
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Notifications List */}
       <FlashList
         data={notifications}
-        estimatedItemSize={120}
+        estimatedItemSize={80}
         renderItem={renderNotificationItem}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{ flexGrow: 1 }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: 8 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl

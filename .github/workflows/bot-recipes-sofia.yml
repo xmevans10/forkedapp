@@ -1,10 +1,10 @@
 name: Sofia Chen Bot Recipe Generator
 
 on:
-  # Run every 6 hours at :00 (1 hour after Forked Bot)
+  # Run twice per day at 6:00 and 18:00 UTC (6 hours after Forked Bot)
   schedule:
-    - cron: '0 1,7,13,19 * * *'
-  
+    - cron: '0 6,18 * * *'
+
   # Allow manual triggering for testing
   workflow_dispatch:
 
@@ -16,10 +16,14 @@ jobs:
       - name: Trigger Sofia Chen bot recipe generation
         run: |
           curl -X POST \
-            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster?bot_id=b2c3d4e5-f6a7-8901-bcde-f23456789012" \
+            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster" \
             -H "Content-Type: application/json" \
+            -d '{"bot_id": "${{ secrets.BOT_USER_ID_SOFIA }}"}' \
             --fail-with-body \
             -w "\nHTTP Status: %{http_code}\n"
+
+    # Required Secrets:
+    # - BOT_USER_ID_SOFIA: Sofia Chen's user ID in Supabase
 
 
 

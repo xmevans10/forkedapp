@@ -148,7 +148,7 @@ export class RecipeAnalytics {
    */
   static trackImpression(event: RecipeImpressionEvent): void {
     const key = `${event.recipe_id}-${event.tab}`;
-    
+
     // Clear existing timeout
     if (this.impressionTimeouts.has(key)) {
       clearTimeout(this.impressionTimeouts.get(key)!);
@@ -158,7 +158,7 @@ export class RecipeAnalytics {
     this.impressionTimeouts.set(key, setTimeout(() => {
       if (!this.viewedItems.has(key)) {
         this.viewedItems.add(key);
-        
+
         logTelemetry('recipe_impression', {
           recipe_id: event.recipe_id,
           recipe_title: event.recipe_title,
@@ -450,8 +450,6 @@ export class RecipeAnalytics {
    * Track dwell time on recipe card in feed (for ranking signals)
    */
   static trackFeedDwell(event: FeedDwellEvent): void {
-    const key = `${event.recipe_id}-${event.tab}-${event.position}`;
-    
     logTelemetry('feed_dwell', {
       recipe_id: event.recipe_id,
       tab: event.tab,
@@ -467,12 +465,12 @@ export class RecipeAnalytics {
   /**
    * Start tracking dwell time for a recipe card
    */
-  static startFeedCardTimer(recipeId: string, tab: string, position: number): () => void {
+  static startFeedCardTimer(recipeId: string, tab: string, position: number): (interaction?: 'view' | 'scroll_past' | 'open' | 'close') => void {
     const key = `${recipeId}-${tab}-${position}`;
     const now = Date.now();
-    
+
     this.feedDwellTimers.set(key, { startTime: now, lastInteraction: now });
-    
+
     // Return function to stop tracking and log
     return (interaction: 'view' | 'scroll_past' | 'open' | 'close' = 'scroll_past') => {
       const timer = this.feedDwellTimers.get(key);

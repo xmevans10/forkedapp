@@ -5,17 +5,18 @@
 
 import { supabase } from '../supabase';
 import { isValidUUID } from '@utils/index';
+import { getRecipeFeed as getRecipeFeedV1 } from './feed-v1';
 
 const throwIfMetadataColumnsMissing = (error: any) => {
   const message = typeof error?.message === 'string' ? error.message : '';
   if (error?.code === '42703') {
-    const hasColumnError = 
+    const hasColumnError =
       message.includes('meal_type') ||
       message.includes('spice_level') ||
       message.includes('course_type') ||
       message.includes('custom_tags') ||
       message.includes('caption');
-    
+
     if (hasColumnError) {
       throw new Error('Supabase schema is missing recipe metadata columns.');
     }
@@ -23,32 +24,16 @@ const throwIfMetadataColumnsMissing = (error: any) => {
 };
 
 /**
- * Get recipe feed using database function
+ * Get recipe feed using lightweight FYP algorithm
+ * This is the main entry point used by the app
  */
 export async function getRecipeFeed(
   userId?: string,
   limit: number = 20,
   offset: number = 0
 ): Promise<any[]> {
-  try {
-    const uid = userId && isValidUUID(userId) ? userId : null;
-    const { data, error } = await supabase
-      .rpc('get_recipe_feed', {
-        p_user_id: uid,
-        p_limit: limit,
-        p_offset: offset
-      });
-
-    if (error) {
-      console.error('Error fetching recipe feed:', error);
-      throw new Error(error.message);
-    }
-
-    return data || [];
-  } catch (error) {
-    console.error('getRecipeFeed failed:', error);
-    return [];
-  }
+  // Use the new lightweight FYP algorithm
+  return getRecipeFeedV1(userId, limit, offset, true);
 }
 
 /**
@@ -75,10 +60,10 @@ export async function getFollowingFeed(
     }
 
     // Ensure followData is an array and extract following IDs
-    const followingIds = Array.isArray(followData) 
+    const followingIds = Array.isArray(followData)
       ? followData.map(f => f.following_id).filter(id => id != null)
       : [];
-    
+
     // If not following anyone, return empty array
     if (!Array.isArray(followingIds) || followingIds.length === 0) {
       return [];

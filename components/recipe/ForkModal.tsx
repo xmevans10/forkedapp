@@ -28,7 +28,7 @@ export const ForkModal: React.FC<ForkModalProps> = ({
 
   const handleSubmit = () => {
     if (!changes.trim()) {
-      Alert.alert('Required', 'Please describe what changes you want to make to this recipe.');
+      Alert.alert('required', 'please describe what changes you want to make to this recipe.');
       return;
     }
 

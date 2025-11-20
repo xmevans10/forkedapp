@@ -3,24 +3,24 @@ import { Alert, Share, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { useAuthStore } from '@stores/authStore';
 import { useRecipeStore } from '@stores';
-import { 
-  likeRecipe, 
-  unlikeRecipe, 
-  saveRecipe, 
-  unsaveRecipe 
+import {
+  likeRecipe,
+  unlikeRecipe,
+  saveRecipe,
+  unsaveRecipe
 } from '@services/recipes';
 import { logTelemetry } from '@utils/telemetry';
 
 interface UseRecipeActionsReturn {
-  handleLikeRecipe: (recipeId: string) => Promise<void>;
+  handleLikeRecipe: (recipeOrId: any) => Promise<void>;
   handleSaveRecipe: (recipe: any) => Promise<void>;
   handleShareRecipe: (recipe: any) => Promise<void>;
 }
 
 export function useRecipeActions(): UseRecipeActionsReturn {
   const { user } = useAuthStore();
-  const { 
-    toggleLikeRecipe, 
+  const {
+    toggleLikeRecipe,
     isRecipeLiked,
     saveRecipeToCookbook,
     removeRecipeFromCookbook,
@@ -28,7 +28,10 @@ export function useRecipeActions(): UseRecipeActionsReturn {
   } = useRecipeStore();
 
   const handleLikeRecipe = useCallback(
-    async (recipeId: string) => {
+    async (recipeOrId: any) => {
+      const recipeId = typeof recipeOrId === 'string' ? recipeOrId : recipeOrId.id;
+      const currentCount = typeof recipeOrId === 'object' ? (recipeOrId.likes_count ?? recipeOrId.likeCount) : undefined;
+
       if (!user?.id) {
         Alert.alert('hey there!', 'please log in to like recipes');
         return;
@@ -37,7 +40,7 @@ export function useRecipeActions(): UseRecipeActionsReturn {
       const isLiked = isRecipeLiked(recipeId);
 
       // Optimistic update - update local state first
-      toggleLikeRecipe(recipeId);
+      toggleLikeRecipe(recipeId, currentCount);
 
       // Sync with database
       try {
@@ -48,7 +51,7 @@ export function useRecipeActions(): UseRecipeActionsReturn {
         }
       } catch (error) {
         // Revert on error
-        toggleLikeRecipe(recipeId);
+        toggleLikeRecipe(recipeId, currentCount); // Toggle back
         console.error('Error liking recipe:', error);
         Alert.alert('oops!', 'couldn\'t update that like. try again?');
       }
@@ -102,7 +105,7 @@ export function useRecipeActions(): UseRecipeActionsReturn {
       const supabaseUrl = Constants.expoConfig?.extra?.SUPABASE_URL || '';
       const projectRef = supabaseUrl.replace('https://', '').replace('.supabase.co', '');
       const shareUrl = `https://${projectRef}.supabase.co/functions/v1/recipe-share/${recipe.id}`;
-      
+
       if (Platform.OS === 'ios') {
         // iOS: Use only url parameter - iOS will generate preview from Open Graph tags
         // Including message can cause binary plist encoding issues

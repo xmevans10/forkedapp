@@ -48,7 +48,7 @@ export default function CookingHistoryScreen() {
       setShowRetryBanner(false);
     } catch (error) {
       // Keep banner visible on retry failure
-      Alert.alert('Retry Failed', 'Unable to sync remote history. Please try again later.');
+      Alert.alert('retry failed', 'unable to sync remote history. please try again later.');
     }
   };
 
@@ -231,14 +231,14 @@ export default function CookingHistoryScreen() {
               {hasHistory && !hasFilteredHistory ? (
                 <EmptyState
                   icon="filter-outline"
-                  title="No history in this period"
-                  description="Try selecting a different time range"
+                  title="no history in this period"
+                  description="try selecting a different time range"
                 />
               ) : (
                 <EmptyState
                   icon="restaurant-outline"
-                  title="No cooking history yet"
-                  description="Your completed recipes will appear here"
+                  title="no cooking history yet"
+                  description="your completed recipes will appear here"
                 />
               )}
             </View>

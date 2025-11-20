@@ -51,6 +51,7 @@ export const socialSelectors = {
   likedRecipeIds: (state: RecipeStore) => state.likedRecipeIds,
   likedRecipesCount: (state: RecipeStore) => state.likedRecipeIds.length,
   isRecipeLiked: (id: string) => (state: RecipeStore) => state.isRecipeLiked(id),
+  getLikeCount: (id: string) => (state: RecipeStore) => state.getLikeCount(id),
 };
 
 /**
@@ -62,6 +63,7 @@ export const actionSelectors = {
   saveRecipeToCookbook: (state: RecipeStore) => state.saveRecipeToCookbook,
   removeRecipeFromCookbook: (state: RecipeStore) => state.removeRecipeFromCookbook,
   toggleLikeRecipe: (state: RecipeStore) => state.toggleLikeRecipe,
+  setLikeCount: (state: RecipeStore) => state.setLikeCount,
   processSyncQueue: (state: RecipeStore) => state.processSyncQueue,
   migrateLocalToDb: (state: RecipeStore) => state.migrateLocalToDb,
 };

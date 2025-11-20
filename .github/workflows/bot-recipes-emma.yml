@@ -1,10 +1,10 @@
 name: Emma Thompson Bot Recipe Generator
 
 on:
-  # Run every 6 hours at :00 (2 hours after Forked Bot)
+  # Run once per day at 21:00 UTC
   schedule:
-    - cron: '0 2,8,14,20 * * *'
-  
+    - cron: '0 21 * * *'
+
   # Allow manual triggering for testing
   workflow_dispatch:
 
@@ -16,10 +16,14 @@ jobs:
       - name: Trigger Emma Thompson bot recipe generation
         run: |
           curl -X POST \
-            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster?bot_id=d4e5f6a7-b8c9-0123-def0-456789012345" \
+            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster" \
             -H "Content-Type: application/json" \
+            -d '{"bot_id": "${{ secrets.BOT_USER_ID_EMMA }}"}' \
             --fail-with-body \
             -w "\nHTTP Status: %{http_code}\n"
+
+    # Required Secrets:
+    # - BOT_USER_ID_EMMA: Emma Thompson's user ID in Supabase
 
 
 

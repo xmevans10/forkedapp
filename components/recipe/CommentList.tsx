@@ -523,8 +523,8 @@ export const CommentList = ({
     return (
       <EmptyState
         icon={Ionicons}
-        title="No comments yet"
-        description="Be the first to share your thoughts!"
+          title="no comments yet"
+        description="be the first to share your thoughts!"
       />
     );
   };

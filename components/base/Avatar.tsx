@@ -43,9 +43,14 @@ export const Avatar = ({
 }: AvatarProps) => {
   const { colors } = useTheme();
   const [imageError, setImageError] = useState(false);
-  const sizeConfig = customSize 
-    ? { width: customSize, height: customSize, fontSize: 'base' as const }
-    : sizeStyles[size];
+
+  // Handle numeric size values (treat as customSize)
+  const effectiveCustomSize = customSize || (typeof size === 'number' ? size : undefined);
+  const effectiveSize = typeof size === 'string' ? size : 'md';
+
+  const sizeConfig = effectiveCustomSize
+    ? { width: effectiveCustomSize, height: effectiveCustomSize, fontSize: 'base' as const }
+    : sizeStyles[effectiveSize];
 
   // Use uri as alias for imageUrl
   const avatarUri = uri || imageUrl;

@@ -8,11 +8,22 @@
  * Currently logs to console; integrate with Sentry/Mixpanel/etc. as needed
  */
 export function logTelemetry(event: string, data?: Record<string, any>) {
-  const timestamp = new Date().toISOString();
-  
-  // TODO: Integrate with analytics service
-  // Example: Sentry.captureMessage(event, { extra: data });
-  // Example: Mixpanel.track(event, data);
+  // Log to console in development
+  if (__DEV__) {
+    console.log(`[Telemetry] ${event}`, data);
+  }
+
+  // Send to Sentry
+  try {
+    const { captureMessage } = require('@services/sentry');
+    captureMessage(event, 'info');
+
+    // Add breadcrumb for context
+    const { addBreadcrumb } = require('@services/sentry');
+    addBreadcrumb('telemetry', event, data);
+  } catch (e) {
+    // Fail silently if Sentry is not available
+  }
 }
 
 /**
@@ -123,7 +134,7 @@ export function logAIRequest(
 ) {
   const latency = Date.now() - startTime;
   const event = success ? 'ai_request_success' : 'ai_request_error';
-  
+
   logTelemetry(event, {
     provider,
     modelType,

@@ -153,6 +153,7 @@ export function FeedList({
             onRemix={() => onRemix(mappedRecipe)}
             isLiked={isRecipeLiked(mappedRecipe.id)}
             isSaved={isRecipeInCookbook(mappedRecipe.id)}
+            likeCount={item.likes_count}
           />
         );
       }}

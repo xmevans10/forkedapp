@@ -56,14 +56,14 @@ export const ReviewList: React.FC<ReviewListProps> = ({
 
       if (reviewsResult.error) {
         console.error('Error loading reviews:', reviewsResult.error);
-        Alert.alert('Error', 'Failed to load reviews. Please try again.');
+        Alert.alert('error', 'failed to load reviews. please try again.');
       } else {
         setReviews(reviewsResult.data || []);
         setHasMore((reviewsResult.data || []).length >= maxReviews);
       }
     } catch (error) {
       console.error('Unexpected error loading reviews:', error);
-      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+      Alert.alert('error', 'an unexpected error occurred. please try again.');
     } finally {
       setIsLoading(false);
     }
@@ -96,19 +96,19 @@ export const ReviewList: React.FC<ReviewListProps> = ({
 
   const handleDeleteReview = async (reviewId: string) => {
     Alert.alert(
-      'Delete Review',
-      'Are you sure you want to delete this review? This action cannot be undone.',
+      'delete review',
+      'are you sure you want to delete this review? this action cannot be undone.',
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: 'cancel', style: 'cancel' },
         {
-          text: 'Delete',
+          text: 'delete',
           style: 'destructive',
           onPress: async () => {
             setDeletingId(reviewId);
             try {
               const result = await deleteReview(reviewId, user?.id || '');
               if (result.error) {
-                Alert.alert('Error', 'Failed to delete review. Please try again.');
+                Alert.alert('error', 'failed to delete review. please try again.');
               } else {
                 // Remove from local state and refresh summary
                 setReviews(prev => prev.filter(r => r.id !== reviewId));
@@ -121,7 +121,7 @@ export const ReviewList: React.FC<ReviewListProps> = ({
               }
             } catch (error) {
               console.error('Error deleting review:', error);
-              Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+              Alert.alert('error', 'an unexpected error occurred. please try again.');
             } finally {
               setDeletingId(null);
             }
@@ -156,8 +156,8 @@ export const ReviewList: React.FC<ReviewListProps> = ({
           <View style={styles.userInfo}>
             <Avatar
               uri={review.author_avatar_url}
-              fallback={review.author_username?.[0]?.toUpperCase() || '?'}
-              size={32}
+              fallbackText={review.author_username?.[0]?.toUpperCase() || '?'}
+              customSize={32}
             />
             <View style={styles.userDetails}>
               <Text size="sm" weight="semibold" style={{ color: colors.text }}>
@@ -232,8 +232,8 @@ export const ReviewList: React.FC<ReviewListProps> = ({
       {reviews.length === 0 ? (
         <EmptyState
           icon="star-outline"
-          title="No reviews yet"
-          description="Be the first to review this recipe after cooking it!"
+          title="no reviews yet"
+          description="be the first to review this recipe after cooking it!"
           style={styles.emptyState}
         />
       ) : (
@@ -264,7 +264,7 @@ export const ReviewList: React.FC<ReviewListProps> = ({
                   style={styles.showAllButton}
                 >
                   <Text size="sm" weight="medium" style={{ color: colors.accentPrimary }}>
-                    {showAll ? 'Show Less' : `Show All ${reviews.length} Reviews`}
+                    {showAll ? 'show less' : `show all ${reviews.length} reviews`}
                   </Text>
                 </TouchableOpacity>
               </View>

@@ -43,6 +43,7 @@ export const useRecipeStore = create<RecipeStore>()(
         generatedRecipes: state.generatedRecipes,
         savedRecipes: state.savedRecipes,
         likedRecipeIds: state.likedRecipeIds,
+        likeCounts: state.likeCounts,
         syncQueue: state.syncQueue,
         quarantinedRecipes: state.quarantinedRecipes,
         // Cooking mode - persist essential state fields directly at top level for proper hydration

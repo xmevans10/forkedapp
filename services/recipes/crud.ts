@@ -10,15 +10,15 @@ import { isValidUUID } from '@utils/index';
 const throwIfMetadataColumnsMissing = (error: any) => {
   const message = typeof error?.message === 'string' ? error.message : '';
   if (error?.code === '42703') {
-    const hasColumnError = 
+    const hasColumnError =
       message.includes('meal_type') ||
       message.includes('spice_level') ||
       message.includes('course_type') ||
       message.includes('custom_tags') ||
       message.includes('caption');
-    
+
     const isEmptyMessage = message.trim() === '';
-    
+
     if (hasColumnError || isEmptyMessage) {
       console.error('[Supabase] Recipe metadata columns missing. Run migrations 014 (metadata fields) and 015 (caption) on the active project.');
       throw new Error('Supabase schema is missing recipe metadata columns. Run migrations 014_add_recipe_metadata_fields.sql and 015_add_recipe_caption.sql on your Supabase project, then restart the app.');
@@ -38,13 +38,19 @@ export async function getRecipeById(recipeId: string): Promise<Recipe | null> {
     }
 
     // Fetch only needed columns to reduce payload size
-    const { data, error} = await supabase
+    const { data, error } = await supabase
       .from('recipes')
       .select('id, user_id, title, prompt, description, caption, image_url, ingredients, steps, style, dietary_tags, difficulty, prep_time, cook_time, servings, meal_type, spice_level, course_type, custom_tags, is_public, created_at, updated_at')
       .eq('id', recipeId)
       .single();
 
     if (error) {
+      // PGRST116 means no rows found - this is not an error, just return null
+      if (error.code === 'PGRST116') {
+        console.log(`Recipe ${recipeId} not found in database`);
+        return null;
+      }
+
       console.error('Error fetching recipe:', error);
       throwIfMetadataColumnsMissing(error);
       throw new Error(error.message);
@@ -85,7 +91,7 @@ export async function createRecipe(recipe: RecipeInsert): Promise<Recipe | null>
  * Update an existing recipe
  */
 export async function updateRecipe(
-  recipeId: string, 
+  recipeId: string,
   updates: RecipeUpdate
 ): Promise<Recipe | null> {
   try {
@@ -174,16 +180,16 @@ export async function bulkDeleteRecipes(recipeIds: string[]): Promise<{ success:
       return { success: false, deletedCount: 0, errors: [error.message] };
     }
 
-    return { 
-      success: true, 
+    return {
+      success: true,
       deletedCount: count || validIds.length,
       errors: []
     };
   } catch (error) {
     console.error('bulkDeleteRecipes failed:', error);
-    return { 
-      success: false, 
-      deletedCount: 0, 
+    return {
+      success: false,
+      deletedCount: 0,
       errors: [error instanceof Error ? error.message : 'Unknown error']
     };
   }
@@ -216,16 +222,16 @@ export async function bulkPublishRecipes(recipeIds: string[]): Promise<{ success
       return { success: false, publishedCount: 0, errors: [error.message] };
     }
 
-    return { 
-      success: true, 
+    return {
+      success: true,
       publishedCount: count || 0,
       errors: []
     };
   } catch (error) {
     console.error('bulkPublishRecipes failed:', error);
-    return { 
-      success: false, 
-      publishedCount: 0, 
+    return {
+      success: false,
+      publishedCount: 0,
       errors: [error instanceof Error ? error.message : 'Unknown error']
     };
   }

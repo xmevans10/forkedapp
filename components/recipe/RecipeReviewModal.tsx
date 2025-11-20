@@ -227,8 +227,8 @@ export const RecipeReviewModal: React.FC<RecipeReviewModalProps> = ({
           {/* Comment */}
           <View style={styles.section}>
             <TextArea
-              label="Your Review (Optional)"
-              placeholder="Share your thoughts about this recipe... What did you like? What would you change?"
+              label="your review (optional)"
+              placeholder="share your thoughts about this recipe... what did you like? what would you change?"
               value={comment}
               onChangeText={setComment}
               maxLength={3000}

@@ -1,14 +1,14 @@
 import React from 'react';
 import { View, Pressable, Text as RNText } from 'react-native';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@contexts';
 import { useNotificationStore } from '@stores/notificationStore';
-import type { NotificationWithDetails } from '@services/notifications';
+import { Avatar, Text } from '@components/base';
+import type { Notification } from '@services/notifications';
 
 export interface NotificationItemProps {
-  notification: NotificationWithDetails;
+  notification: Notification;
   onPress?: () => void;
 }
 
@@ -18,7 +18,7 @@ const getNotificationIcon = (type: string) => {
       return 'person-add';
     case 'like':
       return 'heart';
-    case 'fork':
+    case 'remix':
       return 'git-branch';
     case 'comment':
       return 'chatbubble';
@@ -80,7 +80,9 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
     // Navigate based on notification type
     switch (notification.type) {
       case 'follow':
-        router.push(`/user/${notification.actor_username}`);
+        if (notification.actor_username) {
+          router.push(`/user/${notification.actor_username}`);
+        }
         break;
       case 'like':
       case 'remix':
@@ -98,9 +100,39 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
     onPress?.();
   };
 
+  const handleAvatarPress = () => {
+    if (notification.actor_username) {
+      router.push(`/user/${notification.actor_username}`);
+    }
+  };
+
   const iconName = getNotificationIcon(notification.type);
   const iconColor = getNotificationColor(notification.type);
   const timestamp = formatTimestamp(notification.created_at);
+  const actorName = notification.actor_display_name || notification.actor_username || 'Someone';
+  const recipeTitle = notification.recipe_title;
+
+  // Split message into parts for rich text formatting
+  const getMessageParts = () => {
+    if (notification.type === 'follow') {
+      return { prefix: '', actor: actorName, suffix: ' started following you' };
+    } else if (notification.type === 'like') {
+      return recipeTitle
+        ? { prefix: '', actor: actorName, middle: ' liked your recipe ', recipe: recipeTitle }
+        : { prefix: '', actor: actorName, suffix: ' liked your recipe' };
+    } else if (notification.type === 'remix') {
+      return recipeTitle
+        ? { prefix: '', actor: actorName, middle: ' remixed your recipe ', recipe: recipeTitle }
+        : { prefix: '', actor: actorName, suffix: ' remixed your recipe' };
+    } else if (notification.type === 'comment') {
+      return recipeTitle
+        ? { prefix: '', actor: actorName, middle: ' commented on ', recipe: recipeTitle }
+        : { prefix: '', actor: actorName, suffix: ' commented on your recipe' };
+    }
+    return { prefix: message };
+  };
+
+  const messageParts = getMessageParts();
 
   return (
     <Pressable
@@ -108,49 +140,28 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'flex-start',
-        padding: 16,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
         backgroundColor: notification.is_read ? colors.background : colors.backgroundSecondary,
         borderBottomWidth: 1,
         borderBottomColor: colors.border,
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      {/* Actor Avatar */}
-      <View style={{ marginRight: 12 }}>
-        <View style={{ 
-          width: 48, 
-          height: 48, 
-          borderRadius: 24, 
-          backgroundColor: colors.backgroundSecondary,
-          overflow: 'hidden',
-          position: 'relative',
-        }}>
-          {notification.actor_avatar_url ? (
-            <Image 
-              source={{ uri: notification.actor_avatar_url }} 
-              style={{ width: '100%', height: '100%' }} 
-              contentFit="cover" 
-            />
-          ) : (
-            <View style={{ 
-              flex: 1, 
-              justifyContent: 'center', 
-              alignItems: 'center',
-              backgroundColor: colors.backgroundSecondary,
-            }}>
-              <RNText style={{ 
-                fontSize: 18, 
-                fontWeight: '600', 
-                color: colors.textSecondary,
-              }}>
-                {notification.actor_display_name?.[0]?.toUpperCase() || 
-                 notification.actor_username?.[0]?.toUpperCase() || '?'}
-              </RNText>
-            </View>
-          )}
-          
-          {/* Notification type icon overlay */}
-          <View style={{
+      {/* Actor Avatar with Type Badge */}
+      <Pressable
+        onPress={handleAvatarPress}
+        style={{ marginRight: 12, position: 'relative' }}
+        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+      >
+        <Avatar
+          uri={notification.actor_avatar_url}
+          fallbackText={actorName[0]?.toUpperCase() || '?'}
+          size="md"
+        />
+        {/* Notification type icon overlay badge */}
+        <View
+          style={{
             position: 'absolute',
             bottom: -2,
             right: -2,
@@ -162,41 +173,49 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
             alignItems: 'center',
             borderWidth: 2,
             borderColor: colors.background,
-          }}>
-            <Ionicons name={iconName} size={10} color={iconColor} />
-          </View>
+          }}
+        >
+          <Ionicons name={iconName as any} size={10} color={iconColor} />
         </View>
-      </View>
+      </Pressable>
 
       {/* Notification Content */}
       <View style={{ flex: 1, marginRight: 8 }}>
-        <RNText style={{ 
-          fontSize: 14, 
-          lineHeight: 20, 
-          color: colors.text,
-          fontWeight: notification.is_read ? '400' : '500',
-        }}>
-          {notification.message}
+        <RNText
+          style={{
+            fontSize: 14,
+            lineHeight: 20,
+            color: colors.text,
+            fontWeight: notification.is_read ? '400' : '600',
+          }}
+        >
+          {messageParts.prefix}
+          <RNText style={{ fontWeight: '700' }}>{messageParts.actor}</RNText>
+          {messageParts.middle}
+          {messageParts.recipe && (
+            <RNText style={{ fontWeight: '700' }}>{messageParts.recipe}</RNText>
+          )}
+          {messageParts.suffix}
         </RNText>
-        
-        <RNText style={{ 
-          fontSize: 12, 
-          color: colors.textSecondary, 
-          marginTop: 4,
-        }}>
-          {timestamp}
-        </RNText>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
+          <Text size="xs" style={{ color: colors.textSecondary }}>
+            {timestamp}
+          </Text>
+        </View>
       </View>
 
-      {/* Unread indicator */}
+      {/* Unread indicator - subtle dot */}
       {!notification.is_read && (
-        <View style={{
-          width: 8,
-          height: 8,
-          borderRadius: 4,
-          backgroundColor: colors.accentPrimary,
-          marginTop: 6,
-        }} />
+        <View
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: 4,
+            backgroundColor: colors.accentPrimary,
+            marginTop: 6,
+          }}
+        />
       )}
     </Pressable>
   );

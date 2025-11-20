@@ -8,22 +8,23 @@ import type { Recipe, RecipeInsert, RecipeUpdate } from 'types/database';
 import { isValidUUID } from '@utils/index';
 import { createNotification } from './notifications';
 import { createFork, getForkCount, getForkSource, getForks } from './recipes/forks';
+export { createFork, getForkCount, getForkSource, getForks };
 
 const throwIfMetadataColumnsMissing = (error: any) => {
   const message = typeof error?.message === 'string' ? error.message : '';
   // Only throw if error is specifically about our required metadata columns
   // Handle both explicit message matches and code 42703 with empty message (edge case)
   if (error?.code === '42703') {
-    const hasColumnError = 
+    const hasColumnError =
       message.includes('meal_type') ||
       message.includes('spice_level') ||
       message.includes('course_type') ||
       message.includes('custom_tags') ||
       message.includes('caption');
-    
+
     // Also check if message is empty (edge case where column name not in error message)
     const isEmptyMessage = message.trim() === '';
-    
+
     if (hasColumnError || isEmptyMessage) {
       console.error('[Supabase] Recipe metadata columns missing. Run migrations 014 (metadata fields) and 015 (caption) on the active project.');
       throw new Error('Supabase schema is missing recipe metadata columns. Run migrations 014_add_recipe_metadata_fields.sql and 015_add_recipe_caption.sql on your Supabase project, then restart the app.');
@@ -46,7 +47,7 @@ export async function getRecipeById(recipeId: string): Promise<Recipe | null> {
     }
 
     // Fetch only needed columns to reduce payload size
-    const { data, error} = await supabase
+    const { data, error } = await supabase
       .from('recipes')
       .select('id, user_id, title, prompt, description, caption, image_url, ingredients, steps, style, dietary_tags, difficulty, prep_time, cook_time, servings, meal_type, spice_level, course_type, custom_tags, is_public, created_at, updated_at')
       .eq('id', recipeId)
@@ -94,7 +95,7 @@ export async function createRecipe(recipe: RecipeInsert): Promise<Recipe | null>
  * Update an existing recipe
  */
 export async function updateRecipe(
-  recipeId: string, 
+  recipeId: string,
   updates: RecipeUpdate
 ): Promise<Recipe | null> {
   try {
@@ -183,16 +184,16 @@ export async function bulkDeleteRecipes(recipeIds: string[]): Promise<{ success:
       return { success: false, deletedCount: 0, errors: [error.message] };
     }
 
-    return { 
-      success: true, 
+    return {
+      success: true,
       deletedCount: count || validIds.length,
       errors: []
     };
   } catch (error) {
     console.error('bulkDeleteRecipes failed:', error);
-    return { 
-      success: false, 
-      deletedCount: 0, 
+    return {
+      success: false,
+      deletedCount: 0,
       errors: [error instanceof Error ? error.message : 'Unknown error']
     };
   }
@@ -225,16 +226,16 @@ export async function bulkPublishRecipes(recipeIds: string[]): Promise<{ success
       return { success: false, publishedCount: 0, errors: [error.message] };
     }
 
-    return { 
-      success: true, 
+    return {
+      success: true,
       publishedCount: count || 0,
       errors: []
     };
   } catch (error) {
     console.error('bulkPublishRecipes failed:', error);
-    return { 
-      success: false, 
-      publishedCount: 0, 
+    return {
+      success: false,
+      publishedCount: 0,
       errors: [error instanceof Error ? error.message : 'Unknown error']
     };
   }
@@ -476,9 +477,9 @@ export async function getRecipeLikeCount(recipeId: string): Promise<number> {
  * @param includePrivate - Include drafts (is_public=false). Default: false (only published)
  */
 export async function getUserRecipes(
-  userId: string, 
+  userId: string,
   includePrivate: boolean = false,
-  limit: number = 20, 
+  limit: number = 20,
   offset: number = 0
 ): Promise<any[]> {
   try {
@@ -487,16 +488,16 @@ export async function getUserRecipes(
     }
     let query = supabase
       .from('recipes')
-      .select('id, title, description, caption, image_url, style, difficulty, dietary_tags, prep_time, cook_time, servings, meal_type, spice_level, course_type, custom_tags, is_public, created_at')
+      .select('id, title, description, caption, image_url, style, difficulty, dietary_tags, prep_time, cook_time, servings, meal_type, spice_level, course_type, custom_tags, is_public, created_at, likes!left(id)')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
-    
+
     // Filter by is_public unless explicitly including private
     if (!includePrivate) {
       query = query.eq('is_public', true);
     }
-    
+
     const { data, error } = await query;
 
     if (error) {
@@ -505,7 +506,11 @@ export async function getUserRecipes(
       throw new Error(error.message);
     }
 
-    return data || [];
+    // Transform to include likes_count
+    return (data || []).map((recipe: any) => ({
+      ...recipe,
+      likes_count: recipe.likes?.length || 0,
+    }));
   } catch (error) {
     console.error('getUserRecipes failed:', error);
     return [];
@@ -634,10 +639,10 @@ export async function getFollowingFeed(
     }
 
     // Ensure followData is an array and extract following IDs
-    const followingIds = Array.isArray(followData) 
+    const followingIds = Array.isArray(followData)
       ? followData.map(f => f.following_id).filter(id => id != null)
       : [];
-    
+
     // If not following anyone, return empty array
     if (!Array.isArray(followingIds) || followingIds.length === 0) {
       return [];
@@ -685,9 +690,9 @@ export async function getFollowingFeed(
         author_username: userInfo?.username,
         author_display_name: userInfo?.display_name,
         author_avatar_url: userInfo?.avatar_url,
-      likes_count: recipe.likes?.length || 0,
-      is_liked: false, // TODO: Check if current user liked this
-      is_saved: false, // TODO: Check if current user saved this
+        likes_count: recipe.likes?.length || 0,
+        is_liked: false, // TODO: Check if current user liked this
+        is_saved: false, // TODO: Check if current user saved this
       };
     });
   } catch (error) {
@@ -791,19 +796,19 @@ export async function getTrendingRecipesByGrowth(
       .gte('updated_at', fourHoursAgo);
 
     if (error) throw new Error(error.message);
-    
+
     // Compute engagement growth metrics in TypeScript
     const enrichedRecipes = (data || []).map((recipe: any) => {
-      const recentLikes = (recipe.likes || []).filter((like: any) => 
+      const recentLikes = (recipe.likes || []).filter((like: any) =>
         new Date(like.created_at) >= new Date(fourHoursAgo)
       ).length;
-      
-      const recentComments = (recipe.comments || []).filter((comment: any) => 
+
+      const recentComments = (recipe.comments || []).filter((comment: any) =>
         new Date(comment.created_at) >= new Date(fourHoursAgo)
       ).length;
-      
+
       const engagementScore = recentLikes + (recentComments * 2); // Weight comments higher
-      
+
       return {
         id: recipe.id,
         title: recipe.title,
@@ -827,12 +832,12 @@ export async function getTrendingRecipesByGrowth(
         engagement_score: engagementScore,
       };
     });
-    
+
     // Sort by engagement score and return top N
     const sorted = enrichedRecipes
       .sort((a: any, b: any) => b.engagement_score - a.engagement_score)
       .slice(0, limit);
-    
+
     return sorted;
   } catch (error) {
     console.error('getTrendingRecipesByGrowth failed:', error);
@@ -875,7 +880,7 @@ export async function getLatestRecipes(
       .limit(limit);
 
     if (error) throw new Error(error.message);
-    
+
     // Flatten author data for consistency with TrendingRecipes component
     const enrichedRecipes = (data || []).map((recipe: any) => {
       return {
@@ -885,7 +890,7 @@ export async function getLatestRecipes(
         author_avatar_url: recipe.author_avatar_url?.avatar_url,
       };
     });
-    
+
     return enrichedRecipes;
   } catch (error) {
     console.error('getLatestRecipes failed:', error);
@@ -976,12 +981,12 @@ export async function insertDraftRecipe(
             .eq('user_id', userId)
             .eq('client_temp_id', clientTempId)
             .single();
-          
+
           if (fetchError) {
             console.error('[Insert] Failed to fetch existing recipe:', fetchError);
             return null;
           }
-          
+
           return existing || null;
         } catch (fetchErr) {
           console.error('[Insert] Error fetching duplicate recipe:', fetchErr);

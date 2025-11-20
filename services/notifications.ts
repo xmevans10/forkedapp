@@ -199,15 +199,11 @@ export async function getNotifications(
 ): Promise<Notification[]> {
   try {
     const { data, error } = await supabase
-      .from('notifications')
-      .select(`
-        *,
-        actor:users!actor_id(username, display_name, avatar_url),
-        recipe:recipes!recipe_id(title)
-      `)
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .range(offset, offset + limit - 1);
+      .rpc('get_notifications', {
+        p_user_id: userId,
+        p_limit: limit,
+        p_offset: offset
+      });
 
     if (error) {
       console.error('Error fetching notifications:', error);
@@ -215,12 +211,30 @@ export async function getNotifications(
     }
 
     // Transform the response
+    // The RPC returns flat structure with joined fields
     return (data || []).map((notification: any) => ({
-      ...notification,
-      actor_username: notification.actor?.username,
-      actor_display_name: notification.actor?.display_name,
-      actor_avatar_url: notification.actor?.avatar_url,
-      recipe_title: notification.recipe?.title,
+      id: notification.id,
+      user_id: notification.user_id,
+      actor_id: notification.actor_id,
+      type: notification.type,
+      recipe_id: notification.recipe_id,
+      comment_id: notification.comment_id,
+      is_read: notification.is_read,
+      created_at: notification.created_at,
+      updated_at: notification.updated_at,
+      actor_username: notification.actor_username,
+      actor_display_name: notification.actor_display_name,
+      actor_avatar_url: notification.actor_avatar_url,
+      recipe_title: notification.recipe_title,
+      // Add nested objects for compatibility if needed by UI components
+      actor: {
+        username: notification.actor_username,
+        display_name: notification.actor_display_name,
+        avatar_url: notification.actor_avatar_url
+      },
+      recipe: notification.recipe_title ? {
+        title: notification.recipe_title
+      } : undefined
     }));
   } catch (error) {
     console.error('getNotifications failed:', error);

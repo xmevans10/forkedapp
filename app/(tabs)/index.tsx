@@ -11,6 +11,9 @@ import { SearchModal as SearchModalBase } from '@components/search';
 import { FeedHeader, FeedTabs, FeedList } from '@components/feed';
 import { useFeedData, useImpressionTracking, useRecipeActions } from '@hooks';
 import { safeArray } from '@utils/validation';
+import { useFocusEffect } from 'expo-router';
+import { logTelemetry } from '@utils/telemetry';
+import { useCallback } from 'react';
 
 export default function FeedScreen() {
   const { colors } = useTheme();
@@ -47,6 +50,24 @@ export default function FeedScreen() {
     }
   }, [user?.id]);
 
+  // Track time on feed
+  useFocusEffect(
+    useCallback(() => {
+      const startTime = Date.now();
+
+      return () => {
+        const duration = Date.now() - startTime;
+        if (duration > 1000) { // Only log if spent more than 1 second
+          logTelemetry('feed_view_duration', {
+            duration_ms: duration,
+            tab: activeTab,
+            user_id: user?.id,
+          });
+        }
+      };
+    }, [activeTab, user?.id])
+  );
+
   // Watch for fork generation completion
   useEffect(() => {
     if (wasGeneratingFork && !isGenerating && currentRecipe) {
@@ -55,7 +76,21 @@ export default function FeedScreen() {
     }
   }, [isGenerating, currentRecipe, wasGeneratingFork, router]);
 
+
+
   const handleRecipePress = (recipe: any) => {
+    // Log click with time of day
+    const hour = new Date().getHours();
+    const timeOfDay = hour < 11 ? 'breakfast' : hour < 15 ? 'lunch' : hour < 22 ? 'dinner' : 'late_night';
+
+    logTelemetry('feed_recipe_click', {
+      recipe_id: recipe.id,
+      recipe_title: recipe.title,
+      tab: activeTab,
+      time_of_day: timeOfDay,
+      user_id: user?.id,
+    });
+
     router.push(`/recipe/${recipe.id}`);
   };
 
@@ -165,7 +200,7 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
       <SearchModalBase
         isVisible={isSearchModalOpen}
         onClose={() => setIsSearchModalOpen(false)}
-        placeholder="Search recipes..."
+        placeholder="search recipes..."
         searchType="feed"
       />
 

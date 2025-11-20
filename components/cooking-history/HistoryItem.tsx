@@ -3,7 +3,6 @@ import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { formatDuration } from '@utils/formatting';
 import type { CompletionHistoryItem } from '@stores/recipe/slices/cookingModeSlice';
 import type { RecipeInfo } from '@hooks/useCookingHistory';
 
@@ -128,11 +127,11 @@ export function HistoryItem({ item, recipeInfo }: HistoryItemProps) {
         </View>
       )}
 
-      {/* Duration and Time - Tertiary */}
+      {/* Time - Tertiary */}
       <View style={styles.metaSection}>
         <Ionicons name="time-outline" size={14} color={colors.textTertiary} />
         <Text size="xs" style={{ color: colors.textTertiary, marginLeft: 4 }}>
-          {formatDuration(item.durationMs)} • {formatCompletionTime(item.completedAt)}
+          {formatCompletionTime(item.completedAt)}
         </Text>
       </View>
     </TouchableOpacity>

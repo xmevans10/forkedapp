@@ -1,16 +1,15 @@
 /**
- * V1 Feed Service - Personalized For You Feed with FYP Algorithm
- * Replaces the previous recency-based approach with multi-signal ranking
- * Can be toggled via feature flag for gradual rollout
+ * V1 Feed Service - Personalized For You Feed with Lightweight FYP Algorithm
+ * Uses simple scoring with time-of-day bias and user interest matching
  */
 
 import { supabase } from '../supabase';
-import { UUID } from '@types/database';
-import { generateFYPFeed } from '../recommendation';
+import { UUID } from '../../types/database';
+import { getSimpleFYPFeed } from '../recommendation/simple-fyp';
 import { isValidUUID } from '@utils/index';
 
 /**
- * Get personalized For You feed using the new FYP algorithm
+ * Get personalized For You feed using the lightweight FYP algorithm
  * Falls back to recency-based if ranking fails
  */
 export async function getRecipeFeedV1(
@@ -27,8 +26,8 @@ export async function getRecipeFeedV1(
       return getRecipeFeedRecency(uid, limit, offset);
     }
 
-    // Generate personalized feed using FYP algorithm
-    const rankedRecipeIds = await generateFYPFeed(uid, limit, 1000);
+    // Generate personalized feed using lightweight FYP algorithm
+    const rankedRecipeIds = await getSimpleFYPFeed(uid, limit);
 
     if (rankedRecipeIds.length === 0) {
       if (fallbackToRecency) {
@@ -76,8 +75,8 @@ export async function getRecipeFeedV1(
     if (!recipes) return [];
 
     // Order results by the ranked order (maintain ranking position)
-    const idToRank = new Map(rankedRecipeIds.map((id, idx) => [id, idx]));
-    const orderedRecipes = recipes.sort((a, b) => {
+    const idToRank = new Map(rankedRecipeIds.map((id: UUID, idx: number) => [id, idx]));
+    const orderedRecipes = recipes.sort((a: any, b: any) => {
       const rankA = idToRank.get(a.id) ?? Infinity;
       const rankB = idToRank.get(b.id) ?? Infinity;
       return rankA - rankB;
@@ -149,14 +148,11 @@ function transformRecipesToFeedFormat(recipes: any[]): any[] {
   });
 }
 
-/**
- * Feature flag wrapper: Use V1 for A/B testing
- */
 export async function getRecipeFeed(
   userId?: string,
   limit: number = 20,
   offset: number = 0,
-  useV1: boolean = false
+  useV1: boolean = true  // Changed to true to enable lightweight FYP by default
 ): Promise<any[]> {
   if (useV1) {
     return getRecipeFeedV1(userId, limit, offset);

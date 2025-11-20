@@ -1,10 +1,11 @@
+
 import { useState, useCallback, useRef } from 'react';
-import { View, TouchableOpacity, RefreshControl, Animated, Share, Platform, ImageBackground } from 'react-native';
+import { View, TouchableOpacity, RefreshControl, Animated, Share, Platform, ImageBackground, ActivityIndicator } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Text, Avatar, Button, Skeleton, ErrorState } from '@components/base';
+import { Text, Avatar, Skeleton, ErrorState } from '@components/base';
 import { RecipeCard } from '@components/recipe';
 import { ProfileSections, type ProfileSection } from './ProfileSections';
 import { useTheme } from '@contexts';
@@ -74,7 +75,6 @@ export function ProfileScreen({
   recipesScale,
   followersScale,
   followingScale,
-  cookingStats,
   onViewHistory,
   onBioToggle,
   onRefresh,
@@ -154,7 +154,7 @@ export function ProfileScreen({
     if (!profileUser?.username) return;
     try {
       setIsShareLoading(true);
-      const shareText = `Check out ${profileUser?.display_name || profileUser?.username}'s recipes on Forked! They have ${stats?.recipes_count || 0} amazing recipes.`;
+      const shareText = `Check out ${profileUser?.display_name || profileUser?.username} 's recipes on Forked! They have ${stats?.recipes_count || 0} amazing recipes.`;
       const shareUrl = `https://forked.app/user/${profileUser.username}`;
 
       if (Platform.OS === 'ios') {
@@ -210,6 +210,7 @@ export function ProfileScreen({
         <RecipeCard
           recipe={transformedRecipe}
           onPress={() => onRecipePress(recipe)}
+          likeCount={recipe.likes_count}
         />
       </View>
     );
@@ -403,13 +404,48 @@ export function ProfileScreen({
 
       {/* User Info Section */}
       <View style={{ paddingHorizontal: SPACING, backgroundColor: colors.background, marginBottom: SPACING }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-          <Text size="xl" weight="bold" style={{ color: colors.text }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+          <Text size="xl" weight="bold" style={{ color: colors.text, flex: 1, marginRight: 12 }} numberOfLines={1}>
             {profileUser.display_name || profileUser.username}
           </Text>
 
-          {/* Settings and Share Icons */}
-          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+          {/* Settings, Share, and Follow Icons */}
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            {/* Follow Button (if not own profile) - inline with icons */}
+            {!isViewingOwnProfile && (
+              <TouchableOpacity
+                onPress={onFollowToggle}
+                disabled={isFollowLoading}
+                style={{
+                  paddingVertical: 6,
+                  paddingHorizontal: 16,
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: isFollowing ? colors.brandPrimaryDark : colors.brandPrimaryDark,
+                  backgroundColor: isFollowing ? 'transparent' : `${colors.brandPrimaryDark}D9`,
+                  opacity: isFollowLoading ? 0.6 : 1,
+                  minWidth: 120,
+                }}
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel={isFollowing ? 'following' : 'follow'}
+              >
+                {isFollowLoading ? (
+                  <ActivityIndicator size="small" color={isFollowing ? colors.brandPrimaryDark : colors.background} />
+                ) : (
+                  <Text
+                    size="xs"
+                    weight="semibold"
+                    style={{ color: isFollowing ? colors.brandPrimaryDark : colors.background }}
+                  >
+                    {isFollowing ? 'following' : 'follow'}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            )}
+
             {showUpgradeButton && !!onUpgradePress && (
               <TouchableOpacity
                 onPress={onUpgradePress}
@@ -487,21 +523,6 @@ export function ProfileScreen({
         <Text size="sm" style={{ color: colors.textSecondary }}>
           @{profileUser.username}
         </Text>
-
-        {/* Follow Button (if not own profile) */}
-        {!isViewingOwnProfile && (
-          <View style={{ marginTop: SPACING_SM }}>
-            <Button
-              onPress={onFollowToggle}
-              variant={isFollowing ? 'ghost' : 'primary'}
-              size="md"
-              loading={isFollowLoading}
-              disabled={isFollowLoading}
-            >
-              {isFollowing ? 'following' : 'follow'}
-            </Button>
-          </View>
-        )}
       </View>
 
       {/* Bio Section */}
@@ -593,16 +614,35 @@ export function ProfileScreen({
           </TouchableOpacity>
         </Animated.View>
 
-        {/* Cooking History Button - only show if viewing own profile and has cooking history */}
-        {isViewingOwnProfile && cookingStats?.hasHistory && onViewHistory && (
+        {/* Cooking History Button - show if user has cooking history */}
+        {/* Cooking History Button - always show */}
+        {onViewHistory && (
           <View style={{ justifyContent: 'center' }}>
-            <Button
+            <TouchableOpacity
               onPress={onViewHistory}
-              variant="primary"
-              size="sm"
+              style={{
+                paddingVertical: 6,
+                paddingHorizontal: 16,
+                justifyContent: 'center',
+                alignItems: 'center',
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: colors.brandPrimaryDark,
+                backgroundColor: 'transparent',
+                minWidth: 120,
+              }}
+              accessible
+              accessibilityRole="button"
+              accessibilityLabel="view cooking history"
             >
-              cooking history
-            </Button>
+              <Text
+                size="xs"
+                weight="semibold"
+                style={{ color: colors.brandPrimaryDark }}
+              >
+                cooking history
+              </Text>
+            </TouchableOpacity>
           </View>
         )}
       </View>

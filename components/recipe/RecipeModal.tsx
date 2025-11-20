@@ -35,18 +35,18 @@ export const RecipeModal = ({ recipe, isOpen, onClose, isInCookbook = false, onR
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [servingsMultiplier, setServingsMultiplier] = useState(1);
   const [isStepperVisible, setIsStepperVisible] = useState(false);
-  
+
   // Animation values
   const scrollY = useRef(new Animated.Value(0)).current;
   const { width: screenWidth } = Dimensions.get('window');
   const HEADER_HEIGHT = screenWidth * (9 / 16); // 16:9 aspect ratio
-  
+
   // Parallax header animation
   const headerStyle = useParallaxHeader(scrollY, HEADER_HEIGHT);
   const scrollHandler = (event: any) => {
     scrollY.setValue(event.nativeEvent.contentOffset.y);
   };
-  
+
   // Use data hook
   const {
     safeRecipe,
@@ -91,7 +91,7 @@ export const RecipeModal = ({ recipe, isOpen, onClose, isInCookbook = false, onR
       newChecked.add(index);
     }
     setCheckedIngredients(newChecked);
-    
+
     // Haptic feedback
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
@@ -112,7 +112,7 @@ export const RecipeModal = ({ recipe, isOpen, onClose, isInCookbook = false, onR
       newChecked.add(index);
     }
     setCheckedSteps(newChecked);
-    
+
     // Haptic feedback
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
@@ -234,6 +234,7 @@ export const RecipeModal = ({ recipe, isOpen, onClose, isInCookbook = false, onR
             onStartCooking={handleStartCooking}
             isInCookbook={isInCookbook}
             activeTab={activeTab}
+            isPublished={safeRecipe.is_public}
           />
 
           {/* Tab Content */}

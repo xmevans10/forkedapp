@@ -113,30 +113,30 @@ export default function CookingStatsScreen() {
             </Text>
 
             <StatCard
-              title="Total Recipes Cooked"
+              title="total recipes cooked"
               value={advancedStats.totalRecipes}
-              subtitle="Recipes completed"
+              subtitle="recipes completed"
               icon="restaurant-outline"
             />
 
             <StatCard
-              title="Current Streak"
+              title="current streak"
               value={advancedStats.currentStreak}
-              subtitle="Consecutive days cooking"
+              subtitle="consecutive days cooking"
               icon="flame-outline"
             />
 
             <StatCard
-              title="Longest Streak"
+              title="longest streak"
               value={advancedStats.longestStreak}
-              subtitle="Best consecutive streak"
+              subtitle="best consecutive streak"
               icon="trophy-outline"
             />
 
             <StatCard
-              title="Last Cooked"
-              value={advancedStats.lastCookedAt ? formatTimeAgo(advancedStats.lastCookedAt) : 'Never'}
-              subtitle="Most recent cooking session"
+              title="last cooked"
+              value={advancedStats.lastCookedAt ? formatTimeAgo(advancedStats.lastCookedAt) : 'never'}
+              subtitle="most recent cooking session"
               icon="time-outline"
             />
           </View>
@@ -148,16 +148,16 @@ export default function CookingStatsScreen() {
             </Text>
 
             <StatCard
-              title="Total Cooking Time"
+              title="total cooking time"
               value={formatDuration(advancedStats.totalCookingTime)}
-              subtitle="Time spent cooking"
+              subtitle="time spent cooking"
               icon="timer-outline"
             />
 
             <StatCard
-              title="Average Cooking Time"
+              title="average cooking time"
               value={formatDuration(advancedStats.averageCookingTime)}
-              subtitle="Per recipe"
+              subtitle="per recipe"
               icon="bar-chart-outline"
             />
           </View>

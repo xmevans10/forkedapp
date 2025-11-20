@@ -1,9 +1,9 @@
 name: Forked Bot Recipe Generator
 
 on:
-  # Run every 6 hours at :00
+  # Run twice per day at 0:00 and 12:00 UTC
   schedule:
-    - cron: '0 */6 * * *'
+    - cron: '0 0,12 * * *'
   
   # Allow manual triggering for testing
   workflow_dispatch:
@@ -16,10 +16,14 @@ jobs:
       - name: Trigger Forked Bot recipe generation
         run: |
           curl -X POST \
-            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster?bot_id=facbfa0d-60b0-43c2-8fb2-28d8192f5670" \
+            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster" \
             -H "Content-Type: application/json" \
+            -d '{"bot_id": "${{ secrets.BOT_USER_ID_FORKED }}"}' \
             --fail-with-body \
             -w "\nHTTP Status: %{http_code}\n"
+
+    # Required Secrets:
+    # - BOT_USER_ID_FORKED: Forked Bot's user ID in Supabase
 
 
 

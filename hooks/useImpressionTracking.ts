@@ -1,5 +1,5 @@
 import { useRef, useCallback } from 'react';
-import { logTelemetry } from '@utils/telemetry';
+import { RecipeAnalytics } from '@utils/analytics';
 
 interface UseImpressionTrackingReturn {
   handleViewableItemsChanged: (viewableItems: any) => void;
@@ -12,9 +12,36 @@ export function useImpressionTracking(
 ): UseImpressionTrackingReturn {
   const impressionTimeoutRef = useRef<number | null>(null);
   const viewedItemsRef = useRef<Set<string>>(new Set());
+  const activeTimersRef = useRef<Map<string, () => void>>(new Map());
 
   const handleViewableItemsChanged = useCallback(
-    ({ viewableItems }: any) => {
+    ({ viewableItems, changed }: any) => {
+      // Handle dwell time tracking for changed items
+      changed.forEach((item: any) => {
+        const recipeId = item.item?.id;
+        if (!recipeId) return;
+
+        if (item.isViewable) {
+          // Item became viewable - start timer
+          if (!activeTimersRef.current.has(recipeId)) {
+            const stopTimer = RecipeAnalytics.startFeedCardTimer(
+              recipeId,
+              activeTab,
+              item.index || 0
+            );
+            activeTimersRef.current.set(recipeId, stopTimer);
+          }
+        } else {
+          // Item became not viewable - stop timer
+          const stopTimer = activeTimersRef.current.get(recipeId);
+          if (stopTimer) {
+            stopTimer('scroll_past');
+            activeTimersRef.current.delete(recipeId);
+          }
+        }
+      });
+
+      // Handle impression tracking (debounced)
       if (impressionTimeoutRef.current) {
         clearTimeout(impressionTimeoutRef.current);
       }
@@ -28,11 +55,13 @@ export function useImpressionTracking(
 
             // Track impression if not already viewed
             if (!viewedItemsRef.current.has(item.item.id)) {
-              logTelemetry('recipe_impression', {
+              RecipeAnalytics.trackImpression({
                 recipe_id: item.item.id,
                 recipe_title: item.item.title,
                 tab: activeTab,
+                position: item.index || 0,
                 user_id: userId,
+                timestamp: Date.now(),
               });
             }
           }
@@ -40,13 +69,17 @@ export function useImpressionTracking(
 
         // Update viewed items set
         viewedItemsRef.current = newViewedItems;
-      }, 500); // 500ms debounce
+      }, 500) as unknown as number; // 500ms debounce
     },
     [activeTab, userId]
   );
 
   const clearViewedItems = useCallback(() => {
     viewedItemsRef.current.clear();
+    // Also clear any active timers
+    activeTimersRef.current.forEach((stopTimer) => stopTimer('close'));
+    activeTimersRef.current.clear();
+    RecipeAnalytics.clearImpressionTracking();
   }, []);
 
   return {

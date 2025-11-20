@@ -88,6 +88,13 @@ export default () => ({
         merchantIdentifier: 'merchant.com.forked.app',
       },
     ],
+    [
+      '@sentry/react-native/expo',
+      {
+        organization: 'forked-app',
+        project: 'forked-app',
+      },
+    ],
   ],
   extra: {
     // Provider keys are now managed via Edge Functions (supabase/functions/ai-generate-*)

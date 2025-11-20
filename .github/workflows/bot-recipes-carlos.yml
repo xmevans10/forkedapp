@@ -1,10 +1,10 @@
 name: Carlos Mendez Bot Recipe Generator
 
 on:
-  # Run every 6 hours at :30 (1.5 hours after Forked Bot)
+  # Run once per day at 9:00 UTC
   schedule:
-    - cron: '30 1,7,13,19 * * *'
-  
+    - cron: '0 9 * * *'
+
   # Allow manual triggering for testing
   workflow_dispatch:
 
@@ -16,10 +16,14 @@ jobs:
       - name: Trigger Carlos Mendez bot recipe generation
         run: |
           curl -X POST \
-            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster?bot_id=c3d4e5f6-a7b8-9012-cdef-345678901234" \
+            "${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}/functions/v1/bot-recipe-poster" \
             -H "Content-Type: application/json" \
+            -d '{"bot_id": "${{ secrets.BOT_USER_ID_CARLOS }}"}' \
             --fail-with-body \
             -w "\nHTTP Status: %{http_code}\n"
+
+    # Required Secrets:
+    # - BOT_USER_ID_CARLOS: Carlos Mendez's user ID in Supabase
 
 
 

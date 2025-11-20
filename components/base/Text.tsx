@@ -19,7 +19,7 @@ export interface TextProps extends RNTextProps {
 export const Text = ({
   size = 'base',
   weight = 'regular',
-  lowercase = false,
+  lowercase = true,
   color = 'text-text-light',
   className = '',
   style,

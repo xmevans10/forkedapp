@@ -56,6 +56,14 @@ export function useFeedData(activeTab: FeedTab, userId?: string): UseFeedDataRet
         }
       } catch (error) {
         console.error('Error loading feed:', error);
+        // Log error to telemetry/Sentry
+        const { logTelemetry } = require('@utils/telemetry');
+        logTelemetry('feed_load_error', {
+          error: error instanceof Error ? error.message : String(error),
+          tab: activeTab,
+          user_id: userId
+        });
+
         setFeedRecipes([]);
         setHasMoreRecipes(false);
       } finally {

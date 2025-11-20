@@ -67,7 +67,7 @@ if (!envLoaded) {
 console.log('\n🌍 System environment variables available:');
 const envVars = [
   'EXPO_PUBLIC_SUPABASE_URL',
-  'SUPABASE_SERVICE_ROLE_KEY', 
+  'SUPABASE_SERVICE_ROLE_KEY',
   'BOT_USER_ID',
   'GEMINI_API_KEY',
   'BFL_API_KEY'
@@ -88,10 +88,10 @@ if (isGitHubActions) {
 
 // Initialize Supabase client
 // Try multiple possible names for the Supabase URL
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 
-                   process.env.SUPABASE_URL || 
-                   process.env.SUPABASE_PUBLIC_URL ||
-                   process.env.EXPO_PUBLIC_SUPABASE_URL;
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ||
+  process.env.SUPABASE_URL ||
+  process.env.SUPABASE_PUBLIC_URL ||
+  process.env.EXPO_PUBLIC_SUPABASE_URL;
 
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
@@ -108,11 +108,11 @@ console.log('Selected URL:', supabaseUrl ? `✅ Using (${supabaseUrl.length} cha
 console.log('\n🔍 All Environment Variables (filtered)');
 console.log('==========================================');
 const allEnvVars = Object.keys(process.env).sort();
-const relevantVars = allEnvVars.filter(key => 
-  key.includes('SUPABASE') || 
-  key.includes('EXPO') || 
-  key.includes('BOT') || 
-  key.includes('GEMINI') || 
+const relevantVars = allEnvVars.filter(key =>
+  key.includes('SUPABASE') ||
+  key.includes('EXPO') ||
+  key.includes('BOT') ||
+  key.includes('GEMINI') ||
   key.includes('BFL') ||
   key.includes('GITHUB')
 );
@@ -139,13 +139,13 @@ if (missingVars.length > 0) {
   console.error(`  SUPABASE_SERVICE_ROLE_KEY: ${supabaseServiceKey ? `✅ Set (${supabaseServiceKey.length} chars)` : '❌ Not set'}`);
   console.error(`  EXPO_PUBLIC_SUPABASE_ANON_KEY: ${supabaseAnonKey ? `✅ Set (${supabaseAnonKey.length} chars)` : '❌ Not set'}`);
   console.error(`  BOT_USER_ID: ${botUserId ? `✅ Set (${botUserId.length} chars)` : '❌ Not set'}`);
-  
+
   console.error('\n🔧 Troubleshooting:');
   console.error('1. Check if .env.local file exists in project root');
   console.error('2. Verify environment variables are set in GitHub Actions secrets');
   console.error('3. Ensure variable names match exactly (case-sensitive)');
   console.error('4. Check if running in correct directory');
-  
+
   process.exit(1);
 }
 
@@ -160,6 +160,11 @@ console.log('Anon Key (first 10 chars):', supabaseAnonKey ? supabaseAnonKey.subs
 // Use service role key if available, otherwise fall back to anon key
 const supabaseKey = supabaseServiceKey || supabaseAnonKey;
 console.log('Using key type:', supabaseServiceKey ? 'Service Role' : 'Anon Key');
+
+if (!supabaseKey) {
+  console.error('❌ No Supabase key available (neither service role nor anon key)');
+  process.exit(1);
+}
 
 const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {
@@ -210,11 +215,12 @@ interface GeneratedRecipe {
 /**
  * Get recent bot recipe combinations to avoid repetition
  */
-async function getRecentBotCombinations(): Promise<string[]> {
+async function getRecentBotCombinations(botId: string): Promise<string[]> {
   try {
     const { data, error } = await supabase
       .from('bot_generation_log')
       .select('prompt, style, dietary_tags')
+      .eq('user_id', botId)
       .order('generated_at', { ascending: false })
       .limit(10);
 
@@ -223,7 +229,7 @@ async function getRecentBotCombinations(): Promise<string[]> {
       return [];
     }
 
-    return (data || []).map(entry => 
+    return (data || []).map(entry =>
       `${entry.prompt}|${entry.style}|${(entry.dietary_tags || []).join(',')}`
     );
   } catch (error) {
@@ -232,58 +238,61 @@ async function getRecentBotCombinations(): Promise<string[]> {
   }
 }
 
+import { getBotConfig } from '../constants/botConfig';
+
+// ... imports
+
 async function generateBotRecipe(): Promise<GeneratedRecipe> {
   console.log('🤖 Generating bot recipe...');
 
-  // Use shared prompts from constants/recipePrompts.ts
-  const prompts = BOT_RECIPE_PROMPTS;
+  if (!botUserId) {
+    throw new Error('BOT_USER_ID is required');
+  }
 
-  const styles = ['comfort', 'fusion', 'healthy', 'street', 'fine', 'mediterranean', 'asian', 'latin', 'italian', 'french', 'bbq', 'baked', 'raw', 'soup', 'pasta', 'one-pot'];
-  const dietaryOptions = [
-    ['keto', 'paleo', 'dairy-free'],
-    ['vegetarian', 'gluten-free'],
-    ['low-carb', 'high-protein'],
-    ['vegan', 'nut-free'],
-    ['pescatarian', 'low-sodium'],
-    ['keto', 'dairy-free'],
-    ['paleo', 'whole30'],
-    ['vegetarian', 'soy-free'],
-    ['vegan', 'gluten-free'],
-    ['omnivore', 'no-restrictions'],
-    ['mediterranean-diet', 'olive-oil'],
-    ['asian-inspired', 'umami-rich'],
-    ['latin-flavors', 'spicy'],
-    ['italian-inspired', 'herbs'],
-    ['french-cuisine', 'elegant'],
-    ['bbq-style', 'smoky'],
-    ['baked-goods', 'sweet'],
-    ['raw-food', 'fresh'],
-    ['soup-stew', 'comfort'],
-    ['pasta-dish', 'creamy']
-  ];
+  // Get bot config
+  const botConfig = getBotConfig(botUserId);
+
+  let prompts: string[];
+  let dietaryOptionsList: string[][];
+  let style = 'professional'; // Default style
+
+  if (botConfig) {
+    console.log(`✅ Using configuration for bot: ${botConfig.displayName} (${botConfig.niche})`);
+    prompts = botConfig.prompts;
+    dietaryOptionsList = botConfig.dietaryOptions;
+    style = botConfig.style || style;
+  } else {
+    console.warn(`⚠️ No specific config found for bot ${botUserId}, using generic prompts`);
+    prompts = BOT_RECIPE_PROMPTS;
+    // Default dietary options if not found
+    dietaryOptionsList = Array(prompts.length).fill([]);
+  }
 
   // Weighted randomization to avoid recently used combinations
-  const recentCombinations = await getRecentBotCombinations();
+  const recentCombinations = await getRecentBotCombinations(botUserId);
   const availableIndices = [];
-  
+
   for (let i = 0; i < prompts.length; i++) {
-    const combination = `${prompts[i]}|${styles[i]}|${dietaryOptions[i].join(',')}`;
+    // Use empty array for dietary tags if not available at index
+    const dietaryTags = dietaryOptionsList[i] || [];
+    const combination = `${prompts[i]}|${style}|${dietaryTags.join(',')}`;
     const isRecent = recentCombinations.some(recent => recent === combination);
-    
+
     if (!isRecent) {
       availableIndices.push(i);
     }
   }
-  
+
   // If all combinations are recent, use all indices (fallback)
-  const indicesToUse = availableIndices.length > 0 ? availableIndices : Array.from({length: prompts.length}, (_, i) => i);
-  
+  const indicesToUse = availableIndices.length > 0 ? availableIndices : Array.from({ length: prompts.length }, (_, i) => i);
+
   const randomIndex = indicesToUse[Math.floor(Math.random() * indicesToUse.length)];
   const prompt = prompts[randomIndex];
-  const style = styles[randomIndex];
-  const dietaryTags = dietaryOptions[randomIndex];
+  const dietaryTags = dietaryOptionsList[randomIndex] || [];
 
-  console.log(`📝 Selected prompt: ${style} style with ${dietaryTags.join(', ')} dietary restrictions`);
+  console.log(`📝 Selected prompt: "${prompt}"`);
+  console.log(`🎨 Style: ${style}`);
+  console.log(`🥗 Dietary: ${dietaryTags.join(', ') || 'None'}`);
 
   // Use shared generation prompt from constants/recipePrompts.ts
   const generationPrompt = RECIPE_GENERATION_PROMPT
@@ -303,30 +312,30 @@ async function generateBotRecipe(): Promise<GeneratedRecipe> {
     try {
       // Try to extract JSON from the response
       let jsonText = generatedText.trim();
-      
+
       // Remove markdown code blocks if present
       if (jsonText.startsWith('```json')) {
         jsonText = jsonText.replace(/^```json\s*/, '').replace(/\s*```$/, '');
       } else if (jsonText.startsWith('```')) {
         jsonText = jsonText.replace(/^```\s*/, '').replace(/\s*```$/, '');
       }
-      
+
       // Look for JSON object boundaries
       const jsonStart = jsonText.indexOf('{');
       const jsonEnd = jsonText.lastIndexOf('}');
-      
+
       if (jsonStart !== -1 && jsonEnd !== -1 && jsonEnd > jsonStart) {
         jsonText = jsonText.substring(jsonStart, jsonEnd + 1);
       }
-      
+
       console.log('🔍 Extracted JSON text for parsing');
-      
+
       recipe = JSON.parse(jsonText);
     } catch (parseError) {
       console.error('❌ Failed to parse Gemini response:');
       console.error('Raw response:', generatedText);
       console.error('Parse error:', parseError);
-      
+
       // Create a fallback recipe if parsing fails
       const fallbackRecipe: GeneratedRecipe = {
         title: `Generated ${style} Recipe`,
@@ -353,7 +362,7 @@ async function generateBotRecipe(): Promise<GeneratedRecipe> {
         imagePrompt: `Professional food photography: ${style} recipe with rustic wooden table background`,
         prompt: prompt
       };
-      
+
       console.log('🔄 Using fallback recipe due to parsing error');
       return fallbackRecipe;
     }
@@ -377,7 +386,7 @@ async function generateRecipeImage(recipeTitle: string, style: string): Promise<
     console.log('==========================');
     const bflApiKey = process.env.BFL_API_KEY;
     console.log(`BFL_API_KEY: ${bflApiKey ? `✅ Set (${bflApiKey.length} chars)` : '❌ Not set'}`);
-    
+
     if (!bflApiKey) {
       console.warn('⚠️ BFL_API_KEY not configured, skipping image generation');
       return null;
@@ -439,13 +448,13 @@ High-resolution, photorealistic, professional food photography quality, appetizi
 
     const data = await response.json();
     const imageUrl = data.output?.[0] || null;
-    
+
     if (imageUrl) {
       console.log('✅ Image generated successfully');
     } else {
       console.warn('⚠️ No image URL returned from BFL API');
     }
-    
+
     return imageUrl;
 
   } catch (error) {
@@ -461,13 +470,13 @@ async function main() {
   try {
     // Generate a random recipe
     const recipe = await generateBotRecipe();
-    
+
     // Generate image
     const imageUrl = await generateRecipeImage(recipe.title, recipe.style);
 
     // Insert recipe into database
     console.log('💾 Inserting recipe into database...');
-    
+
     const { data, error } = await supabase
       .from('recipes')
       .insert([{

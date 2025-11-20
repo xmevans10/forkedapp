@@ -1,9 +1,9 @@
-import { useState, useCallback, useEffect } from 'react';
-import { View, Alert, ScrollView, RefreshControl } from 'react-native';
-import { FlashList } from '@shopify/flash-list';
+import { useState, useEffect } from 'react';
+import { Alert, ScrollView, RefreshControl } from 'react-native';
+
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
-import { Text, EmptyState, BannerNotification } from '@components/base';
+import { BannerNotification } from '@components/base';
 import { ForkModal, ResumeCookingBanner } from '@components/recipe';
 import { SearchModal } from '@components/search';
 import { CookbookHeader, CookbookTabs, DraftsSectionEnhanced, SavedSection } from '@components/cookbook';
@@ -12,7 +12,6 @@ import { useAuthStore, useRecipeStore } from '@stores';
 import { publishRecipe, deleteRecipe, bulkDeleteRecipes, bulkPublishRecipes, unsaveRecipe, bulkUnsaveRecipes } from '@services/recipes';
 import { useCookbookData, useNotification } from '@hooks';
 import { useRouter } from 'expo-router';
-import { spacing } from '@constants';
 import type { Recipe } from '@types';
 
 type Tab = 'drafts' | 'cooking';
@@ -49,7 +48,7 @@ export default function CookbookScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Store helpers for generation tracking
-  const { isGenerating, currentRecipe, generationProgress } = useRecipeStore();
+  const { isGenerating, currentRecipe } = useRecipeStore();
 
   // Fork generation tracking
   const [wasGeneratingFork, setWasGeneratingFork] = useState(false);
@@ -111,7 +110,7 @@ export default function CookbookScreen() {
 
   const handleUnsave = async (recipe: Recipe) => {
     if (!user?.id) return;
-    
+
     try {
       const success = await unsaveRecipe(recipe.id, user.id);
       if (success) {
@@ -166,7 +165,7 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
     try {
       await generateRecipeWithImage({
         prompt: forkPrompt,
-        style: recipeToFork.style || 'comfort',
+        imageStyle: recipeToFork.style || 'comfort',
         dietaryTags: recipeToFork.dietary_tags || recipeToFork.dietaryTags || [],
         servings: recipeToFork.servings || 4,
         originalRecipeId: recipeToFork.id,
@@ -209,7 +208,7 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
 
   const handleBulkUnsave = async (recipeIds: string[]) => {
     if (!user?.id) return;
-    
+
     try {
       const result = await bulkUnsaveRecipes(user.id, recipeIds);
       if (result.success) {
@@ -293,7 +292,7 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
               onDelete={handleDelete}
               onRemix={(recipe) => {
                 setRecipeToFork(recipe);
-                setIsRemixModalOpen(true);
+                setIsForkModalOpen(true);
               }}
               onBulkDelete={handleBulkDelete}
               onBulkPublish={handleBulkPublish}
@@ -306,7 +305,7 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
               onRecipePress={handleRecipePress}
               onRemix={(recipe) => {
                 setRecipeToFork(recipe);
-                setIsRemixModalOpen(true);
+                setIsForkModalOpen(true);
               }}
               onUnsave={handleUnsave}
               onBulkUnsave={handleBulkUnsave}
@@ -323,8 +322,8 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
           onPublish={handlePublish}
           onDelete={handleDelete}
           onRemix={(recipe) => {
-            setRecipeToRemix(recipe);
-            setIsRemixModalOpen(true);
+            setRecipeToFork(recipe);
+            setIsForkModalOpen(true);
           }}
           onBulkDelete={handleBulkDelete}
           onBulkPublish={handleBulkPublish}
@@ -338,8 +337,8 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
           recipes={savedRecipes}
           onRecipePress={handleRecipePress}
           onRemix={(recipe) => {
-            setRecipeToRemix(recipe);
-            setIsRemixModalOpen(true);
+            setRecipeToFork(recipe);
+            setIsForkModalOpen(true);
           }}
           onUnsave={handleUnsave}
           onBulkUnsave={handleBulkUnsave}

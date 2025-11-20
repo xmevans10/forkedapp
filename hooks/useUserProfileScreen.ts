@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Animated } from 'react-native';
-import { getUserByUsername, getUserStats, getUserRecipes, getUserLikedRecipes, getUserSavedRecipes, type UserStats } from '@services/user';
+import { getUserByUsername, getUserStats, getUserRecipes, getUserLikedRecipes, getUserSavedRecipes, getUserCookingStats, type UserStats } from '@services/user';
 import { useAuthStore, useSocialStore } from '@stores';
 import type { User } from '@types';
 import type { ProfileSection } from '@components/profile';
@@ -27,6 +27,12 @@ interface UseUserProfileScreenReturn {
   isFollowing: boolean;
   isFollowLoading: boolean;
   handleFollowToggle: () => Promise<void>;
+  cookingStats: {
+    totalCookedRecipes: number;
+    currentStreak: number;
+    lastCookedAt: number | null;
+    hasHistory: boolean;
+  } | null;
 }
 
 export function useUserProfileScreen(username?: string): UseUserProfileScreenReturn {
@@ -42,13 +48,19 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
   const [recipes, setRecipes] = useState<any[]>([]);
   const [likedRecipes, setLikedRecipes] = useState<any[]>([]);
   const [savedRecipes, setSavedRecipes] = useState<any[]>([]);
-  const [commentedRecipes, setCommentedRecipes] = useState<any[]>([]);
-  const [remixedRecipes, setRemixedRecipes] = useState<any[]>([]);
+  const [commentedRecipes] = useState<any[]>([]);
+  const [remixedRecipes] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [isBioExpanded, setIsBioExpanded] = useState(false);
   const [activeSection, setActiveSection] = useState<ProfileSection>('recipes');
+  const [cookingStats, setCookingStats] = useState<{
+    totalCookedRecipes: number;
+    currentStreak: number;
+    lastCookedAt: number | null;
+    hasHistory: boolean;
+  } | null>(null);
 
   // Animation refs
   const recipesScale = useRef(new Animated.Value(1)).current;
@@ -96,6 +108,12 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
       const { data: recipesData } = await getUserRecipes(user.id, 20, 0);
       if (recipesData && recipesData.data) {
         setRecipes(recipesData.data);
+      }
+
+      // Get cooking stats
+      const { data: cookingStatsData } = await getUserCookingStats(user.id);
+      if (cookingStatsData) {
+        setCookingStats(cookingStatsData);
       }
 
       setIsLoading(false);
@@ -147,7 +165,7 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
         // For now, we leave it empty
         break;
       }
-      case 'remixes': {
+      case 'forks': {
         // Remixes would require querying recipes with parent_recipe_id not null
         // For now, we leave it empty
         break;
@@ -228,7 +246,7 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
         return savedRecipes;
       case 'comments':
         return commentedRecipes;
-      case 'remixes':
+      case 'forks':
         return remixedRecipes;
       default:
         return recipes;
@@ -257,5 +275,6 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
     isFollowing,
     isFollowLoading,
     handleFollowToggle,
+    cookingStats,
   };
 }

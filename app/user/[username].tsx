@@ -32,6 +32,7 @@ export default function UserProfilePage() {
     isFollowing,
     isFollowLoading,
     handleFollowToggle,
+    cookingStats,
   } = useUserProfileScreen(username);
 
   const handleRecipePress = useCallback((recipe: any) => {
@@ -54,6 +55,12 @@ export default function UserProfilePage() {
     await registerPlacement({ placement: 'upgrade_pro' });
   }, [registerPlacement]);
 
+  const handleViewHistoryPress = useCallback(() => {
+    if (profileUser) {
+      router.push(`/user/${profileUser.username}/cooking-history`);
+    }
+  }, [profileUser]);
+
   return (
     <ProfileScreen
       profileUser={profileUser}
@@ -73,6 +80,8 @@ export default function UserProfilePage() {
       showSettingsButton={false}
       showUpgradeButton={isViewingOwnProfile && !isPro}
       onUpgradePress={handleUpgradePress}
+      onViewHistory={handleViewHistoryPress}
+      cookingStats={cookingStats || undefined}
       recipesScale={recipesScale}
       followersScale={followersScale}
       followingScale={followingScale}

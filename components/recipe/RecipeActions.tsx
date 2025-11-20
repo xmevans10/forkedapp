@@ -11,6 +11,7 @@ interface RecipeActionsProps {
   onStartCooking?: () => void;
   isInCookbook: boolean;
   activeTab: 'ingredients' | 'steps' | 'comments';
+  isPublished?: boolean;
 }
 
 export function RecipeActions({
@@ -18,6 +19,7 @@ export function RecipeActions({
   onStartCooking,
   isInCookbook,
   activeTab,
+  isPublished,
 }: RecipeActionsProps) {
   const { colors } = useTheme();
   const startCookingScale = useRef(new Animated.Value(1)).current;
@@ -57,8 +59,8 @@ export function RecipeActions({
 
   return (
     <>
-      {/* Start Cooking Button (available whenever steps are visible) */}
-      {(activeTab === 'ingredients' || activeTab === 'steps') && onStartCooking && (
+      {/* Start Cooking Button (only for published recipes) */}
+      {(activeTab === 'ingredients' || activeTab === 'steps') && onStartCooking && isPublished !== false && (
         <View style={styles.startCookingContainer}>
           <Animated.View style={{ transform: [{ scale: startCookingScale }] }}>
             <TouchableOpacity

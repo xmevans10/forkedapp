@@ -490,9 +490,9 @@ export default function RecipeDetailScreen() {
             </TouchableOpacity>
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20 }}>
-            <Input value={editTitle} onChangeText={setEditTitle} placeholder="Recipe title" maxLength={200} />
-            <TextArea value={editDescription} onChangeText={setEditDescription} placeholder="Describe your recipe" maxLength={200} />
-            <Input value={editCaption} onChangeText={setEditCaption} placeholder="Add a short caption" maxLength={200} />
+            <Input value={editTitle} onChangeText={setEditTitle} placeholder="recipe title" maxLength={200} />
+            <TextArea value={editDescription} onChangeText={setEditDescription} placeholder="describe your recipe" maxLength={200} />
+            <Input value={editCaption} onChangeText={setEditCaption} placeholder="add a short caption" maxLength={200} />
           </ScrollView>
         </SafeAreaView>
       </Modal>

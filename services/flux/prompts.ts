@@ -111,9 +111,9 @@ export function generateStyleBasedImagePrompt(recipeTitle: string, style: string
     },
     cartoon: {
       view: '45-degree',
-      background: 'Bright, colorful illustrated background with cartoon elements',
-      aesthetic: 'Vibrant illustrated food art with bold outlines and saturated colors. Fun, playful, and whimsical cartoon style.',
-      composition: 'Centered, bold, illustrated composition with exaggerated proportions',
+      background: 'Natural kitchen setting with wooden surfaces, subway tiles, or stone countertops',
+      aesthetic: 'Realistic illustrated food art with natural textures and authentic details. Professional yet approachable presentation.',
+      composition: 'Centered, realistic illustrated composition with natural proportions',
     },
     'disposable-camera': {
       view: '45-degree',
@@ -157,34 +157,35 @@ export function generateStyleBasedImagePrompt(recipeTitle: string, style: string
   
   // Generate style-specific prompts with unique structures for each artistic approach
   if (style === 'cartoon') {
-    return `Illustrated food art cartoon: ${recipeTitle}
+    return `Realistic food illustration: ${recipeTitle}
 
-STYLE: Digital illustration, bold outlines, vibrant colors, animated food aesthetic
-TECHNIQUE: Vector art style with hand-drawn appeal, exaggerated proportions, whimsical charm
+STYLE: Realistic illustrated food art with natural textures and authentic details
+TECHNIQUE: Detailed illustration with realistic proportions, natural colors, and lifelike representation
 
 COMPOSITION:
-|- Bold, colorful background with cartoon landscape elements
-|- Dish depicted with playful exaggeration and personality
-|- Vibrant color palette with saturated, eye-catching hues
-|- Comic-style elements (shine effects, pop expressions)
-|- Expressive food characters and elements
-|- Fun, lighthearted energy throughout
+|- Natural kitchen background with wooden surfaces, subway tiles, or stone countertops
+|- Dish depicted with realistic proportions and authentic appearance
+|- Natural color palette with realistic food colors and textures
+|- Realistic food styling with proper ingredient placement
+|- Authentic kitchen setting with subtle background elements
+|- Professional yet approachable presentation
 
 LIGHTING:
-|- Bright, even cartoon lighting without realistic shadows
-|- Solid colors and clean fills instead of gradients
-|- Bold outlines separating all elements
-|- High contrast, vibrant color choices
+|- Natural window lighting with soft, realistic shadows
+|- Gentle highlights and dimensional shading
+|- Realistic depth and texture rendering
+|- Natural color temperature and lighting quality
+|- Soft shadows that enhance realism
 
 VISUAL ELEMENTS:
-|- The dish as the cheerful main character
-|- Supporting food elements as playful companions
-|- Speech bubbles or decorative text elements optional
-|- Whimsical props and background scenery
-|- Rainbow or colorful patterns in background
-|- Starburst effects and motion lines
+|- The dish as the main subject with realistic detail
+|- Supporting ingredients arranged naturally around the dish
+|- Natural kitchen props and serving surfaces
+|- Wooden cutting boards, ceramic plates, or appropriate serving vessels
+|- Subtle background elements suggesting a real kitchen environment
+|- Realistic textures: wood grain, fabric, ceramic, food surfaces
 
-OUTPUT: High-energy, joyful illustrated food cartoon, perfect for children's books or fun social media`;
+OUTPUT: Realistic food illustration with natural kitchen setting, authentic and appetizing`;
   }
   
   if (style === 'disposable-camera') {

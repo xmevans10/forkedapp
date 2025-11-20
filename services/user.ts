@@ -8,10 +8,10 @@ export interface UserServiceResponse<T> {
 }
 
 export interface UserStats {
-  recipeCount: number;
-  followersCount: number;
-  followingCount: number;
-  totalLikes: number;
+  recipes_count: number;
+  followers_count: number;
+  following_count: number;
+  total_likes_received: number;
 }
 
 /**
@@ -87,16 +87,16 @@ export const updateUserProfile = async (
     // Check username change limit (1 per month)
     if (updates.username !== undefined && updates.username !== currentUser?.username) {
       const lastChange = currentUser?.last_username_change_at;
-      
+
       if (lastChange) {
         const lastChangeDate = new Date(lastChange);
         const now = new Date();
         const daysSinceLastChange = Math.floor((now.getTime() - lastChangeDate.getTime()) / (1000 * 60 * 60 * 24));
-        
+
         if (daysSinceLastChange < 30) {
           const daysRemaining = 30 - daysSinceLastChange;
-          return { 
-            error: new Error(`You can only change your username once per month. You can change it again in ${daysRemaining} day${daysRemaining !== 1 ? 's' : ''}.`) 
+          return {
+            error: new Error(`You can only change your username once per month. You can change it again in ${daysRemaining} day${daysRemaining !== 1 ? 's' : ''}.`)
           };
         }
       }
@@ -127,7 +127,7 @@ export const updateUserProfile = async (
  */
 async function fileToBase64(file: File | Blob | Uint8Array): Promise<string> {
   let uint8Array: Uint8Array;
-  
+
   if (file instanceof Uint8Array) {
     uint8Array = file;
   } else {
@@ -135,17 +135,17 @@ async function fileToBase64(file: File | Blob | Uint8Array): Promise<string> {
     const arrayBuffer = await file.arrayBuffer();
     uint8Array = new Uint8Array(arrayBuffer);
   }
-  
+
   // Convert Uint8Array to base64 efficiently
   // Use chunking for large arrays to avoid stack overflow
   const chunkSize = 0x8000; // 32KB chunks
   let binary = '';
-  
+
   for (let i = 0; i < uint8Array.length; i += chunkSize) {
     const chunk = uint8Array.subarray(i, i + chunkSize);
     binary += String.fromCharCode(...chunk);
   }
-  
+
   return btoa(binary);
 }
 
@@ -185,8 +185,8 @@ export const uploadAvatar = async (
     const moderationResult = await moderateImage(imageBase64);
 
     if (!moderationResult.safe) {
-      return { 
-        error: new Error(moderationResult.reason || 'Image contains inappropriate content. Please choose a different image.') 
+      return {
+        error: new Error(moderationResult.reason || 'Image contains inappropriate content. Please choose a different image.')
       };
     }
 
@@ -286,16 +286,18 @@ export const getUserLikedRecipes = async (
   try {
     // Use raw SQL to ensure proper ordering by likes.created_at
     console.log('[getUserLikedRecipes] Fetching liked recipes for user:', userId, 'limit:', limit, 'offset:', offset);
-    const { data, error, count } = await supabase
-      .rpc('get_user_liked_recipes', {
-        p_user_id: userId,
-        p_limit: limit,
-        p_offset: offset
-      });
+    let data: any[] | null, count: number | null, error: Error | null;
 
-    if (error) {
-      console.error('[getUserLikedRecipes] RPC failed, falling back to client query:', error);
-      // Fallback to client query if RPC doesn't exist
+    // Try RPC first
+    const rpcResult = await supabase.rpc('get_liked_recipes', {
+      p_user_id: userId,
+      p_limit: limit,
+      p_offset: offset
+    });
+
+    if (rpcResult.error) {
+      console.log('[getUserLikedRecipes] RPC failed, falling back to direct query:', rpcResult.error);
+      // Fallback to direct query
       const fallbackResult = await supabase
         .from('recipes')
         .select(`
@@ -320,6 +322,9 @@ export const getUserLikedRecipes = async (
       count = fallbackResult.count;
       error = fallbackResult.error;
     } else {
+      data = rpcResult.data;
+      count = null; // RPC might not return total count depending on implementation, or we need to fetch it separately if needed
+      error = null;
       console.log('[getUserLikedRecipes] RPC succeeded, returned', data?.length || 0, 'recipes');
     }
 
@@ -458,7 +463,7 @@ export const getUserStats = async (userId: string): Promise<UserServiceResponse<
 
     let totalLikes = 0;
     if (likesData && likesData.length > 0) {
-      const recipeIds = likesData.map(r => r.id);
+      const recipeIds = likesData.map((r: any) => r.id);
       const { count: likesCount, error: likesCountError } = await supabase
         .from('likes')
         .select('*', { count: 'exact', head: true })
@@ -567,8 +572,8 @@ export const uploadCover = async (
     const moderationResult = await moderateImage(imageBase64);
 
     if (!moderationResult.safe) {
-      return { 
-        error: new Error(moderationResult.reason || 'Image contains inappropriate content. Please choose a different image.') 
+      return {
+        error: new Error(moderationResult.reason || 'Image contains inappropriate content. Please choose a different image.')
       };
     }
 
@@ -631,3 +636,97 @@ export const searchUsersByUsername = async (
     return { error: error instanceof Error ? error : new Error('unknown error occurred') };
   }
 };
+
+/**
+ * Get cooking stats for a user
+ * Fetches completion events and calculates cooking statistics
+ */
+export const getUserCookingStats = async (userId: string) => {
+  try {
+    const { data, error } = await supabase
+      .from('recipe_completion_events')
+      .select('recipe_id, completed_at, duration_ms, history_id')
+      .eq('user_id', userId)
+      .order('completed_at', { ascending: false })
+      .limit(1000); // Limit to most recent 1000 completions
+
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+
+    if (!data || data.length === 0) {
+      return {
+        data: {
+          totalCookedRecipes: 0,
+          currentStreak: 0,
+          lastCookedAt: null,
+          hasHistory: false,
+        }
+      };
+    }
+
+    // Deduplicate by history_id
+    const deduplicatedData = Array.from(
+      new Map(data.map((row: any) => [row.history_id, row])).values()
+    );
+
+    // Transform to completion history items
+    const completionHistory = deduplicatedData.map((row: any) => ({
+      historyId: row.history_id as string,
+      recipeId: row.recipe_id as string,
+      completedAt: new Date(row.completed_at).getTime(),
+      durationMs: typeof row.duration_ms === 'number' && Number.isFinite(row.duration_ms) ? row.duration_ms : 0,
+      source: 'synced' as const,
+      supabaseSyncState: 'synced' as const,
+    }));
+
+    // Calculate stats
+    const uniqueRecipes = new Set(completionHistory.map(item => item.recipeId));
+    const totalCookedRecipes = uniqueRecipes.size;
+
+    // Calculate streak
+    let currentStreak = 0;
+    const sortedHistory = [...completionHistory].sort((a, b) => b.completedAt - a.completedAt);
+
+    if (sortedHistory.length > 0) {
+      const now = Date.now();
+      const oneDayMs = 24 * 60 * 60 * 1000;
+      const today = new Date(now).setHours(0, 0, 0, 0);
+      const yesterday = today - oneDayMs;
+
+      let checkDate = today;
+      const datesSeen = new Set<number>();
+
+      for (const item of sortedHistory) {
+        const itemDate = new Date(item.completedAt).setHours(0, 0, 0, 0);
+
+        if (datesSeen.has(itemDate)) continue;
+        datesSeen.add(itemDate);
+
+        if (itemDate === checkDate || itemDate === checkDate - oneDayMs) {
+          currentStreak++;
+          checkDate = itemDate - oneDayMs;
+        } else if (itemDate < checkDate - oneDayMs) {
+          break;
+        }
+      }
+
+      // Only count as streak if it includes today or yesterday
+      if (sortedHistory[0].completedAt < yesterday) {
+        currentStreak = 0;
+      }
+    }
+
+    return {
+      data: {
+        totalCookedRecipes,
+        currentStreak,
+        lastCookedAt: sortedHistory.length > 0 ? sortedHistory[0].completedAt : null,
+        hasHistory: completionHistory.length > 0,
+      }
+    };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
+  }
+};
+
