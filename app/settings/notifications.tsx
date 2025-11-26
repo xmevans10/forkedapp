@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { View, ScrollView, TouchableOpacity, Switch, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@components/base';
@@ -19,7 +19,6 @@ import {
 } from '@services/pushNotifications';
 import { supabase } from '@services/supabase';
 import { Button } from '@components/base';
-import { BOT_USER_ID } from '@constants/config';
 
 export default function NotificationSettingsScreen() {
   const { colors } = useTheme();
@@ -154,34 +153,6 @@ export default function NotificationSettingsScreen() {
       }
 
       const targetUserId = targetUserData.id;
-
-      // Step 1.5: If current user IS xmevans10, find another user to act as the "liker"
-      let actorUserId = user.id;
-      if (targetUserId === user.id) {
-        // Try to find bot user first
-        const { data: botUser } = await supabase
-          .from('users')
-          .select('id')
-          .eq('id', BOT_USER_ID)
-          .single();
-        
-        if (botUser) {
-          actorUserId = botUser.id;
-        } else {
-          // If bot user doesn't exist, find any other user
-          const { data: otherUsers } = await supabase
-            .from('users')
-            .select('id')
-            .neq('id', targetUserId)
-            .limit(1);
-          
-          if (!otherUsers || otherUsers.length === 0) {
-            throw new Error('Cannot test: Need at least one other user in the system to act as the liker');
-          }
-          
-          actorUserId = otherUsers[0].id;
-        }
-      }
 
       // Step 2: Get one of their published recipes
       const { data: recipes, error: recipesError } = await supabase
@@ -523,4 +494,3 @@ export default function NotificationSettingsScreen() {
     </SafeAreaView>
   );
 }
-

@@ -86,7 +86,7 @@ async function uploadAvatar() {
   console.log(`   Path: ${filePath}`);
 
   // Upload to Supabase storage
-  const { data: uploadData, error: uploadError } = await supabase.storage
+  const { error: uploadError } = await supabase.storage
     .from('avatars')
     .upload(filePath, imageBuffer, {
       contentType: 'image/png',
@@ -134,4 +134,3 @@ uploadAvatar()
     console.error('\n❌ Fatal error:', error);
     process.exit(1);
   });
-

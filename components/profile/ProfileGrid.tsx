@@ -4,12 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text, Skeleton } from '@components/base';
 import { RecipeGridItem } from '@components/recipe';
 import { useTheme } from '@contexts';
-import { useRouter } from 'expo-router';
-
-interface Recipe {
-  id: string;
-  [key: string]: any;
-}
+import type { Recipe } from '@types';
 
 interface ProfileGridProps {
   recipes: Recipe[];
@@ -33,17 +28,28 @@ export function ProfileGrid({
   currentRecipes,
 }: ProfileGridProps) {
   const { colors } = useTheme();
-  const router = useRouter();
+  const displayedRecipes = currentRecipes.length > 0 ? currentRecipes : recipes;
 
-  const renderRecipeItem = ({ item: recipe }: { item: Recipe; index: number }) => (
-    <RecipeGridItem
-      recipe={recipe}
-      onPress={() => onRecipePress(recipe)}
-      showDeleteIndicator={false}
-      showOverlay={false}
-      size={120}
-    />
-  );
+  const renderRecipeItem = ({ item: recipe }: { item: Recipe; index: number }) => {
+    const gridRecipe = {
+      id: recipe.id,
+      title: recipe.title || 'Untitled',
+      image_url: recipe.image_url ?? undefined,
+      style: recipe.style ?? undefined,
+      prep_time: recipe.prep_time ?? undefined,
+      cook_time: recipe.cook_time ?? undefined,
+      likes_count: (recipe as any).likes_count ?? undefined,
+    };
+
+    return (
+      <RecipeGridItem
+        recipe={gridRecipe}
+        onPress={() => onRecipePress(recipe)}
+        showOverlay={false}
+        size={120}
+      />
+    );
+  };
 
   const renderLoadingState = () => (
     <View style={{ alignItems: 'center', paddingHorizontal: 20, paddingVertical: 40 }}>
@@ -87,13 +93,13 @@ export function ProfileGrid({
     return renderLoadingState();
   }
 
-  if (currentRecipes.length === 0) {
+  if (displayedRecipes.length === 0) {
     return renderEmptyState();
   }
 
   return (
     <FlashList
-      data={currentRecipes}
+      data={displayedRecipes}
       numColumns={3}
       renderItem={renderRecipeItem}
       keyExtractor={(item, index) => `recipe-${item.id || index}`}

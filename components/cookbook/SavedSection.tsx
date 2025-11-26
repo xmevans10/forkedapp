@@ -1,5 +1,6 @@
-import { useState, useMemo, ReactNode } from 'react';
-import { View, ScrollView, RefreshControl, Alert } from 'react-native';
+import { useState, useMemo, useCallback, ReactNode } from 'react';
+import { View, RefreshControl, Alert, ActivityIndicator } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { EmptyState, SearchBar, Text } from '@components/base';
 import { SelectableRecipeCard } from './SelectableRecipeCard';
 import { BulkActionsBar } from './BulkActionsBar';
@@ -19,8 +20,12 @@ interface SavedSectionProps {
   refreshing?: boolean;
   onSelectionModeChange?: (isSelectionMode: boolean) => void;
   externalSelectionMode?: boolean;
-  onToggleSelectionMode?: () => void;
   header?: ReactNode;
+  context?: 'saved' | 'cooking'; // Context for action buttons
+  // Pagination props
+  isLoadingMore?: boolean;
+  hasMore?: boolean;
+  onLoadMore?: () => void;
 }
 
 export function SavedSection({
@@ -33,8 +38,11 @@ export function SavedSection({
   refreshing = false,
   onSelectionModeChange,
   externalSelectionMode,
-  onToggleSelectionMode,
   header,
+  context = 'saved',
+  isLoadingMore = false,
+  hasMore = false,
+  onLoadMore,
 }: SavedSectionProps) {
   const { colors } = useTheme();
   const { user } = useAuthStore();
@@ -76,15 +84,17 @@ export function SavedSection({
   }, [recipes, searchQuery]);
 
   // Selection handlers
-  const handleToggleSelect = (recipeId: string) => {
-    const newSelected = new Set(selectedIds);
-    if (newSelected.has(recipeId)) {
-      newSelected.delete(recipeId);
-    } else {
-      newSelected.add(recipeId);
-    }
-    setSelectedIds(newSelected);
-  };
+  const handleToggleSelect = useCallback((recipeId: string) => {
+    setSelectedIds(prev => {
+      const newSelected = new Set(prev);
+      if (newSelected.has(recipeId)) {
+        newSelected.delete(recipeId);
+      } else {
+        newSelected.add(recipeId);
+      }
+      return newSelected;
+    });
+  }, []);
 
   const handleSelectAll = () => {
     setSelectedIds(new Set(filteredRecipes.map(r => r.id)));
@@ -94,7 +104,7 @@ export function SavedSection({
     setSelectedIds(new Set());
   };
 
-  const handleLongPress = (recipeId: string) => {
+  const handleLongPress = useCallback((recipeId: string) => {
     if (!selectionMode) {
       // Enter selection mode and select the pressed card
       updateSelectionMode(true);
@@ -111,7 +121,7 @@ export function SavedSection({
         },
       });
     }
-  };
+  }, [selectionMode, user?.id, filteredRecipes.length]);
 
   const handleBulkUnsave = () => {
     const count = selectedIds.size;
@@ -133,12 +143,70 @@ export function SavedSection({
     );
   };
 
-  const handleCancelSelection = () => {
-    updateSelectionMode(false);
-    setSelectedIds(new Set());
-  };
-
   const isAllSelected = selectedIds.size === filteredRecipes.length && filteredRecipes.length > 0;
+
+  // Handle end reached for pagination
+  const handleEndReached = useCallback(() => {
+    // Only load more if we're not searching (search is client-side on loaded data)
+    if (!searchQuery.trim() && onLoadMore) {
+      onLoadMore();
+    }
+  }, [searchQuery, onLoadMore]);
+
+  // Render item for FlashList
+  const renderItem = useCallback(({ item: recipe }: { item: Recipe }) => (
+    <View style={{ marginBottom: spacing.md }}>
+      <SelectableRecipeCard
+        recipe={recipe}
+        isSelected={selectedIds.has(recipe.id)}
+        onToggleSelect={handleToggleSelect}
+        onLongPress={() => handleLongPress(recipe.id)}
+        onRecipePress={onRecipePress}
+        onPublish={() => {}} // No publish action for cooking list
+        onDelete={onUnsave}
+        onRemix={() => onRemix(recipe)}
+        selectionMode={selectionMode}
+        context={context}
+      />
+    </View>
+  ), [selectedIds, selectionMode, context, handleToggleSelect, handleLongPress, onRecipePress, onUnsave, onRemix]);
+
+  // Footer component for loading state
+  const ListFooterComponent = useCallback(() => {
+    if (isLoadingMore) {
+      return (
+        <View style={{ paddingVertical: 16, alignItems: 'center' }}>
+          <ActivityIndicator size="small" color={colors.accentPrimary} />
+        </View>
+      );
+    }
+    if (!hasMore && filteredRecipes.length > 0 && !searchQuery.trim()) {
+      return (
+        <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+          <Text size="sm" style={{ color: colors.textSecondary }}>
+            that's all your saved recipes!
+          </Text>
+        </View>
+      );
+    }
+    return null;
+  }, [isLoadingMore, hasMore, filteredRecipes.length, searchQuery, colors]);
+
+  // Header component that includes the passed header and search bar
+  const ListHeaderComponent = useCallback(() => (
+    <>
+      {header}
+      <View style={{ padding: 12 }}>
+        <SearchBar
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          onClear={() => setSearchQuery('')}
+          placeholder="search your cooking list..."
+          noMargin={true}
+        />
+      </View>
+    </>
+  ), [header, searchQuery]);
 
   if (recipes.length === 0) {
     return (
@@ -154,24 +222,37 @@ export function SavedSection({
     );
   }
 
+  // Empty search results
+  if (filteredRecipes.length === 0) {
+    return (
+      <View style={{ flex: 1 }}>
+        {header}
+        <View style={{ padding: 12 }}>
+          <SearchBar
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            onClear={() => setSearchQuery('')}
+            placeholder="search your cooking list..."
+            noMargin={true}
+          />
+        </View>
+        <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: spacing.lg }}>
+          <EmptyState
+            title="no matching recipes"
+            description="try adjusting your search"
+          />
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={{ flex: 1 }}>
-      {header}
-      {/* Search Bar - Always visible */}
-      <View style={{ padding: 12 }}>
-        <SearchBar
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          onClear={() => setSearchQuery('')}
-          placeholder="search your cooking list..."
-          translucent={true}
-          noMargin={true}
-        />
-      </View>
-
-      {/* Recipe List */}
-      <ScrollView
-        style={{ flex: 1 }}
+      {/* Recipe List - FlashList for virtualization */}
+      <FlashList
+        data={filteredRecipes}
+        renderItem={renderItem}
+        keyExtractor={(item) => item.id}
         contentContainerStyle={{ paddingTop: 8, paddingBottom: selectionMode ? 160 : 80 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -184,32 +265,12 @@ export function SavedSection({
             />
           ) : undefined
         }
-      >
-        {filteredRecipes.length === 0 ? (
-          <View style={{ paddingVertical: spacing.xl }}>
-            <EmptyState
-              title="no matching recipes"
-              description="try adjusting your search"
-            />
-          </View>
-        ) : (
-          filteredRecipes.map((recipe, index) => (
-            <View key={recipe.id} style={{ marginBottom: index < filteredRecipes.length - 1 ? spacing.md : 0 }}>
-              <SelectableRecipeCard
-                recipe={recipe}
-                isSelected={selectedIds.has(recipe.id)}
-                onToggleSelect={handleToggleSelect}
-                onLongPress={() => handleLongPress(recipe.id)}
-                onRecipePress={onRecipePress}
-                onPublish={() => {}} // No publish action for cooking list
-                onDelete={onUnsave}
-                onRemix={() => onRemix(recipe)}
-                selectionMode={selectionMode}
-              />
-            </View>
-          ))
-        )}
-      </ScrollView>
+        onEndReached={handleEndReached}
+        onEndReachedThreshold={0.5}
+        ListHeaderComponent={ListHeaderComponent}
+        ListFooterComponent={ListFooterComponent}
+        extraData={{ selectedIds: Array.from(selectedIds), selectionMode }}
+      />
 
       {/* Bulk Actions Bar */}
       {selectionMode && (

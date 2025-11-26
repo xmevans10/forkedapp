@@ -27,7 +27,6 @@ export default function ResetPasswordScreen() {
 
   const [status, setStatus] = useState<ResetStatus>('checking');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [tokens, setTokens] = useState<TokenBundle | null>(null);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -91,7 +90,6 @@ export default function ResetPasswordScreen() {
       const initialUrl = await Linking.getInitialURL();
       const parsed = parseUrl(initialUrl);
       if (parsed) {
-        setTokens(parsed);
         await ensureSession(parsed);
         return;
       }
@@ -115,7 +113,6 @@ export default function ResetPasswordScreen() {
     }
     const parsed = parseUrl(incomingUrl);
     if (parsed) {
-      setTokens(parsed);
       ensureSession(parsed);
     }
   }, [incomingUrl, ensureSession, parseUrl]);

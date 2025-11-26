@@ -3,7 +3,7 @@
  * Catches and gracefully handles React errors to prevent app crashes
  */
 
-import React, { Component, ReactNode } from 'react';
+import { Component, ReactNode } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { logTelemetry } from '@utils/telemetry';
 
@@ -105,4 +105,3 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
-

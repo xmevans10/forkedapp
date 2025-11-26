@@ -1,4 +1,3 @@
-import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Text, Button, Card } from '@components/base';
 import { useTheme } from '@contexts';

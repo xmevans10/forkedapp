@@ -5,6 +5,7 @@ import {
   markAllNotificationsAsRead as markAllAsRead,
   getUnreadNotificationCount,
   deleteNotification,
+  clearAllNotifications,
   type Notification as NotificationWithDetails
 } from '@services/notifications';
 import { useAuthStore } from './authStore';
@@ -22,6 +23,7 @@ interface NotificationActions {
   markAsRead: (notificationId: string) => Promise<void>;
   markAllAsRead: () => Promise<void>;
   deleteNotification: (notificationId: string) => Promise<void>;
+  clearNotifications: () => Promise<void>;
   refreshUnreadCount: () => Promise<void>;
   clearError: () => void;
 }
@@ -141,6 +143,28 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     } catch (error) {
       console.error('Error deleting notification:', error);
       set({ error: 'Failed to delete notification' });
+    }
+  },
+
+  clearNotifications: async () => {
+    const { user } = useAuthStore.getState();
+    if (!user) {
+      set({ error: 'User not authenticated' });
+      return;
+    }
+
+    try {
+      await clearAllNotifications(user.id);
+
+      // Update local state - clear all notifications and reset unread count
+      set({
+        notifications: [],
+        unreadCount: 0,
+        hasMore: false,
+      });
+    } catch (error) {
+      console.error('Error clearing all notifications:', error);
+      set({ error: 'Failed to clear all notifications' });
     }
   },
 

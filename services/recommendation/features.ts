@@ -4,7 +4,7 @@
  */
 
 import { supabase } from '../supabase';
-import { UUID } from '@types/database';
+import { UUID } from '@types';
 
 /**
  * User feature vector for ranking
@@ -109,18 +109,20 @@ export async function getUserFeatures(userId: UUID): Promise<UserFeatureVector |
       .select('event_type, dwell_time_ms')
       .eq('user_id', userId)
       .gte('created_at', sevenDaysAgo);
+    type EngagementEvent = { event_type: string; dwell_time_ms?: number | null };
+    const typedEvents: EngagementEvent[] = Array.isArray(events) ? events : [];
 
     // Calculate engagement metrics
     const eventCounts = {
-      impressions: events?.filter(e => e.event_type === 'impression').length || 0,
-      dwells: events?.filter(e => e.event_type === 'dwell') || [],
-      saves: events?.filter(e => e.event_type === 'save').length || 0,
-      cooks: events?.filter(e => e.event_type === 'cook').length || 0,
-      likes: events?.filter(e => e.event_type === 'like').length || 0,
+      impressions: typedEvents.filter(e => e.event_type === 'impression').length || 0,
+      dwells: typedEvents.filter(e => e.event_type === 'dwell') || [],
+      saves: typedEvents.filter(e => e.event_type === 'save').length || 0,
+      cooks: typedEvents.filter(e => e.event_type === 'cook').length || 0,
+      likes: typedEvents.filter(e => e.event_type === 'like').length || 0,
     };
 
     const avgDwellTime = eventCounts.dwells.length > 0
-      ? eventCounts.dwells.reduce((sum, e) => sum + (e.dwell_time_ms || 0), 0) / eventCounts.dwells.length
+      ? eventCounts.dwells.reduce((sum: number, e: EngagementEvent) => sum + (e.dwell_time_ms || 0), 0) / eventCounts.dwells.length
       : 0;
 
     const userAgeDays = Math.floor(
@@ -297,7 +299,6 @@ export async function getRecipeFeaturesForIds(recipeIds: UUID[]): Promise<Map<UU
 
   return features;
 }
-
 
 
 

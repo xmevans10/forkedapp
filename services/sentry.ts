@@ -43,69 +43,64 @@ export function validateSentryConfig(dsn?: string) {
 export function initSentry(dsn?: string) {
   const SENTRY_DSN = dsn !== undefined ? dsn : getSentryDSN();
 
-  // In development, allow missing DSN but warn
-  if (__DEV__ && !SENTRY_DSN) {
-    console.warn('⚠️ Sentry DSN not configured. Error monitoring disabled.');
-    return;
-  }
-
-  // In production, require DSN
-  if (!__DEV__ && !SENTRY_DSN) {
-    throw new Error(
-      '❌ SENTRY_DSN is required for production builds. ' +
+  // Allow missing DSN in both development and production, but warn
+  if (!SENTRY_DSN) {
+    console.warn(
+      '⚠️ Sentry DSN not configured. Error monitoring disabled. ' +
       'Set EXPO_PUBLIC_SENTRY_DSN in your environment variables. ' +
       'See docs/setup/ENVIRONMENT_SETUP.md for configuration instructions.'
     );
+    return;
   }
 
   Sentry.init({
     dsn: SENTRY_DSN,
-    
+
     // Enable automatic session tracking
     enableAutoSessionTracking: true,
-    
+
     // Sessions close after app is 10 seconds in the background
     sessionTrackingIntervalMillis: 10000,
-    
+
     // Enable performance monitoring
     tracesSampleRate: 1.0, // 100% of transactions for development (reduce in production)
-    
+
     // Capture 100% of errors
     sampleRate: 1.0,
-    
+
     // Enable native crash reporting (iOS/Android)
     enableNative: true,
-    
+
     // Enable app hang tracking
     enableAppHangTracking: true,
-    
+
     // Debug mode (disable in production)
     debug: __DEV__,
-    
+
     // Environment
     environment: __DEV__ ? 'development' : 'production',
-    
+
     // Release version
     release: Constants.expoConfig?.version || '1.0.0',
-    
+
     // Dist (build number)
-    dist: Constants.expoConfig?.ios?.buildNumber || 
-          Constants.expoConfig?.android?.versionCode?.toString() || 
-          '1',
-    
-    
+    dist: Constants.expoConfig?.ios?.buildNumber ||
+      Constants.expoConfig?.android?.versionCode?.toString() ||
+      '1',
+
+
     // Before send hook (filter/modify events)
     beforeSend(event, hint) {
       // Filter out certain errors if needed
       if (event.exception) {
         const error = hint.originalException;
-        
+
         // Example: Ignore network errors in development
         if (__DEV__ && error instanceof Error && error.message.includes('Network')) {
           return null;
         }
       }
-      
+
       return event;
     },
   });
@@ -164,7 +159,7 @@ export function captureMessage(message: string, level: 'info' | 'warning' | 'err
  * Start a performance span
  */
 export function startSpan(name: string, op: string) {
-  return Sentry.startSpan({ name, op }, () => {});
+  return Sentry.startSpan({ name, op }, () => { });
 }
 
 export default Sentry;

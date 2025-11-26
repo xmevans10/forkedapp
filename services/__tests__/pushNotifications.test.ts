@@ -31,7 +31,7 @@ jest.mock('expo-notifications', () => ({
 }));
 
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { PermissionStatus } from 'expo-modules-core';
 jest.mock('react-native', () => ({
   Platform: {
     OS: 'ios',
@@ -58,7 +58,7 @@ jest.mock('@utils/telemetry', () => ({
 // Import after mocking
 import { supabase } from '../supabase';
 import { FEATURES } from '@constants/config';
-import { logPushNotificationPermission, logPushNotificationDelivery } from '@utils/telemetry';
+import { logPushNotificationPermission } from '@utils/telemetry';
 import {
   requestNotificationPermissions,
   registerForPushNotifications,
@@ -70,7 +70,42 @@ import {
 
 const mockSupabase = supabase as jest.Mocked<typeof supabase>;
 const mockLogPermission = logPushNotificationPermission as jest.MockedFunction<typeof logPushNotificationPermission>;
-const mockLogDelivery = logPushNotificationDelivery as jest.MockedFunction<typeof logPushNotificationDelivery>;
+
+const createPermissionStatus = (status: PermissionStatus): Notifications.NotificationPermissionsStatus => ({
+  status,
+  granted: status === PermissionStatus.GRANTED,
+  canAskAgain: status !== PermissionStatus.DENIED,
+  expires: 'never',
+});
+
+const createNotificationCategory = (identifier: string): Notifications.NotificationCategory => ({
+  identifier,
+  actions: [],
+});
+
+const createNotificationChannel = (id: string): Notifications.NotificationChannel => ({
+  id,
+  name: 'Test Channel',
+  importance: Notifications.AndroidImportance.DEFAULT,
+  bypassDnd: false,
+  description: null,
+  groupId: null,
+  lightColor: '#ffffff',
+  lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+  showBadge: true,
+  sound: null,
+  audioAttributes: {
+    usage: Notifications.AndroidAudioUsage.NOTIFICATION,
+    contentType: Notifications.AndroidAudioContentType.SONIFICATION,
+    flags: {
+      enforceAudibility: false,
+      requestHardwareAudioVideoSynchronization: false,
+    },
+  },
+  vibrationPattern: null,
+  enableLights: false,
+  enableVibrate: false,
+});
 
 describe('Push Notifications Service', () => {
   beforeEach(() => {
@@ -95,7 +130,7 @@ describe('Push Notifications Service', () => {
       const mockGetPermissions = Notifications.getPermissionsAsync as jest.MockedFunction<
         typeof Notifications.getPermissionsAsync
       >;
-      mockGetPermissions.mockResolvedValue({ status: 'granted' });
+      mockGetPermissions.mockResolvedValue(createPermissionStatus(PermissionStatus.GRANTED));
 
       const result = await requestNotificationPermissions();
 
@@ -111,8 +146,8 @@ describe('Push Notifications Service', () => {
         typeof Notifications.requestPermissionsAsync
       >;
 
-      mockGetPermissions.mockResolvedValue({ status: 'denied' });
-      mockRequestPermissions.mockResolvedValue({ status: 'granted' });
+      mockGetPermissions.mockResolvedValue(createPermissionStatus(PermissionStatus.DENIED));
+      mockRequestPermissions.mockResolvedValue(createPermissionStatus(PermissionStatus.GRANTED));
 
       const result = await requestNotificationPermissions();
 
@@ -139,8 +174,8 @@ describe('Push Notifications Service', () => {
         typeof Notifications.requestPermissionsAsync
       >;
 
-      mockGetPermissions.mockResolvedValue({ status: 'denied' });
-      mockRequestPermissions.mockResolvedValue({ status: 'denied' });
+      mockGetPermissions.mockResolvedValue(createPermissionStatus(PermissionStatus.DENIED));
+      mockRequestPermissions.mockResolvedValue(createPermissionStatus(PermissionStatus.DENIED));
 
       const result = await requestNotificationPermissions();
 
@@ -167,7 +202,7 @@ describe('Push Notifications Service', () => {
       const mockGetPermissions = Notifications.getPermissionsAsync as jest.MockedFunction<
         typeof Notifications.getPermissionsAsync
       >;
-      mockGetPermissions.mockResolvedValue({ status: 'denied' });
+      mockGetPermissions.mockResolvedValue(createPermissionStatus(PermissionStatus.DENIED));
 
       const result = await registerForPushNotifications();
 
@@ -182,8 +217,8 @@ describe('Push Notifications Service', () => {
         typeof Notifications.getExpoPushTokenAsync
       >;
 
-      mockGetPermissions.mockResolvedValue({ status: 'granted' });
-      mockGetExpoPushToken.mockResolvedValue({ data: 'test-token' });
+      mockGetPermissions.mockResolvedValue(createPermissionStatus(PermissionStatus.GRANTED));
+      mockGetExpoPushToken.mockResolvedValue({ data: 'test-token', type: 'expo' });
 
       const result = await registerForPushNotifications();
 
@@ -201,7 +236,7 @@ describe('Push Notifications Service', () => {
       const result = await sendPushNotificationToUser('user-id', {
         title: 'Test',
         body: 'Test body',
-        data: { type: 'like' },
+        data: { type: 'like', notificationId: 'notif-test-1' },
       });
 
       expect(result).toBe(false);
@@ -220,7 +255,7 @@ describe('Push Notifications Service', () => {
       const result = await sendPushNotificationToUser('user-id', {
         title: 'New Like',
         body: 'Someone liked your recipe',
-        data: { type: 'like', recipeId: 'recipe-123' },
+        data: { type: 'like', recipeId: 'recipe-123', notificationId: 'notif-test-2' },
         categoryId: 'social_interaction',
       });
 
@@ -230,7 +265,7 @@ describe('Push Notifications Service', () => {
           userId: 'user-id',
           title: 'New Like',
           body: 'Someone liked your recipe',
-          data: { type: 'like', recipeId: 'recipe-123' },
+          data: { type: 'like', recipeId: 'recipe-123', notificationId: 'notif-test-2' },
           categoryId: 'social_interaction',
           channelId: undefined, // Only set for Android, undefined in Node.js test environment
         },
@@ -246,7 +281,7 @@ describe('Push Notifications Service', () => {
       const result = await sendPushNotificationToUser('user-id', {
         title: 'Test',
         body: 'Test body',
-        data: { type: 'like' },
+        data: { type: 'like', notificationId: 'notif-test-3' },
       });
 
       expect(result).toBe(false);
@@ -284,8 +319,8 @@ describe('Push Notifications Service', () => {
         typeof Notifications.setNotificationChannelAsync
       >;
 
-      mockSetCategory.mockResolvedValue();
-      mockSetChannel.mockResolvedValue();
+      mockSetCategory.mockResolvedValue(createNotificationCategory('social_interaction'));
+      mockSetChannel.mockResolvedValue(createNotificationChannel('default'));
 
       // Mock Platform.OS to test both iOS and Android paths
       const Platform = require('react-native').Platform;
@@ -307,4 +342,3 @@ describe('Push Notifications Service', () => {
     });
   });
 });
-

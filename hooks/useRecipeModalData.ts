@@ -4,7 +4,8 @@ import { GeneratedRecipe } from '@services/recipeGeneration';
 import { getRecipeComments, createComment, deleteComment } from '@services/comments';
 import { getRemixSource } from '@services/recipes';
 import type { CommentWithAuthor } from '@types';
-import { validateRecipe, sanitizeRecipe, safeArray, logTelemetry, formatIngredientDisplay, scaleIngredientQuantity, ensureString, parseJsonArraySafe } from '@utils';
+import { validateRecipe, sanitizeRecipe, safeArray, logTelemetry, formatIngredientDisplay, ensureString, parseJsonArraySafe } from '@utils';
+import { scaleIngredientQuantity } from '@utils/formatting';
 
 interface UseRecipeModalDataProps {
   recipe: (GeneratedRecipe & { id?: string; remixes_count?: number }) | null;
@@ -22,7 +23,6 @@ interface UseRecipeModalDataReturn {
   commentCount: number;
   remixSource: any;
   validationErrors: string[];
-  loadComments: () => Promise<void>;
   handleCreateComment: (text: string) => Promise<void>;
   handleDeleteComment: (commentId: string) => Promise<void>;
 }
@@ -305,9 +305,7 @@ export function useRecipeModalData({
     commentCount,
     remixSource,
     validationErrors,
-    loadComments,
     handleCreateComment,
     handleDeleteComment,
   };
 }
-

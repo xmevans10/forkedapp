@@ -12,7 +12,6 @@ import {
 import { insertDraftRecipe } from '@services/recipes';
 import { useAuthStore } from '@stores/authStore';
 import { deduplicateSavedRecipes, convertToRecipeInsert } from '@utils/recipe';
-import type { RecipeInsert } from '../types/database';
 
 // Sync queue types
 interface PendingSyncItem {

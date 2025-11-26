@@ -3,7 +3,6 @@
  * Tests quota and rate limit banner rendering
  */
 
-import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import CreateScreen from '../create';
 

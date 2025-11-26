@@ -1,9 +1,5 @@
 {
   "mcpServers": {
-    "supabase": {
-      "type": "http",
-      "url": "https://mcp.supabase.com/mcp"
-    },
     "superwall-docs": {
       "url": "https://mcp.superwall.com/mcp"
     }

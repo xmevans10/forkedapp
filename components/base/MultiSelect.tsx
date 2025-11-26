@@ -39,10 +39,11 @@ export function MultiSelect({
   };
 
   const handleToggle = (optionId: string) => {
+    const hasSelectionLimit = typeof maxSelections === 'number';
     if (tempValue.includes(optionId)) {
       setTempValue(tempValue.filter(id => id !== optionId));
     } else {
-      if (maxSelections && tempValue.length >= maxSelections) {
+      if (hasSelectionLimit && tempValue.length >= (maxSelections as number)) {
         return;
       }
       setTempValue([...tempValue, optionId]);
@@ -64,7 +65,7 @@ export function MultiSelect({
   };
 
   const handleSelectAll = () => {
-    if (maxSelections && options.length > maxSelections) {
+    if (typeof maxSelections === 'number' && options.length > maxSelections) {
       setTempValue(options.slice(0, maxSelections).map(o => o.id));
     } else {
       setTempValue(options.map(o => o.id));
@@ -153,7 +154,10 @@ export function MultiSelect({
             <ScrollView style={styles.optionsList} showsVerticalScrollIndicator={false}>
               {options.map((option, index) => {
                 const isSelected = tempValue.includes(option.id);
-                const isDisabled = !isSelected && maxSelections && tempValue.length >= maxSelections;
+                const isDisabled =
+                  !isSelected &&
+                  typeof maxSelections === 'number' &&
+                  tempValue.length >= maxSelections;
 
                 return (
                   <TouchableOpacity
@@ -197,7 +201,7 @@ export function MultiSelect({
             <View style={[styles.footer, { borderTopColor: colors.border }]}>
               <Text size="sm" style={{ color: colors.textSecondary }}>
                 {tempValue.length} selected
-                {maxSelections && ` (max ${maxSelections})`}
+                {typeof maxSelections === 'number' ? ` (max ${maxSelections})` : ''}
               </Text>
               <View style={styles.footerButtons}>
                 <View style={{ flex: 1, marginRight: 8 }}>
@@ -291,7 +295,6 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
 });
-
 
 
 

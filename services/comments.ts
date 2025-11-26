@@ -4,7 +4,7 @@
  */
 
 import { supabase } from './supabase';
-import type { Comment, CommentInsert, CommentWithAuthor, CommentLike, CommentMention } from '@types/database';
+import type { Comment, CommentWithAuthor } from '@types';
 import { createNotification } from './notifications';
 
 /**

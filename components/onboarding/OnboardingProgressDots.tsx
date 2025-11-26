@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { View, Animated, StyleSheet } from 'react-native';
 import { useTheme } from '@contexts';
 
@@ -81,5 +81,4 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
 });
-
 

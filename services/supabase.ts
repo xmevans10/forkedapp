@@ -84,7 +84,7 @@ export interface DetailedSchemaCheck {
 
 export const validateSchemaHealth = async (): Promise<SchemaHealthResult> => {
   try {
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from('recipes')
       .select('id, meal_type, spice_level, course_type, custom_tags, caption')
       .limit(1);

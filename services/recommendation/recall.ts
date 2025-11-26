@@ -4,7 +4,7 @@
  */
 
 import { supabase } from '../supabase';
-import { UUID } from '@types/database';
+import { UUID } from '@types';
 
 /**
  * Recall strategy: Most recent public recipes
@@ -27,7 +27,7 @@ export async function recallByRecency(
     return [];
   }
 
-  return (data || []).map(r => r.id);
+  return (data || []).map((r: { id: UUID }) => r.id);
 }
 
 /**
@@ -55,7 +55,9 @@ export async function recallByUserEngagement(
       return [];
     }
 
-    const engagedRecipeIds = engagedRecipes.map(e => e.recipe_id).filter(Boolean) as UUID[];
+    const engagedRecipeIds = engagedRecipes
+      .map((e: { recipe_id: UUID | null }) => e.recipe_id)
+      .filter((id: UUID | null): id is UUID => typeof id === 'string');
     if (engagedRecipeIds.length === 0) return [];
 
     // Find recipes with similar characteristics
@@ -67,8 +69,10 @@ export async function recallByUserEngagement(
     if (!engagedDetails || engagedDetails.length === 0) return [];
 
     // Extract common tags and styles
-    const allTags = engagedDetails.flatMap(r => r.dietary_tags || []);
-    const allStyles = engagedDetails.map(r => r.style).filter(Boolean);
+    const allTags = engagedDetails.flatMap((r: { dietary_tags?: string[] | null }) => r.dietary_tags || []);
+    const allStyles = engagedDetails
+      .map((r: { style?: string | null }) => r.style)
+      .filter((style: string | null | undefined): style is string => typeof style === 'string' && style.length > 0);
     const commonTags = [...new Set(allTags)].slice(0, 5);
     const commonStyles = [...new Set(allStyles)].slice(0, 3);
 
@@ -82,10 +86,13 @@ export async function recallByUserEngagement(
     if (commonTags.length > 0) {
       query = query.overlaps('dietary_tags', commonTags);
     }
+    if (commonStyles.length > 0) {
+      query = query.in('style', commonStyles);
+    }
 
     const { data: similarRecipes } = await query.limit(limit);
 
-    return (similarRecipes || []).map(r => r.id);
+    return (similarRecipes || []).map((r: { id: UUID }) => r.id);
   } catch (error) {
     console.error('Recall by user engagement failed:', error);
     return [];
@@ -112,7 +119,10 @@ export async function recallByFollowGraph(
         .eq('follower_id', userId);
 
       if (followError || !directFollows) return [];
-      followingIds = directFollows.map(f => f.following_id).filter(Boolean) as UUID[];
+      const typedDirect = Array.isArray(directFollows) ? directFollows : [];
+      followingIds = typedDirect
+        .map((f: { following_id: UUID | null }) => f.following_id)
+        .filter((id: UUID | null): id is UUID => typeof id === 'string');
     }
 
     if (hops >= 2 && followingIds.length > 0) {
@@ -125,8 +135,11 @@ export async function recallByFollowGraph(
 
       if (secondaryFollows) {
         const secondaryIds = secondaryFollows
-          .map(f => f.following_id)
-          .filter(id => !followingIds.includes(id)) as UUID[];
+          .map((f: { following_id: UUID | null }) => f.following_id)
+          .filter(
+            (id: UUID | null): id is UUID =>
+              typeof id === 'string' && !followingIds.includes(id)
+          );
         followingIds = [...followingIds, ...secondaryIds].slice(0, 100);
       }
     }
@@ -142,7 +155,7 @@ export async function recallByFollowGraph(
       .order('created_at', { ascending: false })
       .limit(limit);
 
-    return (followedRecipes || []).map(r => r.id);
+    return (followedRecipes || []).map((r: { id: UUID }) => r.id);
   } catch (error) {
     console.error('Recall by follow graph failed:', error);
     return [];
@@ -182,7 +195,7 @@ export async function recallByTrending(
       .order('cached_likes_count', { ascending: false })
       .limit(limit);
 
-    return (trendingRecipes || []).map(r => r.id);
+    return (trendingRecipes || []).map((r: { id: UUID }) => r.id);
   } catch (error) {
     console.error('Recall by trending failed:', error);
     return [];
@@ -212,7 +225,7 @@ export async function recallExploration(
       .order('created_at', { ascending: false })
       .limit(limit);
 
-    return (explorableRecipes || []).map(r => r.id);
+    return (explorableRecipes || []).map((r: { id: UUID }) => r.id);
   } catch (error) {
     console.error('Recall exploration failed:', error);
     return [];
@@ -250,12 +263,18 @@ export async function applyRecipeSafetyFilters(
       .in('id', recipeIds);
 
     if (!recipeData) return [];
+    type RecipeSafetyRow = {
+      id: UUID;
+      safety_flags?: string[] | null;
+      report_count?: number | null;
+    };
+    const safetyRows: RecipeSafetyRow[] = Array.isArray(recipeData) ? recipeData : [];
 
     // Filter out:
     // 1. User-blocked recipes
     // 2. Recipes with safety flags (spam, duplicate, ai-generated)
     // 3. High report count (>5)
-    const filtered = recipeData
+    const filtered = safetyRows
       .filter(r => !userBlockedIds.includes(r.id))
       .filter(r => !r.safety_flags || r.safety_flags.length === 0)
       .filter(r => (r.report_count || 0) <= 5)
@@ -284,8 +303,13 @@ export async function applyAllergenFilter(
       .in('id', recipeIds);
 
     if (!recipeData) return recipeIds;
+    type RecipeAllergenRow = {
+      id: UUID;
+      dietary_tags?: string[] | null;
+    };
+    const allergenRows: RecipeAllergenRow[] = Array.isArray(recipeData) ? recipeData : [];
 
-    const filtered = recipeData
+    const filtered = allergenRows
       .filter(r => {
         // Check if recipe contains any allergens
         const recipeTags = r.dietary_tags || [];
@@ -350,12 +374,13 @@ export async function generateCandidates(
     if (userId) {
       const { data: user } = await supabase
         .from('users')
-        .select('dietary_preferences')
+        .select('dietary_preferences, allergens')
         .eq('id', userId)
         .single();
 
       if (user) {
         userDietaryPrefs = user.dietary_preferences || [];
+        userAllergens = user.allergens || [];
       }
 
       const { data: prefs } = await supabase
@@ -402,16 +427,8 @@ export async function generateCandidates(
     candidateArray = await applyRecipeSafetyFilters(candidateArray, userId);
 
     // Apply allergen filters
-    if (userId) {
-      const { data: user } = await supabase
-        .from('users')
-        .select('allergens')
-        .eq('id', userId)
-        .single();
-
-      if (user?.allergens && user.allergens.length > 0) {
-        candidateArray = await applyAllergenFilter(candidateArray, user.allergens);
-      }
+    if (userAllergens.length > 0) {
+      candidateArray = await applyAllergenFilter(candidateArray, userAllergens);
     }
 
     // Limit to desired pool size
@@ -422,7 +439,3 @@ export async function generateCandidates(
     return recallByRecency(candidatePoolSize);
   }
 }
-
-
-
-

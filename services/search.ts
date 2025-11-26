@@ -69,8 +69,7 @@ export function searchLocalRecipes(recipes: GeneratedRecipe[], query: string): G
       recipe.description?.toLowerCase().includes(lowerQuery) ||
       recipe.style?.toLowerCase().includes(lowerQuery) ||
       recipe.ingredients?.some(ing => 
-        ing.name?.toLowerCase().includes(lowerQuery) ||
-        ing.item?.toLowerCase().includes(lowerQuery)
+        ing.name?.toLowerCase().includes(lowerQuery)
       )
     );
   });

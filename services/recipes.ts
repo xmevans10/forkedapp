@@ -303,10 +303,12 @@ export async function likeRecipe(recipeId: string, userId: string): Promise<bool
     console.log('[likeRecipe] Like operation completed successfully');
     return true;
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const stack = error instanceof Error ? error.stack : undefined;
     console.error('[likeRecipe] Failed:', error);
     console.error('[likeRecipe] Error details:', {
-      message: error.message,
-      stack: error.stack
+      message,
+      stack,
     });
     return false;
   }
@@ -851,7 +853,6 @@ export async function getTrendingRecipesByGrowth(
  * Purpose: Fetch the N most recent public recipes ordered by creation date
  */
 export async function getLatestRecipes(
-  userId?: string,
   limit: number = 3
 ): Promise<any[]> {
   try {
@@ -1031,4 +1032,3 @@ export const createRemix = createFork;
 export const getRemixCount = getForkCount;
 export const getRemixSource = getForkSource;
 export const getRemixes = getForks;
-

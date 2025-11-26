@@ -1,6 +1,3 @@
-// Mocks must be at the very top before any imports
-const mockLogError = jest.fn();
-
 jest.mock('@lib/logger', () => ({
   log: {
     error: jest.fn(),
@@ -66,16 +63,25 @@ describe('Cooking Completion Sync Service', () => {
       goToStep: jest.fn(),
       updateStepStatus: jest.fn(),
       addStepNote: jest.fn(),
+      completeCurrentStep: jest.fn(),
+      undoStep: jest.fn(),
       toggleChecklist: jest.fn(),
       startTimer: jest.fn(),
       pauseTimer: jest.fn(),
+      resumeTimer: jest.fn(),
       completeTimer: jest.fn(),
+      resetTimer: jest.fn(),
       markSessionCompleted: jest.fn(),
       resumeSessionFromStorage: jest.fn(),
       recordCompletionSyncResult: jest.fn(),
       selectHasActiveCookingSession: jest.fn(),
+      getTimersForStep: jest.fn(() => []),
+      getTimerRemainingMs: jest.fn(() => 0),
       queueCompletionSync: jest.fn(),
       flushCompletionSyncQueue: jest.fn(),
+      clearLocalHistory: jest.fn(),
+      clearAllHistory: jest.fn(),
+      mergeRemoteCompletionHistory: jest.fn(),
       resetSession: jest.fn(),
     };
 

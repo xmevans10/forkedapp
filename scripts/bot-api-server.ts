@@ -44,6 +44,9 @@ if (!supabaseUrl || !supabaseServiceKey || !geminiApiKey || !botUserId) {
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
 const genAI = new GoogleGenerativeAI(geminiApiKey);
 
+const getErrorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
 // Recipe generation logic (simplified version of user services)
 async function generateRecipe(options: any) {
   const { prompt, style, dietaryTags, servings = 4 } = options;
@@ -77,6 +80,7 @@ IMPORTANT: Return ONLY valid JSON in this exact format:
 User Request: ${prompt}
 Style: ${style}
 Dietary Restrictions: ${dietaryTags.join(', ')}
+Requested Servings: ${servings}
 
 Guidelines:
 - Create a delicious, well-balanced recipe
@@ -118,7 +122,8 @@ async function generateRecipeImage(recipeTitle: string, style: string) {
     return null;
   }
 
-  const imagePrompt = `Food photography: ${recipeTitle}, professional food styling, appetizing, high quality`;
+  const styleDescriptor = style ? `, style: ${style}` : '';
+  const imagePrompt = `Food photography: ${recipeTitle}${styleDescriptor}, professional food styling, appetizing, high quality`;
   
   try {
     const response = await fetch('https://api.blackforestlabs.ai/v1/flux-pro-1.1', {
@@ -144,7 +149,7 @@ async function generateRecipeImage(recipeTitle: string, style: string) {
     const data = await response.json();
     return data.output?.[0] || null;
   } catch (error) {
-    console.error('Image generation failed:', error);
+    console.error('Image generation failed:', getErrorMessage(error));
     return null;
   }
 }
@@ -223,14 +228,16 @@ const server = createServer(async (req, res) => {
             image_url: imageUrl
           }));
         } catch (error) {
-          console.error('Recipe generation failed:', error);
+          const errorMessage = getErrorMessage(error);
+          console.error('Recipe generation failed:', errorMessage);
           res.writeHead(500, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ success: false, error: error.message }));
+          res.end(JSON.stringify({ success: false, error: errorMessage }));
         }
       });
     } catch (error) {
+      const errorMessage = getErrorMessage(error);
       res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: false, error: error.message }));
+      res.end(JSON.stringify({ success: false, error: errorMessage }));
     }
   } else {
     res.writeHead(404, { 'Content-Type': 'application/json' });

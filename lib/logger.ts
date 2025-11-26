@@ -53,12 +53,9 @@ function isSensitiveKey(key: string): boolean {
 function redactUrl(url: string): string {
   try {
     const urlObj = new URL(url);
-    let hasRedacted = false;
-
-    urlObj.searchParams.forEach((value, key) => {
+    urlObj.searchParams.forEach((_value, key) => {
       if (isSensitiveKey(key)) {
         urlObj.searchParams.set(key, "REDACTED");
-        hasRedacted = true;
       }
     });
 
@@ -175,6 +172,5 @@ export const log = {
 export function logSafeUserId(userId: string): string {
   return hashUserId(userId);
 }
-
 
 

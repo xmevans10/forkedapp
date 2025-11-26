@@ -32,7 +32,7 @@ export async function checkRecipeQuota(userId: string): Promise<{
   canGenerate: boolean;
   remainingRecipes?: number;
   quotaResetTime?: number;
-  reason?: 'quota_available' | 'quota_exceeded' | 'billing_delinquent' | 'user_banned' | 'hard_cap_exceeded';
+  reason?: 'quota_available' | 'quota_exceeded' | 'billing_delinquent' | 'user_banned' | 'hard_cap_exceeded' | 'service_unavailable';
   billingStatus?: string;
   isOverQuota?: boolean;
 }> {
@@ -48,19 +48,19 @@ export async function checkRecipeQuota(userId: string): Promise<{
     );
 
     if (quotaError) {
-      log.error('[UserQuota] RPC quota check failed', { error: quotaError.message });
-      // Fallback: allow generation if database check fails (permissive)
+      log.error('[UserQuota] RPC quota check failed - denying generation for security', { error: quotaError.message });
+      // Fail closed: deny generation if database check fails (secure)
       return {
-        canGenerate: true,
-        reason: 'quota_available',
+        canGenerate: false,
+        reason: 'service_unavailable',
       };
     }
 
     if (!quotaData || quotaData.length === 0) {
-      log.warn('[UserQuota] No quota data returned from RPC');
+      log.error('[UserQuota] No quota data returned from RPC - denying generation for security');
       return {
-        canGenerate: true,
-        reason: 'quota_available',
+        canGenerate: false,
+        reason: 'service_unavailable',
       };
     }
 
@@ -102,12 +102,11 @@ export async function checkRecipeQuota(userId: string): Promise<{
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    log.error('[UserQuota] Unexpected error during quota check', { error: message });
-    // Fallback: allow generation if check fails
+    log.error('[UserQuota] Unexpected error during quota check - denying generation for security', { error: message });
+    // Fail closed: deny generation if unexpected errors occur
     return {
-      canGenerate: true,
-      reason: 'quota_available',
-      isOverQuota: false,
+      canGenerate: false,
+      reason: 'service_unavailable',
     };
   }
 }
@@ -147,7 +146,7 @@ export async function unlockPremiumQuota(userId: string): Promise<void> {
     }
 
     const currentTier = existingEntitlement?.tier || 'free';
-    const isAlreadyPremium = ['plus', 'pro'].includes(currentTier);
+    const isAlreadyPremium = currentTier === 'pro';
 
     if (isAlreadyPremium) {
       log.info('[UserQuota] User already has premium tier', {
@@ -160,13 +159,16 @@ export async function unlockPremiumQuota(userId: string): Promise<void> {
     // For new unified quota model, entitlements are managed server-side
     // This function now just ensures the user has premium entitlements
     // The actual quota limits are enforced by the database RPCs
-    const newTier = 'premium';
+    const newTier = 'pro';
 
     const updateData = {
       tier: newTier,
-      recipes_quota: 75, // Premium gets 75 recipes per month
-      images_quota: 75, // Unified quota, but images are unlimited
-      unlimited_images: true, // Premium gets unlimited images
+      recipes_quota: 999999, // Pro gets unlimited recipes
+      images_quota: 999999, // Pro gets unlimited images
+      unlimited_images: true, // Pro gets unlimited images
+      subscription_status: 'active',
+      billing_status: 'active',
+      cancel_at_period_end: false,
       updated_at: new Date().toISOString(),
     };
 
@@ -193,7 +195,7 @@ export async function unlockPremiumQuota(userId: string): Promise<void> {
           user_id: userId,
           ...updateData,
           current_period_start: new Date().toISOString(),
-          current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(), // 30 days
+          current_period_end: null,
         })
         .select();
 
@@ -210,7 +212,7 @@ export async function unlockPremiumQuota(userId: string): Promise<void> {
       userId,
       oldTier: currentTier,
       newTier,
-      recipesQuota: 75,
+      recipesQuota: 999999,
       unlimitedImages: true,
     });
 
@@ -218,7 +220,7 @@ export async function unlockPremiumQuota(userId: string): Promise<void> {
       user_id: userId,
       old_tier: currentTier,
       new_tier: newTier,
-      recipes_quota: 75,
+      recipes_quota: 999999,
       unlimited_images: true,
     });
 
@@ -235,6 +237,93 @@ export async function unlockPremiumQuota(userId: string): Promise<void> {
     });
 
     // Re-throw to let caller handle
+    throw error;
+  }
+}
+
+/**
+ * Revert a user back to the free tier quotas and reset billing metadata.
+ */
+export async function revertToFreeQuota(userId: string): Promise<void> {
+  log.info('[UserQuota] revertToFreeQuota called', { userId });
+
+  try {
+    const { data: existingEntitlement, error: fetchError } = await supabase
+      .from('user_entitlements')
+      .select('*')
+      .eq('user_id', userId)
+      .single();
+
+    if (fetchError && fetchError.code !== 'PGRST116') {
+      log.error('[UserQuota] Failed to fetch entitlement before downgrade', {
+        error: fetchError.message,
+        userId,
+      });
+      throw new Error(`Failed to fetch user entitlement: ${fetchError.message}`);
+    }
+
+    const resetData = {
+      tier: 'free',
+      recipes_quota: 3,
+      images_quota: 3,
+      unlimited_images: false,
+      subscription_status: 'inactive',
+      billing_status: null,
+      cancel_at_period_end: false,
+      subscription_id: null,
+      current_period_end: null,
+      current_period_start: existingEntitlement?.current_period_start || null,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (existingEntitlement) {
+      const { error } = await supabase
+        .from('user_entitlements')
+        .update(resetData)
+        .eq('user_id', userId)
+        .select();
+
+      if (error) {
+        log.error('[UserQuota] Failed to downgrade entitlement', {
+          error: error.message,
+          userId,
+        });
+        throw new Error(`Failed to downgrade entitlement: ${error.message}`);
+      }
+    } else {
+      const { error } = await supabase
+        .from('user_entitlements')
+        .insert({
+          user_id: userId,
+          ...resetData,
+        })
+        .select();
+
+      if (error) {
+        log.error('[UserQuota] Failed to insert free entitlement', {
+          error: error.message,
+          userId,
+        });
+        throw new Error(`Failed to insert free entitlement: ${error.message}`);
+      }
+    }
+
+    logTelemetry('premium_quota_downgraded', {
+      user_id: userId,
+      new_tier: 'free',
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log.error('[UserQuota] revertToFreeQuota failed', {
+      error: message,
+      userId,
+    });
+
+    logTelemetry('premium_quota_downgrade_failed', {
+      user_id: userId,
+      error: message,
+    });
+
     throw error;
   }
 }
@@ -317,7 +406,7 @@ export async function getUsageStatus(userId: string): Promise<UsageData | null> 
       recipes: {
         remaining: recipesRemaining,
         limit: recipesLimit,
-        unlimited: usage.tier === 'unlimited',
+        unlimited: usage.tier === 'pro',
       },
       billingStatus: usage.billing_status,
       isOverQuota: usage.is_over_quota,

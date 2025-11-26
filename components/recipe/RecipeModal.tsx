@@ -56,7 +56,6 @@ export const RecipeModal = ({ recipe, isOpen, onClose, isInCookbook = false, onR
     isLoadingComments,
     commentCount,
     remixSource,
-    loadComments,
     handleCreateComment,
     handleDeleteComment,
   } = useRecipeModalData({
@@ -171,6 +170,7 @@ export const RecipeModal = ({ recipe, isOpen, onClose, isInCookbook = false, onR
     const { startCooking } = useRecipeStore.getState();
     startCooking({
       recipeId: safeRecipe.id,
+      dbRecipeId: safeRecipe.id,
       recipeName: titleText,
       steps: cookingSteps,
       servings: safeRecipe.servings || 1,
@@ -232,7 +232,6 @@ export const RecipeModal = ({ recipe, isOpen, onClose, isInCookbook = false, onR
           <RecipeActions
             onRemix={onRemix}
             onStartCooking={handleStartCooking}
-            isInCookbook={isInCookbook}
             activeTab={activeTab}
             isPublished={safeRecipe.is_public}
           />
@@ -247,7 +246,6 @@ export const RecipeModal = ({ recipe, isOpen, onClose, isInCookbook = false, onR
               userAvatarUrl={user?.avatar_url}
               onCreate={handleCreateComment}
               onDelete={handleDeleteComment}
-              onRefresh={loadComments}
             />
           ) : (
             <View style={styles.content}>

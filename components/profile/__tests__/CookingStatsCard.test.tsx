@@ -16,7 +16,6 @@ jest.mock('@contexts', () => ({
   }),
 }));
 
-import React from 'react';
 import { render, fireEvent } from '@testing-library/react-native';
 import { CookingStatsCard } from '../CookingStatsCard';
 

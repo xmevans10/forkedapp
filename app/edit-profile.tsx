@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, ScrollView, TouchableOpacity, Alert, Image as RNImage } from 'react-native';
+import { View, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, Input, Button, Avatar } from '@components/base';
 import { Image } from 'expo-image';
@@ -14,7 +14,7 @@ import { containsProfanity } from '@utils/security';
 
 export default function EditProfileScreen() {
   const { colors } = useTheme();
-  const { user, updateProfile } = useAuthStore();
+  const { user, updateUser } = useAuthStore();
 
   const [displayName, setDisplayName] = useState(user?.display_name || '');
   const [username, setUsername] = useState(user?.username || '');
@@ -71,7 +71,7 @@ export default function EditProfileScreen() {
           const blob = await uriToBlob(avatarUri);
 
           // Upload avatar
-          const { data: avatarUrl, error: uploadError } = await uploadAvatar(user.id, blob);
+          const { error: uploadError } = await uploadAvatar(user.id, blob);
 
           if (uploadError) {
             Alert.alert('error', 'failed to upload avatar: ' + uploadError.message);
@@ -99,7 +99,7 @@ export default function EditProfileScreen() {
           const blob = await uriToBlob(bannerUri);
 
           // Upload cover/banner
-          const { data: coverUrl, error: uploadError } = await uploadCover(user.id, blob);
+          const { error: uploadError } = await uploadCover(user.id, blob);
 
           if (uploadError) {
             Alert.alert('error', 'failed to upload banner: ' + uploadError.message);
@@ -126,7 +126,7 @@ export default function EditProfileScreen() {
         bio: bio.trim(),
       } as UserUpdate;
 
-      const result = await updateProfile(updateData);
+      const result = await updateUser(updateData);
 
       if (result.error) {
         console.error('Update failed:', result.error);

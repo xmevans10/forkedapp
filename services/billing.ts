@@ -4,13 +4,7 @@
  */
 
 import { supabase } from './supabase';
-import { logTelemetry } from '@utils/telemetry';
-import * as Linking from 'expo-linking';
-import type {
-  UsageLog,
-  UsageLogInsert,
-  UsageEventType,
-} from '@types/billing';
+import type { UsageLogInsert } from 'types/billing';
 
 
 /**
@@ -76,3 +70,5 @@ export function calculateRecipeCost(inputTokens: number, outputTokens: number): 
 export function calculateImageCost(): number {
   return 0.04;
 }
+
+// Stripe-free monetization: checkout and portal helpers removed.

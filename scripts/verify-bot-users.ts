@@ -40,8 +40,6 @@ async function checkBotUsers() {
     return;
   }
 
-  const foundIds = new Set(users?.map(u => u.id));
-
   for (const [name, id] of Object.entries(BOT_IDS)) {
     const user = users?.find(u => u.id === id);
     if (user) {
@@ -53,4 +51,3 @@ async function checkBotUsers() {
 }
 
 checkBotUsers();
-

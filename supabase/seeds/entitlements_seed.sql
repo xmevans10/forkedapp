@@ -6,7 +6,6 @@
 INSERT INTO auth.users (id, email, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data, is_super_admin)
 VALUES
   ('550e8400-e29b-41d4-a716-446655440001', 'test-free@fyp.app', NOW(), NOW(), NOW(), '{"provider": "email", "providers": ["email"]}', '{"test_user": true, "tier": "free"}', false),
-  ('550e8400-e29b-41d4-a716-446655440002', 'test-plus@fyp.app', NOW(), NOW(), NOW(), '{"provider": "email", "providers": ["email"]}', '{"test_user": true, "tier": "plus"}', false),
   ('550e8400-e29b-41d4-a716-446655440003', 'test-pro@fyp.app', NOW(), NOW(), NOW(), '{"provider": "email", "providers": ["email"]}', '{"test_user": true, "tier": "pro"}', false),
   ('550e8400-e29b-41d4-a716-446655440004', 'test-trial@fyp.app', NOW(), NOW(), NOW(), '{"provider": "email", "providers": ["email"]}', '{"test_user": true, "tier": "trial"}', false)
 ON CONFLICT (id) DO NOTHING;
@@ -15,7 +14,6 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.users (id, email, display_name, created_at, updated_at)
 VALUES
   ('550e8400-e29b-41d4-a716-446655440001', 'test-free@fyp.app', 'Test Free User', NOW(), NOW()),
-  ('550e8400-e29b-41d4-a716-446655440002', 'test-plus@fyp.app', 'Test Plus User', NOW(), NOW()),
   ('550e8400-e29b-41d4-a716-446655440003', 'test-pro@fyp.app', 'Test Pro User', NOW(), NOW()),
   ('550e8400-e29b-41d4-a716-446655440004', 'test-trial@fyp.app', 'Test Trial User', NOW(), NOW())
 ON CONFLICT (id) DO NOTHING;
@@ -36,12 +34,10 @@ INSERT INTO public.user_entitlements (
 ) VALUES
   -- Free tier: Basic limits
   ('660e8400-e29b-41d4-a716-446655440001', '550e8400-e29b-41d4-a716-446655440001', 'free', 10, 3, false, 'active', NOW(), NOW() + INTERVAL '30 days', NOW(), NOW()),
-  -- Plus tier: Medium limits
-  ('660e8400-e29b-41d4-a716-446655440002', '550e8400-e29b-41d4-a716-446655440002', 'plus', 50, 20, false, 'active', NOW(), NOW() + INTERVAL '30 days', NOW(), NOW()),
-  -- Pro tier: High limits
-  ('660e8400-e29b-41d4-a716-446655440003', '550e8400-e29b-41d4-a716-446655440003', 'pro', 200, 100, true, 'active', NOW(), NOW() + INTERVAL '30 days', NOW(), NOW()),
-  -- Trial tier: Limited time access
-  ('660e8400-e29b-41d4-a716-446655440004', '550e8400-e29b-41d4-a716-446655440004', 'pro', 50, 25, false, 'trialing', NOW(), NOW() + INTERVAL '7 days', NOW(), NOW())
+  -- Pro tier: Unlimited generations
+  ('660e8400-e29b-41d4-a716-446655440003', '550e8400-e29b-41d4-a716-446655440003', 'pro', 999999, 999999, true, 'active', NOW(), NOW() + INTERVAL '30 days', NOW(), NOW()),
+  -- Trial tier: Limited time Pro access
+  ('660e8400-e29b-41d4-a716-446655440004', '550e8400-e29b-41d4-a716-446655440004', 'pro', 999999, 999999, true, 'trialing', NOW(), NOW() + INTERVAL '7 days', NOW(), NOW())
 ON CONFLICT (user_id) DO UPDATE SET
   tier = EXCLUDED.tier,
   recipes_quota = EXCLUDED.recipes_quota,

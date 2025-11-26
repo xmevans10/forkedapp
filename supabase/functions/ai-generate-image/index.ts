@@ -18,6 +18,7 @@ const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
 const BFL_API_KEY = Deno.env.get("BFL_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
 if (!GEMINI_API_KEY || !BFL_API_KEY) {
   throw new Error("GEMINI_API_KEY or BFL_API_KEY not configured");
@@ -132,30 +133,49 @@ async function checkRateLimit(
   const now = Date.now();
   const windowStart = Math.floor(now / 60000); // 1-minute window
 
+  // Create service-role client for rate_limits table access (RLS requires service_role)
+  const supabaseService = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
   // Rate limit by user
   const userScope = `user:${userId}:${windowStart}`;
-  const { data: userLimit, error: userError } = await supabase
+  const { data: userLimit, error: userError } = await supabaseService
     .from("rate_limits")
     .select("*")
     .eq("scope", userScope)
     .single();
 
-  if (!userError && userLimit && userLimit.count >= limitsPerMinute) {
+  if (userError) {
+    console.error(`[checkRateLimit] Rate limit query error:`, userError);
+    // Fail closed: deny request if we can't check rate limit
     return false;
   }
 
-  // Increment user rate limit
+  if (!userError && userLimit && userLimit.count >= limitsPerMinute) {
+    console.log(`[checkRateLimit] Rate limit exceeded: ${userLimit.count}/${limitsPerMinute}`);
+    return false;
+  }
+
+  // Increment user rate limit using service-role client
+  let updateError;
   if (userLimit) {
-    await supabase
+    const { error } = await supabaseService
       .from("rate_limits")
       .update({ count: userLimit.count + 1 })
       .eq("scope", userScope);
+    updateError = error;
   } else {
-    await supabase.from("rate_limits").insert({
+    const { error } = await supabaseService.from("rate_limits").insert({
       scope: userScope,
       window: windowStart,
       count: 1,
     });
+    updateError = error;
+  }
+
+  if (updateError) {
+    console.error(`[checkRateLimit] Failed to update rate limit:`, updateError);
+    // Fail closed: deny request if we can't update rate limit
+    return false;
   }
 
   return true;
@@ -279,10 +299,10 @@ Deno.serve(async (req: Request) => {
     let userEntitlement = null;
 
     if (isPremiumFeature) {
-      const { valid, entitlement } = await validateSubscriptionForFeature(userId, feature, 'premium');
+      const { valid, entitlement } = await validateSubscriptionForFeature(userId, feature, 'pro');
 
       if (!valid) {
-        return new Response(JSON.stringify({ error: 'premium_subscription_required' }), {
+        return new Response(JSON.stringify({ error: 'pro_subscription_required' }), {
           status: 402,
           headers: { 'Content-Type': 'application/json' }
         });
@@ -291,10 +311,10 @@ Deno.serve(async (req: Request) => {
       userEntitlement = entitlement;
     }
 
-    // Check and consume quota (skip for unlimited users)
+    // Check and consume quota (skip for Pro users)
     let quotaResult: any = null;
     if (userEntitlement && isUnlimited(userEntitlement.tier)) {
-      console.log(`[ai-generate-image] Unlimited tier - skipping quota check`);
+      console.log(`[ai-generate-image] Pro tier - skipping quota check`);
       quotaResult = {
         ok: true,
         feature: feature,
@@ -639,13 +659,13 @@ Deno.serve(async (req: Request) => {
         tier: userEntitlement?.tier || 'free',
         recipes: {
           remaining: quotaResult.recipes_remaining,
-          limit: userEntitlement?.tier === 'unlimited' ? null : userEntitlement?.recipes_quota,
-          unlimited: userEntitlement?.tier === 'unlimited',
+          limit: userEntitlement?.tier === 'pro' ? null : userEntitlement?.recipes_quota,
+          unlimited: userEntitlement?.tier === 'pro',
         },
         images: {
           remaining: quotaResult.images_remaining,
-          limit: (userEntitlement?.tier === 'unlimited' || userEntitlement?.unlimited_images) ? null : userEntitlement?.images_quota,
-          unlimited: userEntitlement?.tier === 'unlimited' || userEntitlement?.unlimited_images,
+          limit: (userEntitlement?.tier === 'pro' || userEntitlement?.unlimited_images) ? null : userEntitlement?.images_quota,
+          unlimited: userEntitlement?.tier === 'pro' || userEntitlement?.unlimited_images,
         },
         periodEnd: quotaResult.period_end,
       }

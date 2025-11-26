@@ -1,12 +1,13 @@
 import { View, RefreshControl } from 'react-native';
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, type FlashListProps } from '@shopify/flash-list';
 import { Text, EmptyState } from '@components/base';
-import { RecipeCard } from '@components/recipe';
+import { RecipeCard, RecipeCardSkeleton } from '@components/recipe';
 import { useTheme } from '@contexts';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import type { Recipe as RecipeCardRecipe } from '@components/recipe/RecipeCard';
 
-interface Recipe {
+interface FeedRecipe {
   id: string;
   title: string;
   description?: string;
@@ -31,17 +32,17 @@ interface Recipe {
 }
 
 interface FeedListProps {
-  recipes: Recipe[];
+  recipes: FeedRecipe[];
   isLoading: boolean;
   isLoadingMore: boolean;
   hasMore: boolean;
   activeTab: 'following' | 'foryou';
-  onRecipePress: (recipe: Recipe) => void;
-  onSave: (recipe: Recipe) => void;
-  onLike: (recipe: Recipe) => void;
-  onShare: (recipe: Recipe) => void;
-  onRemix: (recipe: Recipe) => void;
-  onViewableItemsChanged: (viewableItems: any) => void;
+  onRecipePress: (recipe: RecipeCardRecipe) => void;
+  onSave: (recipe: RecipeCardRecipe) => void;
+  onLike: (recipe: RecipeCardRecipe) => void;
+  onShare: (recipe: RecipeCardRecipe) => void;
+  onRemix: (recipe: RecipeCardRecipe) => void;
+  onViewableItemsChanged: FlashListProps<FeedRecipe>['onViewableItemsChanged'];
   onEndReached: () => void;
   onRefresh?: () => void;
   refreshing?: boolean;
@@ -70,8 +71,22 @@ export function FeedList({
   const { colors } = useTheme();
   const router = useRouter();
 
-  // Empty states for each tab
-  if (activeTab === 'following' && recipes.length === 0) {
+  // Loading state with skeletons
+  if (isLoading && recipes.length === 0) {
+    return (
+      <View style={{ flex: 1, paddingTop: 8 }}>
+        {Array.from({ length: 3 }).map((_, index) => (
+          <RecipeCardSkeleton
+            key={`skeleton-${index}`}
+            variant="default"
+          />
+        ))}
+      </View>
+    );
+  }
+
+  // Empty states for each tab (only when not loading)
+  if (activeTab === 'following' && recipes.length === 0 && !isLoading) {
     return (
       <View style={{ flex: 1, paddingHorizontal: 24 }}>
         <EmptyState
@@ -99,7 +114,6 @@ export function FeedList({
   return (
     <FlashList
       data={recipes}
-      estimatedItemSize={400}
       onViewableItemsChanged={onViewableItemsChanged}
       viewabilityConfig={{
         itemVisiblePercentThreshold: 50,
@@ -117,7 +131,13 @@ export function FeedList({
       }
       renderItem={({ item, index }) => {
         // Map database fields to RecipeCard expected format
-        const mappedRecipe = {
+        const rawDifficulty = typeof item.difficulty === 'string' ? item.difficulty.toLowerCase() : undefined;
+        const difficulty: RecipeCardRecipe['difficulty'] =
+          rawDifficulty === 'easy' || rawDifficulty === 'medium' || rawDifficulty === 'hard'
+            ? rawDifficulty
+            : undefined;
+
+        const mappedRecipe: RecipeCardRecipe = {
           id: item.id,
           title: item.title || 'Untitled Recipe',
           description: item.description || '',
@@ -125,13 +145,14 @@ export function FeedList({
           imageUrl: item.image_url || undefined,
           authorName: item.author_display_name || item.author_username || 'Unknown',
           author: item.author_username || 'unknown',
-          authorAvatarUrl: item.author_avatar_url,
+          authorAvatarUrl: item.author_avatar_url ?? undefined,
           prepTime: item.prep_time,
           cookTime: item.cook_time,
+          timeMinutes: (item.prep_time || 0) + (item.cook_time || 0),
           servings: item.servings,
           style: item.style,
           dietaryTags: item.dietary_tags || [],
-          difficulty: item.difficulty,
+          difficulty,
           remixedFromId: item.remixed_from_id,
           remixedFromTitle: item.remixed_from_title,
           remixesCount: item.remixes_count,
@@ -139,7 +160,6 @@ export function FeedList({
           spiceLevel: typeof item.spice_level === 'string' ? item.spice_level : undefined,
           courseType: typeof item.course_type === 'string' ? item.course_type : undefined,
           customTags: Array.isArray(item.custom_tags) ? item.custom_tags : [],
-          ...item,
         };
 
         return (
@@ -165,10 +185,8 @@ export function FeedList({
       ListFooterComponent={() => {
         if (isLoadingMore) {
           return (
-            <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-              <Text size="sm" style={{ color: colors.textSecondary }}>
-                loading more deliciousness...
-              </Text>
+            <View style={{ paddingVertical: 8 }}>
+              <RecipeCardSkeleton variant="compact" />
             </View>
           );
         }
@@ -186,4 +204,3 @@ export function FeedList({
     />
   );
 }
-

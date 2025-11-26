@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { TouchableOpacity, StyleSheet, View } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
@@ -114,4 +114,3 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
 });
-

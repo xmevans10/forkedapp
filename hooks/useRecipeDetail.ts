@@ -2,13 +2,6 @@ import { useState, useCallback, useEffect } from 'react';
 import { getRecipeById } from '@services/recipes';
 import { useRecipeStore } from '@stores';
 
-interface UseRecipeDetailReturn {
-  recipe: any | null;
-  isLoading: boolean;
-  likeCount: number;
-  loadRecipe: () => Promise<void>;
-}
-
 export function useRecipeDetail(recipeId?: string) {
   const [recipe, setRecipe] = useState<any | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -33,9 +26,16 @@ export function useRecipeDetail(recipeId?: string) {
       }
 
       // Check history
-      const historyRecipe = generatedRecipes.find((r, i) => i.toString() === recipeId);
+      const historyRecipe = generatedRecipes.find((_, i) => i.toString() === recipeId);
       if (historyRecipe) {
         setRecipe(historyRecipe);
+        setIsLoading(false);
+        return;
+      }
+
+      const localRecipeById = generatedRecipes.find((item: any) => item?.localId === recipeId);
+      if (localRecipeById) {
+        setRecipe(localRecipeById);
         setIsLoading(false);
         return;
       }
@@ -43,6 +43,7 @@ export function useRecipeDetail(recipeId?: string) {
       // Load from database
       const dbRecipe = await getRecipeById(recipeId);
       if (dbRecipe) {
+        const dbRecipeAny = dbRecipe as any;
         const mappedRecipe = {
           id: dbRecipe.id,
           user_id: dbRecipe.user_id,
@@ -50,9 +51,9 @@ export function useRecipeDetail(recipeId?: string) {
           description: dbRecipe.description,
           caption: dbRecipe.caption,
           imageUrl: dbRecipe.image_url,
-          authorName: dbRecipe.author_display_name || dbRecipe.author_username,
-          author: dbRecipe.author_username,
-          authorAvatarUrl: dbRecipe.author_avatar_url,
+          authorName: dbRecipeAny.author_display_name || dbRecipeAny.author_username,
+          author: dbRecipeAny.author_username,
+          authorAvatarUrl: dbRecipeAny.author_avatar_url,
           prepTime: dbRecipe.prep_time || 0,
           cookTime: dbRecipe.cook_time || 0,
           servings: dbRecipe.servings || 4,
@@ -70,7 +71,7 @@ export function useRecipeDetail(recipeId?: string) {
         };
 
         setRecipe(mappedRecipe);
-        setLikeCount(dbRecipe.likes_count || 0);
+        setLikeCount(dbRecipeAny.likes_count || 0);
       }
     } catch (error) {
       console.error('Error loading recipe:', error);
@@ -90,10 +91,5 @@ export function useRecipeDetail(recipeId?: string) {
     loadRecipe,
   };
 }
-
-
-
-
-
 
 

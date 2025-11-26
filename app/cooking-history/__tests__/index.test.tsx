@@ -16,9 +16,7 @@ jest.mock('expo-auth-session', () => ({
   AuthSession: jest.fn(),
 }));
 
-import React from 'react';
-import { render, waitFor, fireEvent } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { render, fireEvent } from '@testing-library/react-native';
 import CookingHistoryScreen from '../index';
 
 // Mock contexts
@@ -70,7 +68,6 @@ jest.mock('@components/base', () => ({
 }));
 
 jest.mock('react-native', () => {
-  const React = require('react');
   const ActualReactNative = jest.requireActual('react-native');
 
   const MockSectionList = ({
@@ -119,7 +116,6 @@ jest.mock('@expo/vector-icons', () => ({
 
 describe('CookingHistoryScreen', () => {
   const mockUseCookingHistory = require('@hooks/useCookingHistory').useCookingHistory;
-  const mockUseConfirmationDialog = require('@hooks/useConfirmationDialog').useConfirmationDialog;
   const mockRouter = require('expo-router').router;
 
   beforeEach(() => {

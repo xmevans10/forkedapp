@@ -1,4 +1,3 @@
-import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Text, Button, Card } from '@components/base';
 import { useTheme } from '@contexts';
@@ -32,8 +31,8 @@ export function MigrationTools({
         Actions
       </Text>
       
-      <Button 
-        variant="secondary" 
+      <Button
+        variant="secondary"
         size="md"
         onPress={onNormalize}
         style={{ marginBottom: 12 }}
@@ -41,8 +40,8 @@ export function MigrationTools({
         Normalize Local Recipes
       </Button>
       
-      <Button 
-        variant="primary" 
+      <Button
+        variant="primary"
         size="md"
         onPress={onMigrate}
         style={{ marginBottom: 12 }}
@@ -50,8 +49,8 @@ export function MigrationTools({
         Migrate to Database
       </Button>
       
-      <Button 
-        variant="secondary" 
+      <Button
+        variant="secondary"
         size="md"
         onPress={onResetMigrationGuard}
         style={{ marginBottom: 12 }}
@@ -59,8 +58,8 @@ export function MigrationTools({
         🔄 Reset Migration Guard
       </Button>
       
-      <Button 
-        variant="secondary" 
+      <Button
+        variant="secondary"
         size="md"
         onPress={onRefresh}
         style={{ marginBottom: 12 }}
@@ -68,20 +67,20 @@ export function MigrationTools({
         Refresh Counts
       </Button>
       
-      <Button 
-        variant="secondary" 
+      <Button
+        variant="secondary"
         size="md"
         onPress={onClearSyncQueue}
         style={{ marginBottom: 12 }}
         disabled={syncQueueLength === 0}
       >
-        🔄 Clear Sync Queue ({syncQueueLength})
+        {`🔄 Clear Sync Queue (${syncQueueLength})`}
       </Button>
       
       <View style={[styles.divider, { backgroundColor: colors.border, marginVertical: 16 }]} />
       
-      <Button 
-        variant="secondary" 
+      <Button
+        variant="secondary"
         size="md"
         onPress={onCleanup}
         style={{ marginBottom: 12 }}
@@ -89,8 +88,8 @@ export function MigrationTools({
         🗑️ Cleanup Database (Danger)
       </Button>
       
-      <Button 
-        variant="secondary" 
+      <Button
+        variant="secondary"
         size="md"
         onPress={onClearAllData}
       >
@@ -105,7 +104,6 @@ const styles = StyleSheet.create({
     height: 1,
   },
 });
-
 
 
 

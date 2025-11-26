@@ -1,6 +1,6 @@
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Text, Logo } from '@components/base';
+import { Logo } from '@components/base';
 import { useTheme } from '@contexts';
 
 interface FeedHeaderProps {

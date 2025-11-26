@@ -91,7 +91,6 @@ async function setupBotUsers() {
       if (!authUser || !authUser.user) {
         console.log('   - Auth user does not exist. Creating...');
         const { data: newUser, error: createError } = await supabase.auth.admin.createUser({
-          uid: bot.id, // Set specific UUID
           email: bot.email,
           password: 'bot-secure-password-' + Math.random().toString(36).slice(2),
           email_confirm: true,
@@ -106,11 +105,13 @@ async function setupBotUsers() {
           console.error(`   ❌ Failed to create auth user: ${createError.message}`);
           continue;
         }
+        userId = newUser?.user?.id ?? userId;
         console.log('   ✅ Auth user created.');
       } else {
         console.log('   - Auth user already exists.');
+        userId = authUser.user.id;
         // Optionally update metadata
-        await supabase.auth.admin.updateUserById(bot.id, {
+        await supabase.auth.admin.updateUserById(userId, {
           user_metadata: {
             username: bot.username,
             display_name: bot.display_name,
@@ -125,7 +126,7 @@ async function setupBotUsers() {
       const { error: profileError } = await supabase
         .from('users')
         .upsert({
-          id: bot.id,
+          id: userId,
           username: bot.username,
           display_name: bot.display_name,
           bio: bot.bio,
@@ -148,6 +149,11 @@ async function setupBotUsers() {
 }
 
 setupBotUsers();
+
+
+
+
+
 
 
 

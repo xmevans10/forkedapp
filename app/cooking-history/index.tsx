@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, SectionList, TouchableOpacity, Alert, ScrollView } from 'react-native';
+import { View, SectionList, TouchableOpacity, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, EmptyState, BannerNotification } from '@components/base';
 import { HistoryItem } from '@components/cooking-history';
@@ -15,7 +15,6 @@ export default function CookingHistoryScreen() {
     groupedHistory,
     groupedHistoryArray,
     recipeInfo,
-    isLoading,
     isLoadingRemote,
     filter,
     setFilter,
@@ -23,7 +22,6 @@ export default function CookingHistoryScreen() {
     hasMoreRemote,
     loadMoreRemoteHistory,
     remoteError,
-    retryRemoteSync,
   } = useCookingHistory();
 
   const handleBack = () => {
@@ -40,17 +38,6 @@ export default function CookingHistoryScreen() {
 
   // Retry banner state
   const [showRetryBanner, setShowRetryBanner] = useState(false);
-
-  // Handle retry remote sync
-  const handleRetryRemoteSync = async () => {
-    try {
-      await retryRemoteSync();
-      setShowRetryBanner(false);
-    } catch (error) {
-      // Keep banner visible on retry failure
-      Alert.alert('retry failed', 'unable to sync remote history. please try again later.');
-    }
-  };
 
   // Show retry banner when remote error occurs
   React.useEffect(() => {

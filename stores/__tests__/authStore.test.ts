@@ -53,7 +53,7 @@ describe('AuthStore', () => {
     mockSupabase.reset();
     mockAsyncStorage.reset();
     jest.clearAllMocks();
-    useAuthStore.getState().reset?.();
+    useAuthStore.getState().reset();
   });
 
   describe('initialize', () => {
@@ -189,7 +189,7 @@ describe('AuthStore', () => {
       signUp.mockResolvedValue({ user: mockUser, error: null });
 
       // Mock auth state change listener
-      let authStateCallback: (event: string, session: any) => void;
+      let authStateCallback: ((event: string, session: any) => void) | null = null;
       mockSupabase.auth.onAuthStateChange.mockImplementation((callback) => {
         authStateCallback = callback;
         return { data: { subscription: { unsubscribe: jest.fn() } } };
@@ -208,7 +208,7 @@ describe('AuthStore', () => {
       // Simulate auth state change
       if (authStateCallback) {
         act(() => {
-          authStateCallback('SIGNED_IN', {
+          authStateCallback!('SIGNED_IN', {
             user: { id: 'user-123', email: 'test@example.com' },
             access_token: 'access-token',
           });
@@ -270,7 +270,7 @@ describe('AuthStore', () => {
       signIn.mockResolvedValue({ user: mockUser, error: null });
 
       // Mock auth state change listener
-      let authStateCallback: (event: string, session: any) => void;
+      let authStateCallback: ((event: string, session: any) => void) | null = null;
       mockSupabase.auth.onAuthStateChange.mockImplementation((callback) => {
         authStateCallback = callback;
         return { data: { subscription: { unsubscribe: jest.fn() } } };
@@ -287,7 +287,7 @@ describe('AuthStore', () => {
       // Simulate auth state change
       if (authStateCallback) {
         act(() => {
-          authStateCallback('SIGNED_IN', {
+          authStateCallback!('SIGNED_IN', {
             user: { id: 'user-123', email: 'test@example.com' },
             access_token: 'access-token',
           });
@@ -346,7 +346,7 @@ describe('AuthStore', () => {
       signInWithGoogle.mockResolvedValue({ user: mockUser, error: null });
 
       // Mock auth state change listener
-      let authStateCallback: (event: string, session: any) => void;
+      let authStateCallback: ((event: string, session: any) => void) | null = null;
       mockSupabase.auth.onAuthStateChange.mockImplementation((callback) => {
         authStateCallback = callback;
         return { data: { subscription: { unsubscribe: jest.fn() } } };
@@ -360,7 +360,7 @@ describe('AuthStore', () => {
       // Simulate auth state change
       if (authStateCallback) {
         act(() => {
-          authStateCallback('SIGNED_IN', {
+          authStateCallback!('SIGNED_IN', {
             user: { id: 'user-123', email: 'test@example.com' },
             access_token: 'access-token',
           });
@@ -392,7 +392,7 @@ describe('AuthStore', () => {
       signInWithApple.mockResolvedValue({ user: mockUser, error: null });
 
       // Mock auth state change listener
-      let authStateCallback: (event: string, session: any) => void;
+      let authStateCallback: ((event: string, session: any) => void) | null = null;
       mockSupabase.auth.onAuthStateChange.mockImplementation((callback) => {
         authStateCallback = callback;
         return { data: { subscription: { unsubscribe: jest.fn() } } };
@@ -406,7 +406,7 @@ describe('AuthStore', () => {
       // Simulate auth state change
       if (authStateCallback) {
         act(() => {
-          authStateCallback('SIGNED_IN', {
+          authStateCallback!('SIGNED_IN', {
             user: { id: 'user-123', email: 'test@example.com' },
             access_token: 'access-token',
           });
@@ -427,7 +427,7 @@ describe('AuthStore', () => {
       signOut.mockResolvedValue({ error: null });
 
       // Mock auth state change listener
-      let authStateCallback: (event: string, session: any) => void;
+      let authStateCallback: ((event: string, session: any) => void) | null = null;
       mockSupabase.auth.onAuthStateChange.mockImplementation((callback) => {
         authStateCallback = callback;
         return { data: { subscription: { unsubscribe: jest.fn() } } };
@@ -441,7 +441,7 @@ describe('AuthStore', () => {
       // Simulate auth state change
       if (authStateCallback) {
         act(() => {
-          authStateCallback('SIGNED_OUT', null);
+          authStateCallback!('SIGNED_OUT', null);
         });
       }
 
@@ -482,14 +482,12 @@ describe('AuthStore', () => {
       getCurrentUser.mockResolvedValue({ user: mockUser, error: null });
 
       // Mock auth state change listener
-      let authStateCallback: (event: string, session: any) => void;
       mockSupabase.mockAuthResponse('getSession', {
         data: { session: mockSession },
         error: null,
       });
 
-      mockSupabase.auth.onAuthStateChange.mockImplementation((callback) => {
-        authStateCallback = callback;
+      mockSupabase.auth.onAuthStateChange.mockImplementation(() => {
         return { data: { subscription: { unsubscribe: jest.fn() } } };
       });
 
@@ -514,7 +512,7 @@ describe('AuthStore', () => {
       };
 
       // Mock auth state change listener
-      let authStateCallback: (event: string, session: any) => void;
+      let authStateCallback: ((event: string, session: any) => void) | null = null;
       mockSupabase.auth.onAuthStateChange.mockImplementation((callback) => {
         authStateCallback = callback;
         return { data: { subscription: { unsubscribe: jest.fn() } } };
@@ -525,9 +523,11 @@ describe('AuthStore', () => {
       });
 
       // Simulate TOKEN_REFRESHED event
-      act(() => {
-        authStateCallback('TOKEN_REFRESHED', mockSession);
-      });
+      if (authStateCallback) {
+        act(() => {
+          authStateCallback!('TOKEN_REFRESHED', mockSession);
+        });
+      }
 
       // Verify secure storage was updated
       expect(secureStorage.saveSessionMetadata).toHaveBeenCalledWith(mockSession);
@@ -568,7 +568,6 @@ describe('AuthStore', () => {
       });
 
       const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation();
-      const logTelemetry = require('@utils/telemetry').logTelemetry;
       jest.spyOn(require('@utils/telemetry'), 'logTelemetry').mockImplementation();
 
       await act(async () => {
@@ -597,7 +596,7 @@ describe('AuthStore', () => {
       signOut.mockResolvedValue({ error: null });
 
       // Mock auth state change listener
-      let authStateCallback: (event: string, session: any) => void;
+      let authStateCallback: ((event: string, session: any) => void) | null = null;
       mockSupabase.auth.onAuthStateChange.mockImplementation((callback) => {
         authStateCallback = callback;
         return { data: { subscription: { unsubscribe: jest.fn() } } };
@@ -608,9 +607,11 @@ describe('AuthStore', () => {
       });
 
       // Simulate SIGNED_OUT event
-      act(() => {
-        authStateCallback('SIGNED_OUT', null);
-      });
+      if (authStateCallback) {
+        act(() => {
+          authStateCallback!('SIGNED_OUT', null);
+        });
+      }
 
       // Verify secure storage was cleared
       expect(secureStorage.clearSessionStorage).toHaveBeenCalled();
@@ -632,7 +633,7 @@ describe('AuthStore', () => {
       getCurrentUser.mockResolvedValue({ user: mockUser, error: null });
 
       // Mock auth state change listener
-      let authStateCallback: (event: string, session: any) => void;
+      let authStateCallback: ((event: string, session: any) => void) | null = null;
       mockSupabase.auth.onAuthStateChange.mockImplementation((callback) => {
         authStateCallback = callback;
         return { data: { subscription: { unsubscribe: jest.fn() } } };
@@ -644,12 +645,14 @@ describe('AuthStore', () => {
       });
 
       // Simulate SIGNED_IN event
-      act(() => {
-        authStateCallback('SIGNED_IN', {
-          user: { id: 'user-123', email: 'test@example.com' },
-          access_token: 'access-token',
+      if (authStateCallback) {
+        act(() => {
+          authStateCallback!('SIGNED_IN', {
+            user: { id: 'user-123', email: 'test@example.com' },
+            access_token: 'access-token',
+          });
         });
-      });
+      }
 
       const state = useAuthStore.getState();
       expect(state.isAuthenticated).toBe(true);
@@ -658,7 +661,7 @@ describe('AuthStore', () => {
 
     it('should handle SIGNED_OUT event', async () => {
       // Mock auth state change listener
-      let authStateCallback: (event: string, session: any) => void;
+      let authStateCallback: ((event: string, session: any) => void) | null = null;
       mockSupabase.auth.onAuthStateChange.mockImplementation((callback) => {
         authStateCallback = callback;
         return { data: { subscription: { unsubscribe: jest.fn() } } };
@@ -670,9 +673,11 @@ describe('AuthStore', () => {
       });
 
       // Simulate SIGNED_OUT event
-      act(() => {
-        authStateCallback('SIGNED_OUT', null);
-      });
+      if (authStateCallback) {
+        act(() => {
+          authStateCallback!('SIGNED_OUT', null);
+        });
+      }
 
       const state = useAuthStore.getState();
       expect(state.isAuthenticated).toBe(false);

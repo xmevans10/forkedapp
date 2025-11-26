@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, DimensionValue } from 'react-native';
 import { useTheme } from '@contexts';
 
@@ -65,4 +65,3 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
 });
-

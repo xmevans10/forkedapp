@@ -6,6 +6,7 @@
 import { processCompletionSyncQueue } from '@services/cookingCompletionSync';
 import { scheduleTimerNotification, cancelTimerNotification } from '@services/timerNotifications';
 import { filterValidCompletionHistoryItems } from '../utils/completionHistory';
+import { isValidUUID } from '@utils';
 
 export interface TimerState {
   id: string; // follows pattern: timer_${stepId}
@@ -30,6 +31,8 @@ export interface CookingStep {
 export interface CompletionHistoryItem {
   historyId: string;
   recipeId: string;
+  recipeDbId?: string | null;
+  recipeName?: string | null;
   completedAt: number;
   durationMs: number;
   source: 'local' | 'synced';
@@ -41,6 +44,7 @@ export interface CookingModeState {
   // Session metadata
   sessionId: string | null;
   recipeId: string | null;
+  recipeDbId: string | null;
   recipeName: string | null;
   servings: number;
   startedAt: number | null;
@@ -72,6 +76,7 @@ export interface CookingModeActions {
     steps: CookingStep[];
     servings: number;
     checklists?: { ingredients: string[]; utensils: string[] };
+    dbRecipeId?: string | null;
   }) => void;
 
   // Step navigation
@@ -130,6 +135,7 @@ export function createCookingModeSlice(
     // State
     sessionId: null,
     recipeId: null,
+    recipeDbId: null,
     recipeName: null,
     servings: 1,
     startedAt: null,
@@ -143,12 +149,14 @@ export function createCookingModeSlice(
     completionHistory: [],
 
     // Actions
-    startCooking: ({ recipeId, recipeName, steps, servings, checklists }) => {
+    startCooking: ({ recipeId, recipeName, steps, servings, checklists, dbRecipeId }) => {
       const now = Date.now();
+      const resolvedDbId = dbRecipeId ?? (isValidUUID(recipeId) ? recipeId : null);
       set({
         // Session metadata
         sessionId: `session_${now}`,
         recipeId,
+        recipeDbId: resolvedDbId,
         recipeName,
         servings,
         startedAt: now,
@@ -437,7 +445,7 @@ export function createCookingModeSlice(
     },
 
     markSessionCompleted: ({ }) => {
-      const { sessionId, recipeId, startedAt, completionHistory } = get();
+      const { sessionId, recipeId, recipeDbId, recipeName, startedAt, completionHistory } = get();
       if (!recipeId || !startedAt || !sessionId) return;
 
       // Check if this session already has a completion entry (prevent duplicates)
@@ -455,9 +463,13 @@ export function createCookingModeSlice(
       // Use sessionId for deterministic history ID (prevents duplicates)
       const historyId = `${sessionId}_${completedAt}`;
 
+      const sessionRecipeId = recipeId || recipeDbId || `unknown_${historyId}`;
+
       const historyItem: CompletionHistoryItem = {
         historyId,
-        recipeId,
+        recipeId: sessionRecipeId,
+        recipeDbId,
+        recipeName: recipeName || null,
         completedAt,
         durationMs,
         source: 'local',
@@ -621,6 +633,7 @@ export function createCookingModeSlice(
       set({
         sessionId: null,
         recipeId: null,
+        recipeDbId: null,
         recipeName: null,
         servings: 1,
         startedAt: null,

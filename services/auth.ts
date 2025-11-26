@@ -92,6 +92,12 @@ export async function signInWithGoogle(): Promise<{ error: Error | null }> {
       options: {
         redirectTo,
         skipBrowserRedirect: true,
+        queryParams: {
+          // Customize the app name shown in Google's OAuth consent screen
+          // Note: The app name is primarily controlled in Supabase Dashboard > Authentication > Providers > Google
+          // This parameter helps ensure consistent branding
+          prompt: 'select_account',
+        },
       },
     });
 

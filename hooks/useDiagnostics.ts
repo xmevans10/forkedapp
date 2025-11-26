@@ -9,14 +9,13 @@ import { validateRecipe } from '@utils/validation';
 import { cleanupUserRecipes } from '@services/cleanup';
 import { resetQuotaState, forceEnableImageGeneration, syncQuotaFromEntitlements } from '@services/quotaState';
 import { useConfirmationDialog } from './useConfirmationDialog';
-import type { useRecipeStore } from '@stores';
 
 interface UseDiagnosticsProps {
   userId?: string;
   savedRecipes: any[];
   syncQueue: any[];
-  migrateLocalToDb: ReturnType<typeof useRecipeStore>['migrateLocalToDb'];
-  clearFailedSyncQueue: ReturnType<typeof useRecipeStore>['clearFailedSyncQueue'];
+  migrateLocalToDb: () => Promise<{ migrated: number; failed: number }>;
+  clearFailedSyncQueue: () => void;
   onRefresh: () => void;
 }
 
@@ -436,4 +435,3 @@ export function useDiagnostics({
     handleClearAllData,
   };
 }
-

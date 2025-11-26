@@ -1,7 +1,6 @@
 import { View } from 'react-native';
-import { Text, Button, EmptyState } from '@components/base';
+import { Button, EmptyState } from '@components/base';
 import { RecipeCard } from '@components/recipe';
-import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores/authStore';
 import type { Recipe } from '@types';
 
@@ -20,7 +19,6 @@ export function DraftsSection({
   onDelete,
   onRemix,
 }: DraftsSectionProps) {
-  const { colors } = useTheme();
   const { user } = useAuthStore();
 
   if (recipes.length === 0) {
@@ -46,7 +44,7 @@ export function DraftsSection({
               imageUrl: recipe.image_url || undefined,
               authorName: user?.display_name || user?.username || 'You',
               author: user?.username || 'you',
-              authorAvatarUrl: user?.avatar_url,
+              authorAvatarUrl: user?.avatar_url ?? undefined,
               prepTime: recipe.prep_time || 0,
               cookTime: recipe.cook_time || 0,
               timeMinutes: (recipe.prep_time || 0) + (recipe.cook_time || 0),

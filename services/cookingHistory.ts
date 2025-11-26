@@ -7,6 +7,13 @@ import { supabase } from '@services/supabase';
 import type { CompletionHistoryItem } from '@stores/recipe/slices/cookingModeSlice';
 import { filterValidCompletionHistoryItems } from '@stores/recipe/utils/completionHistory';
 
+type CompletionEventRow = {
+  history_id: string;
+  recipe_id: string;
+  completed_at: string;
+  duration_ms: number | null;
+};
+
 /**
  * Fetches remote cooking completion history for a user
  * @param userId - The user's ID
@@ -45,16 +52,19 @@ export async function fetchRemoteCompletionHistory(
       return [];
     }
 
+    const rows = data as CompletionEventRow[];
     // Deduplicate by history_id to prevent duplicate rows from database
     // Use Map to keep the first occurrence of each history_id
     const deduplicatedData = Array.from(
-      new Map(data.map(row => [row.history_id, row])).values()
+      new Map(rows.map(row => [row.history_id, row])).values()
     );
 
     // Transform Supabase rows to CompletionHistoryItem format
-    const transformedData: CompletionHistoryItem[] = deduplicatedData.map(row => ({
+    const transformedData: CompletionHistoryItem[] = deduplicatedData.map((row: CompletionEventRow) => ({
       historyId: row.history_id,
       recipeId: row.recipe_id,
+      recipeDbId: row.recipe_id,
+      recipeName: null,
       completedAt: new Date(row.completed_at).getTime(),
       durationMs: typeof row.duration_ms === 'number' && Number.isFinite(row.duration_ms) ? row.duration_ms : 0,
       source: 'synced',

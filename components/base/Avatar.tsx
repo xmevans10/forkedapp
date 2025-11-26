@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { View, Image, StyleSheet } from 'react-native';
 import { Text } from './Text';
 import { useTheme } from '@contexts';
@@ -109,4 +109,3 @@ const styles = StyleSheet.create({
     height: '100%',
   },
 });
-

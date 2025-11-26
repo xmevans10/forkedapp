@@ -7,22 +7,6 @@ import { supabase } from '../supabase';
 import { isValidUUID } from '@utils/index';
 import { getRecipeFeed as getRecipeFeedV1 } from './feed-v1';
 
-const throwIfMetadataColumnsMissing = (error: any) => {
-  const message = typeof error?.message === 'string' ? error.message : '';
-  if (error?.code === '42703') {
-    const hasColumnError =
-      message.includes('meal_type') ||
-      message.includes('spice_level') ||
-      message.includes('course_type') ||
-      message.includes('custom_tags') ||
-      message.includes('caption');
-
-    if (hasColumnError) {
-      throw new Error('Supabase schema is missing recipe metadata columns.');
-    }
-  }
-};
-
 /**
  * Get recipe feed using lightweight FYP algorithm
  * This is the main entry point used by the app
@@ -178,7 +162,6 @@ export async function getTrendingRecipes(
     return [];
   }
 }
-
 
 
 

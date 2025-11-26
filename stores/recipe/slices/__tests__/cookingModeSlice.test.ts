@@ -27,7 +27,6 @@ jest.mock('@services/timerNotifications', () => ({
 }));
 
 import { createCookingModeSlice, type CookingModeSlice } from '../cookingModeSlice';
-import type { RecipeStore } from '../../index';
 
 describe('cookingModeSlice', () => {
   let mockSet: jest.Mock;

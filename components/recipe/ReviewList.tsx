@@ -11,7 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text, EmptyState, Avatar, Button } from '@components/base';
 import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores';
-import type { ReviewWithAuthor, ReviewSummary } from '@types/database';
+import type { ReviewWithAuthor, ReviewSummary } from '@types';
 import { getRecipeReviews, getRecipeReviewsSummary, deleteReview } from '@services/reviewService';
 
 export interface ReviewListProps {
@@ -44,7 +44,9 @@ export const ReviewList: React.FC<ReviewListProps> = ({
 
       // Load summary and initial reviews
       const [summaryResult, reviewsResult] = await Promise.all([
-        showSummary ? getRecipeReviewsSummary(recipeId) : Promise.resolve({ data: null }),
+        showSummary
+          ? getRecipeReviewsSummary(recipeId)
+          : Promise.resolve({ data: null, error: null }),
         getRecipeReviews(recipeId, maxReviews, 0),
       ]);
 
@@ -230,12 +232,13 @@ export const ReviewList: React.FC<ReviewListProps> = ({
 
       {/* Reviews List */}
       {reviews.length === 0 ? (
-        <EmptyState
-          icon="star-outline"
-          title="no reviews yet"
-          description="be the first to review this recipe after cooking it!"
-          style={styles.emptyState}
-        />
+        <View style={styles.emptyState}>
+          <EmptyState
+            icon="star-outline"
+            title="no reviews yet"
+            description="be the first to share your experience cooking this recipe!"
+          />
+        </View>
       ) : (
         <>
           <ScrollView showsVerticalScrollIndicator={false}>
@@ -304,7 +307,10 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   emptyState: {
-    marginVertical: 40,
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 32,
   },
   reviewItem: {
     paddingVertical: 16,

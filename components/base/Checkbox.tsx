@@ -1,4 +1,4 @@
-import { TouchableOpacity, View, StyleSheet } from 'react-native';
+import { TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@contexts';
 import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
@@ -68,7 +68,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 });
-
 
 
 

@@ -360,6 +360,7 @@ serve(async (req: Request) => {
   // This function is designed to be called by GitHub Actions without authentication
 
   let generationLogContext: GenerationLogPayload | null = null
+  let botUserId: string | null = null
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL') ?? '',
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
@@ -368,8 +369,6 @@ serve(async (req: Request) => {
   try {
 
     // Get bot_id from request body or query parameter (required)
-    let botUserId: string | null = null
-
     // Try to get from query parameter first
     const url = new URL(req.url)
     botUserId = url.searchParams.get('bot_id')
@@ -916,8 +915,8 @@ async function generateEmptyPlateImage(): Promise<string | null> {
 }
 
 // Note: generateGruelImage is currently unused as we use a cached gruel image URL
-// Keeping this function for potential future use
-async function generateGruelImage(): Promise<string | null> {
+// Keeping this function for potential future use and exporting for reuse elsewhere
+export async function generateGruelImage(): Promise<string | null> {
   try {
     const bflApiKey = Deno.env.get('BFL_API_KEY')
     if (!bflApiKey) {

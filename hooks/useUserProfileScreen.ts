@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Animated } from 'react-native';
-import { getUserByUsername, getUserStats, getUserRecipes, getUserLikedRecipes, getUserSavedRecipes, getUserCookingStats, type UserStats } from '@services/user';
+import { getUserByUsername, getUserStats, getUserRecipes, getUserLikedRecipes, getUserSavedRecipes, getUserCommentedRecipes, getUserForkedRecipes, getUserCookingStats, type UserStats } from '@services/user';
 import { useAuthStore, useSocialStore } from '@stores';
 import type { User } from '@types';
 import type { ProfileSection } from '@components/profile';
@@ -48,8 +48,8 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
   const [recipes, setRecipes] = useState<any[]>([]);
   const [likedRecipes, setLikedRecipes] = useState<any[]>([]);
   const [savedRecipes, setSavedRecipes] = useState<any[]>([]);
-  const [commentedRecipes] = useState<any[]>([]);
-  const [remixedRecipes] = useState<any[]>([]);
+  const [commentedRecipes, setCommentedRecipes] = useState<any[]>([]);
+  const [remixedRecipes, setRemixedRecipes] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -70,6 +70,8 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
   // Refs to track if sections have been loaded
   const likedRecipesLoadedRef = useRef(false);
   const savedRecipesLoadedRef = useRef(false);
+  const commentedRecipesLoadedRef = useRef(false);
+  const remixedRecipesLoadedRef = useRef(false);
 
   // Derived state
   const isFollowing = profileUser?.id ? isFollowingUser(profileUser.id) : false;
@@ -161,13 +163,41 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
         break;
       }
       case 'comments': {
-        // Comments would require a separate query for recipes with comments
-        // For now, we leave it empty
+        if (!commentedRecipesLoadedRef.current) {
+          commentedRecipesLoadedRef.current = true;
+          try {
+            console.log('[useUserProfileScreen] Fetching commented recipes for user:', userId);
+            const { data: commentedData } = await getUserCommentedRecipes(userId, 20, 0);
+            if (commentedData && commentedData.data) {
+              console.log('[useUserProfileScreen] Loaded commented recipes:', commentedData.data.length);
+              setCommentedRecipes(commentedData.data);
+            } else {
+              console.log('[useUserProfileScreen] No commented recipes returned');
+            }
+          } catch (error) {
+            console.error('Error loading commented recipes:', error);
+            commentedRecipesLoadedRef.current = false; // Reset on error
+          }
+        }
         break;
       }
       case 'forks': {
-        // Remixes would require querying recipes with parent_recipe_id not null
-        // For now, we leave it empty
+        if (!remixedRecipesLoadedRef.current) {
+          remixedRecipesLoadedRef.current = true;
+          try {
+            console.log('[useUserProfileScreen] Fetching forked recipes for user:', userId);
+            const { data: forkedData } = await getUserForkedRecipes(userId, 20, 0);
+            if (forkedData && forkedData.data) {
+              console.log('[useUserProfileScreen] Loaded forked recipes:', forkedData.data.length);
+              setRemixedRecipes(forkedData.data);
+            } else {
+              console.log('[useUserProfileScreen] No forked recipes returned');
+            }
+          } catch (error) {
+            console.error('Error loading forked recipes:', error);
+            remixedRecipesLoadedRef.current = false; // Reset on error
+          }
+        }
         break;
       }
     }
@@ -178,6 +208,13 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
       // Reset loaded refs when username changes
       likedRecipesLoadedRef.current = false;
       savedRecipesLoadedRef.current = false;
+      commentedRecipesLoadedRef.current = false;
+      remixedRecipesLoadedRef.current = false;
+      // Reset state arrays
+      setLikedRecipes([]);
+      setSavedRecipes([]);
+      setCommentedRecipes([]);
+      setRemixedRecipes([]);
       fetchUserData();
     }
   }, [username, fetchUserData]);

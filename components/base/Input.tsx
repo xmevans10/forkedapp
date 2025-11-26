@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   TextInput,
   TextInputProps,
@@ -23,6 +23,8 @@ export interface InputProps extends Omit<TextInputProps, 'style'> {
   variant?: InputVariant;
   /** Custom className for NativeWind */
   className?: string;
+  /** Custom style */
+  style?: any;
 }
 
 export const Input = ({
@@ -31,6 +33,7 @@ export const Input = ({
   disabled = false,
   variant = 'text',
   className = '',
+  style,
   value,
   placeholder,
   ...props
@@ -62,6 +65,7 @@ export const Input = ({
       borderColor: getBorderColor(),
       color: disabled ? colors.textTertiary : colors.text,
     },
+    style,
   ];
 
   const keyboardType = variant === 'email' ? 'email-address' : 'default';

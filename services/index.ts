@@ -5,7 +5,35 @@ export * from './flux';
 export * from './recipeGeneration';
 export * from './quotaState';
 // export * from './infographicPromptBuilder'; // DEPRECATED - quarantined
-export * from './recipes';
+export {
+  getRecipeById,
+  createRecipe,
+  updateRecipe,
+  deleteRecipe,
+  bulkDeleteRecipes,
+  bulkPublishRecipes,
+  likeRecipe,
+  unlikeRecipe,
+  isRecipeLiked,
+  saveRecipe,
+  unsaveRecipe,
+  isRecipeSaved,
+  getRecipeLikeCount,
+  getSavedRecipes,
+  bulkUnsaveRecipes,
+  getRecipeFeed,
+  getFollowingFeed,
+  getTrendingRecipes,
+  getTrendingRecipesByGrowth,
+  getLatestRecipes,
+  getDraftRecipes,
+  insertDraftRecipe,
+  publishRecipe,
+  createFork,
+  getForkCount,
+  getForkSource,
+  getForks,
+} from './recipes';
 export * from './user';
 export * from './social';
 export * from './search';

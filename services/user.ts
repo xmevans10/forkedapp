@@ -417,6 +417,157 @@ export const getUserSavedRecipes = async (
 };
 
 /**
+ * Get recipes commented on by user with pagination
+ */
+export const getUserCommentedRecipes = async (
+  userId: string,
+  limit: number = 20,
+  offset: number = 0
+): Promise<UserServiceResponse<PaginatedResponse<any>>> => {
+  try {
+    // Get comments with their recipes - include comment data (id, text, timestamp)
+    const { data, error, count } = await supabase
+      .from('comments')
+      .select(`
+        id,
+        comment_text,
+        created_at,
+        recipe_id,
+        recipes!inner (
+          *,
+          users!inner (
+            username,
+            display_name,
+            avatar_url
+          )
+        )
+      `, { count: 'exact' })
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+
+    // Transform to include comment data with recipe
+    // Filter to only public recipes
+    const transformedData = (data || [])
+      .filter((item: any) => {
+        const recipe = item.recipes;
+        return recipe && recipe.is_public;
+      })
+      .map((item: any) => {
+        const recipe = item.recipes;
+        const userInfo = Array.isArray(recipe.users) ? recipe.users[0] : recipe.users;
+        return {
+          ...recipe,
+          author_username: userInfo?.username,
+          author_display_name: userInfo?.display_name,
+          author_avatar_url: userInfo?.avatar_url,
+          // Include comment data
+          comment_id: item.id,
+          comment_text: item.comment_text,
+          comment_created_at: item.created_at,
+        };
+      });
+
+    return {
+      data: {
+        data: transformedData,
+        page: Math.floor(offset / limit) + 1,
+        pageSize: limit,
+        totalCount: count || 0,
+        hasMore: (count || 0) > offset + limit,
+      }
+    };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
+  }
+};
+
+/**
+ * Get recipes forked by user with pagination
+ * Returns recipes that the user created which are forks (remixes) of other recipes
+ */
+export const getUserForkedRecipes = async (
+  userId: string,
+  limit: number = 20,
+  offset: number = 0
+): Promise<UserServiceResponse<PaginatedResponse<any>>> => {
+  try {
+    // First, get all remix records where the remixed recipe belongs to this user
+    const { data: remixData, error: remixError } = await supabase
+      .from('remixes')
+      .select('remixed_recipe_id')
+      .order('created_at', { ascending: false });
+
+    if (remixError) {
+      return { error: new Error(remixError.message) };
+    }
+
+    if (!remixData || remixData.length === 0) {
+      return {
+        data: {
+          data: [],
+          page: 1,
+          pageSize: limit,
+          totalCount: 0,
+          hasMore: false,
+        }
+      };
+    }
+
+    // Get the recipe IDs that are forks
+    const forkedRecipeIds = remixData.map((r: any) => r.remixed_recipe_id);
+
+    // Now get the recipes that are forks AND belong to this user
+    const { data, error, count } = await supabase
+      .from('recipes')
+      .select(`
+        *,
+        users!inner (
+          username,
+          display_name,
+          avatar_url
+        )
+      `, { count: 'exact' })
+      .eq('user_id', userId)
+      .eq('is_public', true)
+      .in('id', forkedRecipeIds)
+      .order('created_at', { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+
+    // Transform to flatten user data
+    const transformedData = (data || []).map((recipe: any) => {
+      const userInfo = Array.isArray(recipe.users) ? recipe.users[0] : recipe.users;
+      return {
+        ...recipe,
+        author_username: userInfo?.username,
+        author_display_name: userInfo?.display_name,
+        author_avatar_url: userInfo?.avatar_url,
+      };
+    });
+
+    return {
+      data: {
+        data: transformedData,
+        page: Math.floor(offset / limit) + 1,
+        pageSize: limit,
+        totalCount: count || 0,
+        hasMore: (count || 0) > offset + limit,
+      }
+    };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error('unknown error occurred') };
+  }
+};
+
+/**
  * Get user statistics
  */
 export const getUserStats = async (userId: string): Promise<UserServiceResponse<UserStats>> => {

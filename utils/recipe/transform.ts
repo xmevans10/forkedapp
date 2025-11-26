@@ -7,7 +7,7 @@
  * Safely coerce value to string with fallback
  * Used across components to handle malformed recipe data
  */
-export function ensureString(value: unknown, fallback: string, context: string): string {
+export function ensureString(value: unknown, fallback: string, _context: string): string {
   if (typeof value === 'string') {
     return value;
   }
@@ -46,9 +46,9 @@ export function parseJsonArraySafe(value: unknown, context: string): unknown[] |
 /**
  * Safely coerce value to array, handling null/undefined
  */
-export function safeArray(value: unknown): unknown[] {
+export function safeArray<T = unknown>(value: unknown): T[] {
   if (Array.isArray(value)) {
-    return value;
+    return value as T[];
   }
   return [];
 }
@@ -96,13 +96,18 @@ export function normalizeStep(step: any, idx: number): { step: number; instructi
     instruction = ensureString(step, '', `step[${idx}]`).trim();
   }
   
+  let duration: number | undefined;
+  if (step?.duration !== undefined) {
+    const coerced = coerceNumber(step.duration, NaN);
+    duration = Number.isFinite(coerced) ? coerced : undefined;
+  }
+
   return {
     step: idx + 1,
     instruction,
-    duration: step?.duration ? coerceNumber(step.duration, undefined) : undefined,
+    duration,
   };
 }
-
 
 
 

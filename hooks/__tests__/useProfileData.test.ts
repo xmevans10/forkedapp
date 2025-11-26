@@ -101,7 +101,7 @@ describe('useProfileData Hook - Guarded Loads & State Tests', () => {
 
   describe('Guarded Data Fetches', () => {
     it('should not fetch when userId is undefined', async () => {
-      const { result } = renderHook(() => useProfileData(undefined));
+      renderHook(() => useProfileData(undefined));
 
       await waitFor(() => {
         expect(getUserStats).not.toHaveBeenCalled();
@@ -110,7 +110,7 @@ describe('useProfileData Hook - Guarded Loads & State Tests', () => {
     });
 
     it('should fetch when userId is provided', async () => {
-      const { result } = renderHook(() => useProfileData('user-123'));
+      renderHook(() => useProfileData('user-123'));
 
       await waitFor(() => {
         expect(getUserStats).toHaveBeenCalledWith('user-123');
@@ -119,7 +119,7 @@ describe('useProfileData Hook - Guarded Loads & State Tests', () => {
     });
 
     it('should refetch when userId changes', async () => {
-      const { result, rerender } = renderHook(
+      const { rerender } = renderHook(
         ({ userId }) => useProfileData(userId),
         { initialProps: { userId: 'user-123' } }
       );
@@ -215,7 +215,10 @@ describe('useProfileData Hook - Guarded Loads & State Tests', () => {
     });
 
     it('should update counts when useRecipeCounts changes', () => {
-      const { result, rerender } = renderHook(() => useProfileData('user-123'));
+      const { result, rerender } = renderHook(
+        ({ userId }) => useProfileData(userId),
+        { initialProps: { userId: 'user-123' } }
+      );
 
       const newCounts = { total: 5, published: 3, drafts: 2, localPending: 0 };
       useRecipeCountsHook.mockReturnValue({
@@ -225,7 +228,7 @@ describe('useProfileData Hook - Guarded Loads & State Tests', () => {
         refetch: jest.fn(),
       });
 
-      rerender();
+      rerender({ userId: 'user-123' });
 
       expect(result.current.counts).toEqual(newCounts);
     });
@@ -268,7 +271,5 @@ describe('useProfileData Hook - Guarded Loads & State Tests', () => {
     });
   });
 });
-
-
 
 

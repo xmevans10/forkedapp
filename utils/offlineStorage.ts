@@ -26,11 +26,12 @@ export class OfflineStorage {
   /**
    * Save a recipe for offline access
    */
-  static async saveRecipeOffline(recipe: GeneratedRecipe, userId: string): Promise<void> {
+  static async saveRecipeOffline(recipe: GeneratedRecipe): Promise<void> {
     try {
+      const recipeId = (recipe as { id?: string }).id ?? `offline_${Date.now()}`;
       const offlineRecipe: OfflineRecipe = {
         ...recipe,
-        id: recipe.id || `offline_${Date.now()}`,
+        id: recipeId,
         savedAt: Date.now(),
         isOffline: true,
       };

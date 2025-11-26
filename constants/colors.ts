@@ -14,10 +14,14 @@ export const colors = {
     accentSecondary: '#008F13',
     brandPrimaryLight: '#008F13',
     brandPrimaryDark: '#004D0A',
+    brandPrimary: '#004D0A',
+    onBrandPrimary: '#FFFFFF',
     focusBorder: '#004A09',
     border: '#CFCFCF',
     borderLight: '#F0F0F0',
     divider: '#EAEAEA',
+    surface: '#FFFFFF',
+    surfaceAlt: '#F3EFE3',
     error: '#D97979',
     success: '#004D0A',
     warning: '#E8B563',
@@ -39,10 +43,14 @@ export const colors = {
     accentSecondary: '#008F13',
     brandPrimaryLight: '#008F13',
     brandPrimaryDark: '#004D0A',
+    brandPrimary: '#004D0A',
+    onBrandPrimary: '#FFFFFF',
     focusBorder: '#004A09',
     border: '#2A2A2A',
     borderLight: '#333333',
     divider: '#2A2A2A',
+    surface: '#242424',
+    surfaceAlt: '#1F1F1F',
     error: '#D97979',
     success: '#004D0A',
     warning: '#E8B563',
@@ -58,4 +66,3 @@ export const colors = {
 
 export type ThemeMode = 'light' | 'dark';
 export type ColorScheme = typeof colors.light | typeof colors.dark;
-

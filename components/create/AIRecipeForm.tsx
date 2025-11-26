@@ -1,12 +1,11 @@
-import { useState, useRef, useEffect } from 'react';
-import { View, StyleSheet, TouchableOpacity, ActivityIndicator, KeyboardAvoidingView, Platform, Keyboard, useWindowDimensions, ScrollView } from 'react-native';
+import { useState, useEffect } from 'react';
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator, Keyboard, useWindowDimensions, ScrollView } from 'react-native';
 import { Text, TextArea } from '@components/base';
 import { TrendingRecipes } from './TrendingRecipes';
 import { ImageStyleSelector } from './ImageStyleSelector';
 import { AdvancedOptions } from './AdvancedOptions';
 import { StickyCTA } from './StickyCTA';
 import { useTheme } from '@contexts';
-import { useAuthStore } from '@stores';
 import { RANDOM_PROMPTS } from '@constants';
 import * as Haptics from 'expo-haptics';
 
@@ -46,7 +45,6 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
   const [imageEnabled, setImageEnabled] = useState(true);
   const [advancedExpanded, setAdvancedExpanded] = useState(false);
 
-  const textAreaRef = useRef(null);
   const characterCount = prompt.length;
   const isPromptValid = prompt.trim().length >= 3;
   const canGenerate = isPromptValid && !isGenerating;
@@ -133,7 +131,6 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
         {/* Prompt Input with Counter */}
         <View style={styles.promptContainer}>
           <TextArea
-            ref={textAreaRef}
             placeholder="e.g., high-protein mediterranean bowls with lemon"
             value={prompt}
             onChangeText={(text) => {
@@ -147,7 +144,7 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
             onSubmitEditing={handleGenerateRecipe}
             accessibilityLabel="recipe description input"
             accessibilityHint="enter a description of the dish you want to create"
-            style={{ minHeight: 120 }}
+            inputStyle={{ minHeight: 120 }}
           />
           {/* Counter in Top-Right */}
           {showCounter && (
@@ -198,7 +195,7 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
                   </Text>
                 </View>
               ) : (
-                <Text size="xs" style={{ color: 'white', fontWeight: '600' }}>
+                <Text size="sm" style={{ color: 'white', fontWeight: 'bold' }}>
                   Generate recipe
                 </Text>
               )}
@@ -243,7 +240,7 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
                   </Text>
                 </View>
               ) : (
-                <Text size="xs" style={{ color: 'white', fontWeight: '600' }}>
+                <Text size="sm" style={{ color: 'white', fontWeight: 'bold' }}>
                   Generate recipe
                 </Text>
               )}

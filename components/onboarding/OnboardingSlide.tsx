@@ -11,7 +11,7 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 interface OnboardingSlideProps {
   title: string;
   description: string;
-  iconName: keyof typeof Ionicons.glyphMap;
+  iconName?: keyof typeof Ionicons.glyphMap;
   isLastSlide?: boolean;
   isLogoSlide?: boolean;
   onComplete: () => void;
@@ -139,7 +139,7 @@ export function OnboardingSlide({
         ) : (
           <>
             {/* Icon */}
-            {!isLastSlide && (
+            {!isLastSlide && iconName && (
               <View style={[styles.iconContainer, { backgroundColor: colors.brandPrimaryDark }]}>
                 <Ionicons
                   name={iconName}

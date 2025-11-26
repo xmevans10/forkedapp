@@ -30,13 +30,11 @@ SELECT
   tier,
   COUNT(*) as subscribers,
   SUM(CASE 
-    WHEN tier = 'plus' THEN 7.99
-    WHEN tier = 'pro' THEN 14.99
+    WHEN tier = 'pro' THEN 11.99
     ELSE 0
   END) as mrr_usd,
   AVG(CASE 
-    WHEN tier = 'plus' THEN 7.99
-    WHEN tier = 'pro' THEN 14.99
+    WHEN tier = 'pro' THEN 11.99
     ELSE 0
   END) as arpu
 FROM user_entitlements
@@ -45,8 +43,7 @@ GROUP BY tier
 ORDER BY 
   CASE tier
     WHEN 'pro' THEN 1
-    WHEN 'plus' THEN 2
-    WHEN 'free' THEN 3
+    WHEN 'free' THEN 2
   END;
 
 -- Churn rate (last 30 days)
@@ -65,8 +62,7 @@ SELECT
   COUNT(CASE WHEN sh.event = 'renewed' THEN 1 END) as renewals,
   COUNT(CASE WHEN sh.event = 'canceled' THEN 1 END) as cancellations,
   SUM(CASE 
-    WHEN sh.event IN ('subscribed', 'renewed') AND sh.tier = 'plus' THEN 7.99
-    WHEN sh.event IN ('subscribed', 'renewed') AND sh.tier = 'pro' THEN 14.99
+    WHEN sh.event IN ('subscribed', 'renewed') AND sh.tier = 'pro' THEN 11.99
     ELSE 0
   END) as daily_revenue_usd
 FROM subscription_history sh
@@ -105,8 +101,7 @@ GROUP BY e.tier
 ORDER BY 
   CASE e.tier
     WHEN 'pro' THEN 1
-    WHEN 'plus' THEN 2
-    WHEN 'free' THEN 3
+    WHEN 'free' THEN 2
   END;
 
 -- Quota utilization (how close users are to limits)
@@ -145,8 +140,7 @@ GROUP BY tier
 ORDER BY 
   CASE tier
     WHEN 'pro' THEN 1
-    WHEN 'plus' THEN 2
-    WHEN 'free' THEN 3
+    WHEN 'free' THEN 2
   END;
 
 -- Total cost (estimated) last 30 days
@@ -209,7 +203,7 @@ WHERE created_at >= NOW() - INTERVAL '30 days'
 GROUP BY event, tier, date
 ORDER BY date DESC, event;
 
--- Upgrade path analysis (free → plus vs free → pro)
+-- Upgrade path analysis (free → pro)
 SELECT 
   tier as upgraded_to,
   COUNT(*) as upgrades,
@@ -284,9 +278,8 @@ WITH metrics AS (
   SELECT 
     (SELECT COUNT(*) FROM user_entitlements WHERE subscription_status = 'active') as active_subs,
     (SELECT COUNT(*) FROM user_entitlements WHERE tier = 'free') as free_users,
-    (SELECT COUNT(*) FROM user_entitlements WHERE tier = 'plus') as plus_users,
     (SELECT COUNT(*) FROM user_entitlements WHERE tier = 'pro') as pro_users,
-    (SELECT SUM(CASE WHEN tier = 'plus' THEN 7.99 WHEN tier = 'pro' THEN 14.99 ELSE 0 END)
+    (SELECT SUM(CASE WHEN tier = 'pro' THEN 11.99 ELSE 0 END)
      FROM user_entitlements WHERE subscription_status = 'active') as mrr,
     (SELECT COUNT(*) FROM subscription_history WHERE event = 'subscribed' AND created_at >= NOW() - INTERVAL '30 days') as new_subs_30d,
     (SELECT COUNT(*) FROM subscription_history WHERE event = 'canceled' AND created_at >= NOW() - INTERVAL '30 days') as cancellations_30d,
@@ -295,7 +288,6 @@ WITH metrics AS (
 SELECT 
   active_subs,
   free_users,
-  plus_users,
   pro_users,
   ROUND(mrr::numeric, 2) as mrr_usd,
   new_subs_30d,

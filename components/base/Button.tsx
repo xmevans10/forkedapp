@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import { useRef } from 'react';
 import {
   TouchableOpacity,
   TouchableOpacityProps,
@@ -38,6 +38,8 @@ export interface ButtonProps extends Omit<TouchableOpacityProps, 'style'> {
   accessibilityHint?: string;
   /** Text weight */
   textWeight?: 'regular' | 'medium' | 'semibold' | 'bold';
+  /** Custom style */
+  style?: any;
 }
 
 const sizeStyles = {
@@ -74,6 +76,7 @@ export const Button = ({
   accessibilityLabel,
   accessibilityHint,
   textWeight = 'medium',
+  style,
   onPress,
   ...props
 }: ButtonProps) => {
@@ -185,6 +188,7 @@ export const Button = ({
     getBorderStyle(),
     fullWidth && styles.fullWidth,
     variant === 'primary' && styles.primaryShadow,
+    style,
   ];
 
   return (

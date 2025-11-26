@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text, BannerNotification } from '@components/base';
 import { useTheme } from '@contexts';
 import { useRecipeStore } from '@stores';
+import { isValidUUID } from '@utils';
 import { RecipeReviewModal } from './RecipeReviewModal';
 import * as Haptics from 'expo-haptics';
 
@@ -21,6 +22,7 @@ interface CookingStepperSheetProps {
   ingredients?: (string | any)[]; // Optional, will prefer store data
   recipeTitle?: string; // Optional, will prefer store data
   recipeId?: string; // For session verification
+  onFinishedCooking?: () => void;
 }
 
 type TabType = 'ingredients' | 'steps';
@@ -31,6 +33,7 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
   steps: propSteps,
   ingredients: propIngredients,
   recipeTitle: propRecipeTitle,
+  onFinishedCooking,
 }) => {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -41,9 +44,11 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
   // Store selectors
   const rawSteps = useRecipeStore((s) => s.steps);
   const recipeName = useRecipeStore((s) => s.recipeName);
-  const recipeId = useRecipeStore((s) => s.recipeId);
+  const recipeDbId = useRecipeStore((s) => s.recipeDbId);
   const ingredientChecklist = useRecipeStore((s) => s.ingredientChecklist);
   const sessionStatus = useRecipeStore((s) => s.sessionStatus);
+
+  const canSubmitReview = Boolean(recipeDbId && isValidUUID(recipeDbId));
 
   // Store actions
 
@@ -69,25 +74,28 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
     onClose();
   };
 
+  const completeSession = () => {
+    markSessionCompleted({ completionNote: undefined });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setShowCongratsBanner(true);
+    handleClose();
+    onFinishedCooking?.();
+  };
+
   const handleFinishCooking = () => {
-    // Show review modal instead of directly completing
-    setShowReviewModal(true);
+    if (canSubmitReview) {
+      setShowReviewModal(true);
+    } else {
+      completeSession();
+    }
   };
 
   const handleReviewSubmitted = () => {
-    // Complete the cooking session after review is submitted
-    markSessionCompleted({ completionNote: undefined });
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setShowCongratsBanner(true);
-    handleClose();
+    completeSession();
   };
 
   const handleReviewSkipped = () => {
-    // Complete the cooking session when review is skipped
-    markSessionCompleted({ completionNote: undefined });
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setShowCongratsBanner(true);
-    handleClose();
+    completeSession();
   };
 
   const handleToggleIngredient = (ingredient: string) => {
@@ -101,7 +109,7 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
-  if (!visible || sessionStatus !== 'active') {
+  if (!visible) {
     return null;
   }
 
@@ -240,14 +248,16 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
         </View>
 
         {/* Review Modal */}
-        <RecipeReviewModal
-          visible={showReviewModal}
-          onClose={() => setShowReviewModal(false)}
-          recipeId={recipeId || ''}
-          recipeTitle={recipeName || propRecipeTitle}
-          onReviewSubmitted={handleReviewSubmitted}
-          onSkip={handleReviewSkipped}
-        />
+        {canSubmitReview && (
+          <RecipeReviewModal
+            visible={showReviewModal}
+            onClose={() => setShowReviewModal(false)}
+            recipeId={recipeDbId || ''}
+            recipeTitle={recipeName || propRecipeTitle}
+            onReviewSubmitted={handleReviewSubmitted}
+            onSkip={handleReviewSkipped}
+          />
+        )}
 
         {/* Congratulations Banner */}
         <BannerNotification

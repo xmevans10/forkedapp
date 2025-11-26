@@ -3,7 +3,7 @@
  * Orchestrates candidate generation, ranking, and feed delivery
  */
 
-import { UUID } from '@types/database';
+import { UUID } from '@types';
 import { generateCandidates } from './recall';
 import { scoreAndRankCandidates } from './ranker';
 import { batchLogImpressions } from './event-logger';
@@ -56,9 +56,9 @@ export async function getNextFYPPage(
   pageSize: number = 20,
   offset: number = 0
 ): Promise<UUID[]> {
-  // For now, this generates a fresh feed
-  // In production, you'd maintain user session state and cursor-based pagination
-  return generateFYPFeed(userId, pageSize, 1000);
+  // For now, generate a fresh feed and slice based on offset
+  const feed = await generateFYPFeed(userId, pageSize + offset, 1000);
+  return feed.slice(offset, offset + pageSize);
 }
 
 export * from './features';
@@ -67,7 +67,6 @@ export * from './recall';
 export * from './ranker';
 export * from './simple-fyp';
 export * from './user-interests';
-
 
 
 

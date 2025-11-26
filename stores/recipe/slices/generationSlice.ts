@@ -16,6 +16,17 @@ import { type RecipeGenerationError, isRecipeGenerationError, extractRetryAfterS
 
 const GENERATION_STEPS = ['Preparing ingredients...', 'Cooking...', 'Plating...', 'Taking photo...'];
 
+const createLocalRecipePayload = (recipe: GeneratedRecipe, userId: string) => {
+  const localId = `local_${userId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  return {
+    recipeWithLocalId: {
+      ...recipe,
+      localId,
+    },
+    localId,
+  };
+};
+
 interface GenerationState {
   currentRecipe: GeneratedRecipe | null;
   generatedRecipes: GeneratedRecipe[];
@@ -131,8 +142,10 @@ export function createGenerationSlice(
           prompt: options.prompt, // Include original prompt for reference
         };
 
+        const { recipeWithLocalId, localId } = createLocalRecipePayload(completeRecipe, user.id);
+
         set({
-          currentRecipe: completeRecipe,
+          currentRecipe: recipeWithLocalId,
           generationProgress: 100,
           generationStep: 'Recipe generated successfully!',
           isGenerating: false,
@@ -145,12 +158,10 @@ export function createGenerationSlice(
         });
 
         // Save to generated recipes list (history)
-        get().saveGeneratedRecipe(completeRecipe);
+        get().saveGeneratedRecipe(recipeWithLocalId);
 
         // ALSO save to cookbook automatically when user generates a recipe
-        // Generate a temp id to ensure a stable key before DB sync
-        const tempIdAuto = `${user?.id}_${Date.now()}`;
-        get().saveRecipeToCookbook(completeRecipe, tempIdAuto);
+        get().saveRecipeToCookbook(recipeWithLocalId, localId);
 
         // Database save deferred to recipe-preview screen
       } catch (error) {
@@ -213,9 +224,13 @@ export function createGenerationSlice(
           });
         }
 
-        // Propagate error with status for UI handling (402/429)
+        // Propagate error with status/code so UI can branch on quota/rate-limit/etc
         const errorWithStatus = new Error(errorMessage) as any;
         errorWithStatus.status = errorStatus;
+
+        if (isRecipeGenerationError(error)) {
+          errorWithStatus.code = (error as RecipeGenerationError).code;
+        }
 
         throw errorWithStatus;
       }
@@ -294,11 +309,10 @@ export function createGenerationSlice(
           prompt: options.prompt, // Keep original prompt for reference/context
         };
 
-        // Generate temp_id for sync tracking
-        const tempId = `${user?.id}_${Date.now()}`;
+        const { recipeWithLocalId, localId: tempId } = createLocalRecipePayload(completeRecipe, user.id);
 
         set({
-          currentRecipe: completeRecipe,
+          currentRecipe: recipeWithLocalId,
           generationProgress: 100,
           generationStep: 'Recipe generated successfully!',
           isGenerating: false,
@@ -312,10 +326,10 @@ export function createGenerationSlice(
         });
 
         // Save to generated recipes list (history)
-        get().saveGeneratedRecipe(completeRecipe);
+        get().saveGeneratedRecipe(recipeWithLocalId);
 
         // Save to cookbook with temp_id (optimistic)
-        get().saveRecipeToCookbook(completeRecipe, tempId);
+        get().saveRecipeToCookbook(recipeWithLocalId, tempId);
 
         // Immediately attempt DB save (non-blocking)
         (async () => {
@@ -324,7 +338,7 @@ export function createGenerationSlice(
             return;
           }
 
-          const dbId = await get().saveDraftToDb(completeRecipe, tempId);
+          const dbId = await get().saveDraftToDb(recipeWithLocalId, tempId);
           if (dbId) {
             get().markDraftSynced(tempId, dbId);
 
@@ -365,7 +379,7 @@ export function createGenerationSlice(
             // Failed - enqueue retry
             get().enqueueSyncRetry({
               temp_id: tempId,
-              recipe: completeRecipe,
+              recipe: recipeWithLocalId,
               user_id: user.id,
               retry_count: 0,
               next_retry_at: Date.now() + 1000, // retry in 1s
@@ -439,6 +453,10 @@ export function createGenerationSlice(
         const errorWithStatus = new Error(errorMessage) as any;
         errorWithStatus.status = errorStatus;
 
+        if (isRecipeGenerationError(error)) {
+          errorWithStatus.code = (error as RecipeGenerationError).code;
+        }
+
         throw errorWithStatus;
       }
     },
@@ -477,16 +495,17 @@ export function createGenerationSlice(
 
       // Generate temp_id for sync tracking
       const tempId = `manual_${user.id}_${Date.now()}`;
+      const manualRecipeWithLocalId = { ...manualRecipe, localId: tempId };
 
       // Save to cookbook (optimistic)
-      get().saveRecipeToCookbook(manualRecipe, tempId);
+      get().saveRecipeToCookbook(manualRecipeWithLocalId, tempId);
 
       // Log telemetry
       logTelemetry('manual_recipe_created', { temp_id: tempId });
 
       // Immediately attempt DB save (non-blocking)
       (async () => {
-        const dbId = await get().saveDraftToDb(manualRecipe, tempId);
+        const dbId = await get().saveDraftToDb(manualRecipeWithLocalId, tempId);
         if (dbId) {
           get().markDraftSynced(tempId, dbId);
           logTelemetry('manual_recipe_synced', { temp_id: tempId, db_id: dbId });
@@ -494,7 +513,7 @@ export function createGenerationSlice(
           // Failed - enqueue retry
           get().enqueueSyncRetry({
             temp_id: tempId,
-            recipe: manualRecipe,
+            recipe: manualRecipeWithLocalId,
             user_id: user.id,
             retry_count: 0,
             next_retry_at: Date.now() + 1000,
@@ -529,6 +548,3 @@ export function createGenerationSlice(
     selectRateLimited: () => get().rateLimited,
   };
 }
-
-
-

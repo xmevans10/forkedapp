@@ -31,13 +31,13 @@ BEGIN
   IF v_entitlement IS NULL THEN
     RETURN QUERY SELECT
       'free'::TEXT,
-      3::INT, -- 3 per rolling 24h
+      3::INT, -- 3 per calendar day
       0::INT,
       false::BOOLEAN,
       NULL::INT, -- images not tracked separately
       NULL::INT,
       true::BOOLEAN, -- images unlimited (limited by recipes)
-      NULL::TIMESTAMPTZ; -- rolling window
+      date_trunc('day', NOW()) + INTERVAL '1 day'::TIMESTAMPTZ; -- calendar day boundary
     RETURN;
   END IF;
 
@@ -60,8 +60,8 @@ BEGIN
       AND created_at >= v_period_start
       AND created_at < v_entitlement.current_period_end;
   ELSE
-    -- Free: count in rolling 24h
-    v_period_start := NOW() - INTERVAL '24 hours';
+    -- Free: count in calendar day
+    v_period_start := date_trunc('day', NOW());
     SELECT COUNT(*) INTO v_usage_count
     FROM public.recipe_generations
     WHERE user_id = p_user_id
@@ -85,7 +85,7 @@ BEGIN
     NULL::INT, -- images_used (unified)
     true::BOOLEAN, -- images_unlimited (always true now)
     CASE
-      WHEN normalized_tier = 'free' THEN NULL -- rolling window
+      WHEN normalized_tier = 'free' THEN date_trunc('day', NOW()) + INTERVAL '1 day' -- calendar day boundary
       ELSE v_entitlement.current_period_end
     END;
 END;

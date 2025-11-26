@@ -3,7 +3,7 @@
  * Navigate to this screen to analyze and cleanse duplicate recipes
  */
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { analyzeDuplicates, cleanseDuplicateRecipes } from '@utils/cleanseDuplicates';
 

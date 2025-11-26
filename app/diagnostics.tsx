@@ -21,7 +21,7 @@ export default function DiagnosticsScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { user, schemaHealthError } = useAuthStore();
-  const { counts, loading, refetch } = useRecipeCounts(user?.id);
+  const { counts, refetch } = useRecipeCounts(user?.id);
   const { savedRecipes, syncQueue, migrateLocalToDb, clearFailedSyncQueue } = useRecipeStore();
   const { state: quotaState, isAllowed, nextRetryTime, loading: quotaLoading, refresh: refreshQuota } = useQuotaState(true);
 
@@ -36,7 +36,7 @@ export default function DiagnosticsScreen() {
 
   const refreshAll = async () => {
     await refetch();
-      await refreshQuota();
+    await refreshQuota();
   };
 
   return (
@@ -62,7 +62,7 @@ export default function DiagnosticsScreen() {
           maskedGeminiKey={diagnostics.maskedGeminiKey}
           bflConfigured={diagnostics.bflConfigured}
           bflKey={diagnostics.bflKey}
-          scheme={diagnostics.scheme}
+          scheme={Array.isArray(diagnostics.scheme) ? diagnostics.scheme[0] : diagnostics.scheme}
           schemaHealthError={schemaHealthError}
           environmentWarnings={diagnostics.environmentWarnings}
           connectionStatus={diagnostics.connectionStatus}

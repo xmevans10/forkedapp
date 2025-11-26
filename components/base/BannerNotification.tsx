@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useRef } from 'react';
 import { View, TouchableOpacity, Animated, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
@@ -22,7 +22,7 @@ export function BannerNotification({
   visible,
 }: BannerNotificationProps) {
   const { colors } = useTheme();
-  const slideAnim = React.useRef(new Animated.Value(-100)).current;
+  const slideAnim = useRef(new Animated.Value(-100)).current;
 
   const handleDismiss = useCallback(() => {
     Animated.timing(slideAnim, {
@@ -60,6 +60,8 @@ export function BannerNotification({
         useNativeDriver: true,
       }).start();
     }
+
+    return undefined;
   }, [visible, duration, type, slideAnim, handleDismiss]);
 
   const getBackgroundColor = () => {
@@ -162,4 +164,3 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
 });
-

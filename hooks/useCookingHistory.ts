@@ -7,6 +7,7 @@ import { fetchRemoteCompletionHistory } from '@services/cookingHistory';
 import { getUserRecipeReviews } from '@services/reviewService';
 import type { CompletionHistoryItem } from '@stores/recipe/slices/cookingModeSlice';
 import type { Review } from '../types/database';
+import { isValidUUID } from '@utils';
 
 const REMOTE_PAGE_SIZE = 100;
 
@@ -154,13 +155,18 @@ export function useCookingHistory(): UseCookingHistoryReturn {
     }));
   }, [groupedHistory]);
 
-  // Get unique recipe IDs from current grouped history
-  const recipeIds = useMemo(() => {
-    const ids = new Set<string>();
+  // Track recipe metadata (session id → db id + cached name)
+  const recipeMetaMap = useMemo(() => {
+    const map = new Map<string, { dbId: string | null; name?: string | null }>();
     groupedHistory.forEach(items => {
-      items.forEach(item => ids.add(item.recipeId));
+      items.forEach(item => {
+        const existing = map.get(item.recipeId);
+        const dbId = item.recipeDbId ?? existing?.dbId ?? (isValidUUID(item.recipeId) ? item.recipeId : null);
+        const name = item.recipeName ?? existing?.name ?? null;
+        map.set(item.recipeId, { dbId, name });
+      });
     });
-    return Array.from(ids);
+    return map;
   }, [groupedHistory]);
 
   // Fetch remote history when user changes
@@ -183,26 +189,34 @@ export function useCookingHistory(): UseCookingHistoryReturn {
   // Fetch recipe info for missing recipe IDs
   useEffect(() => {
     const fetchMissingRecipes = async () => {
-      const missingIds = recipeIds.filter(id => !recipeInfo.has(id));
+      const fetchPlan = new Map<string, string[]>();
 
-      if (missingIds.length === 0) return;
+      recipeMetaMap.forEach((meta, sessionId) => {
+        if (!recipeInfo.has(sessionId) && meta.dbId && isValidUUID(meta.dbId)) {
+          const existing = fetchPlan.get(meta.dbId) || [];
+          existing.push(sessionId);
+          fetchPlan.set(meta.dbId, existing);
+        }
+      });
+
+      if (fetchPlan.size === 0) return;
 
       setIsLoading(true);
 
       try {
-        // Fetch recipe titles
-        const fetchPromises = missingIds.map(async (recipeId) => {
+        const dbIds = Array.from(fetchPlan.keys());
+        const fetchPromises = dbIds.map(async (dbId) => {
           try {
-            const recipe = await getRecipeById(recipeId);
+            const recipe = await getRecipeById(dbId);
             return {
-              id: recipeId,
+              dbId,
               title: recipe?.title || 'Unknown Recipe',
               isLoading: false,
             };
           } catch (error) {
-            console.error(`Failed to fetch recipe ${recipeId}:`, error);
+            console.error(`Failed to fetch recipe ${dbId}:`, error);
             return {
-              id: recipeId,
+              dbId,
               title: 'Unknown Recipe',
               isLoading: false,
             };
@@ -211,8 +225,7 @@ export function useCookingHistory(): UseCookingHistoryReturn {
 
         const results = await Promise.all(fetchPromises);
 
-        // Fetch user reviews for these recipes
-        const { data: reviewsMap, error: reviewError } = await getUserRecipeReviews(missingIds);
+        const { data: reviewsMap, error: reviewError } = await getUserRecipeReviews(dbIds);
         if (reviewError) {
           console.error('Failed to fetch user reviews:', reviewError);
         }
@@ -220,8 +233,11 @@ export function useCookingHistory(): UseCookingHistoryReturn {
         setRecipeInfo(prev => {
           const next = new Map(prev);
           results.forEach(info => {
-            const review = reviewsMap?.get(info.id) || null;
-            next.set(info.id, { ...info, review });
+            const sessionIds = fetchPlan.get(info.dbId) || [];
+            sessionIds.forEach(sessionId => {
+              const review = reviewsMap?.get(info.dbId) || null;
+              next.set(sessionId, { id: sessionId, title: info.title, isLoading: false, review });
+            });
           });
           return next;
         });
@@ -233,7 +249,24 @@ export function useCookingHistory(): UseCookingHistoryReturn {
     }
 
     fetchMissingRecipes();
-  }, [recipeIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [recipeMetaMap, recipeInfo]);
+
+  // Seed recipe info with any locally stored names to avoid showing "Unknown"
+  useEffect(() => {
+    setRecipeInfo(prev => {
+      const next = new Map(prev);
+      recipeMetaMap.forEach((meta, sessionId) => {
+        if (meta.name && !next.has(sessionId)) {
+          next.set(sessionId, {
+            id: sessionId,
+            title: meta.name,
+            isLoading: false,
+          });
+        }
+      });
+      return next;
+    });
+  }, [recipeMetaMap]);
 
 
   // Clear history handler

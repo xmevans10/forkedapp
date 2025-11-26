@@ -9,8 +9,8 @@ import { useRecipeStore } from '@stores';
 import { useAuthStore } from '@stores/authStore';
 import { createRecipe } from '@services/recipes';
 import { RECIPE_STYLES, DIETARY_TAGS, type GeneratedRecipe } from '@services/recipeGeneration';
-import type { RecipeInsert } from '@types/database';
-import { MEAL_TYPES, SPICE_LEVELS, COURSE_TYPES } from '@types/database';
+import type { RecipeInsert } from '@types';
+import { MEAL_TYPES, SPICE_LEVELS, COURSE_TYPES } from '@types';
 
 export default function RecipePreviewScreen() {
   const { colors } = useTheme();
@@ -155,6 +155,7 @@ export default function RecipePreviewScreen() {
         })),
         style: style,
         dietary_tags: selectedTags,
+        difficulty: recipe.difficulty ?? 'medium',
         prep_time: recipe.prepTime,
         cook_time: recipe.cookTime,
         servings: recipe.servings,
@@ -566,4 +567,3 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(168,197,168,0.15)',
   },
 });
-

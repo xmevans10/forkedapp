@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { getUserRecipes, getSavedRecipes } from '@services/recipes';
+import { getSavedRecipes } from '@services/recipes';
 import { supabase } from '@services/supabase';
 import { useDrafts } from './useDrafts';
 import { useRecipeCounts } from './useRecipeCounts';
@@ -129,4 +129,3 @@ export function useCookbookData(userId?: string): UseCookbookDataReturn {
     refetch,
   };
 }
-

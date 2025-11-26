@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import { useRef } from 'react';
 import {
   View,
   TouchableOpacity,
@@ -339,4 +339,3 @@ const styles = StyleSheet.create({
     backgroundColor: 'white',
   },
 });
-

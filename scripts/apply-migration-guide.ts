@@ -1,5 +1,4 @@
 
-import { createClient } from '@supabase/supabase-js';
 import * as dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
@@ -16,14 +15,6 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
     process.exit(1);
 }
 
-// Create Supabase admin client
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-    auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-    },
-});
-
 async function main() {
     console.log('🔄 Applying migration to add get_notifications RPC...');
 
@@ -35,7 +26,7 @@ async function main() {
     }
 
     const sql = fs.readFileSync(migrationPath, 'utf8');
-    console.log('📄 Read SQL migration file');
+    console.log(`📄 Read SQL migration file (${sql.length} bytes)`);
 
     // We can't execute raw SQL directly via the JS client unless we use the pg library or a specific RPC if available.
     // However, since we are in a local environment, we might be able to use the postgres connection string if available.

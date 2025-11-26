@@ -6,15 +6,11 @@ import { useTheme } from '@contexts';
 interface RecipeHeaderProps {
   imageUrl?: string;
   onBackPress: () => void;
-  onActionMenuPress: () => void;
-  isOwner: boolean;
 }
 
 export function RecipeHeader({
   imageUrl,
   onBackPress,
-  onActionMenuPress,
-  isOwner,
 }: RecipeHeaderProps) {
   const { colors } = useTheme();
 
@@ -66,31 +62,6 @@ export function RecipeHeader({
         <Ionicons name="arrow-back" size={20} color={colors.text} />
       </TouchableOpacity>
 
-      {/* Action Menu Button (owner only) */}
-      {isOwner && (
-        <TouchableOpacity
-          style={{
-            position: 'absolute',
-            top: 12,
-            right: 12,
-            width: 32,
-            height: 32,
-            borderRadius: 16,
-            backgroundColor: colors.background,
-            alignItems: 'center',
-            justifyContent: 'center',
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 1 },
-            shadowOpacity: 0.05,
-            shadowRadius: 2,
-            elevation: 2,
-          }}
-          onPress={onActionMenuPress}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
-        </TouchableOpacity>
-      )}
     </View>
   );
 }

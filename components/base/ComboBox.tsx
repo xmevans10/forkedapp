@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { View, TouchableOpacity, StyleSheet, Modal, TextInput as RNTextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
-import { Input } from './Input';
 import { useTheme } from '@contexts';
 
 export interface ComboBoxOption {

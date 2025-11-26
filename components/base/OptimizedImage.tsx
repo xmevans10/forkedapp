@@ -39,7 +39,7 @@ export const OptimizedImage = ({
   const [isRetrying, setIsRetrying] = useState(false);
 
   // Determine image source
-  const imageSource = source ? { uri: source } : null;
+  const imageSource: ImageProps['source'] | null = source ? { uri: source } : null;
 
   const handleRetry = async () => {
     if (retryCount >= maxRetries) return;
@@ -50,8 +50,9 @@ export const OptimizedImage = ({
     setRetryCount(prev => prev + 1);
     
     // Log retry attempt
-    logImageRetryClicked(source || '', retryCount + 1);
+    logImageRetryClicked(source || '', `attempt_${retryCount + 1}`);
     
+    const retryStart = Date.now();
     try {
       if (onRetry) {
         await onRetry();
@@ -60,12 +61,13 @@ export const OptimizedImage = ({
       // Simulate a brief delay to show retry state
       setTimeout(() => {
         setIsRetrying(false);
-        logImageRetrySuccess(source || '');
+        logImageRetrySuccess(source || '', Date.now() - retryStart);
       }, 500);
     } catch (error) {
       setIsRetrying(false);
       setHasError(true);
-      logImageRetryFailed(source || '', error instanceof Error ? error.message : 'Unknown error');
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      logImageRetryFailed(source || '', message, Date.now() - retryStart);
     }
   };
 
@@ -82,20 +84,22 @@ export const OptimizedImage = ({
     setRetryCount(0); // Reset retry count on successful load
   };
 
-  // If no source and no placeholder, show placeholder
-  if (!imageSource && !placeholder) {
+  if (!imageSource) {
     return (
-      <View 
+      <View
         style={[
           styles.container,
-          aspectRatio && { aspectRatio },
+          aspectRatio ? { aspectRatio } : undefined,
           { backgroundColor: colors.border },
-          style
+          style,
         ]}
       >
         {showPlaceholder && (
-          <View style={styles.placeholder}>
-            <ActivityIndicator size="small" color={colors.textSecondary} />
+          <View style={styles.errorContent}>
+            <Ionicons name="image-outline" size={32} color={colors.textSecondary} />
+            <Text size="sm" style={{ color: colors.textSecondary, marginTop: 8, textAlign: 'center' }}>
+              No image available
+            </Text>
           </View>
         )}
       </View>
@@ -103,9 +107,9 @@ export const OptimizedImage = ({
   }
 
   return (
-    <View style={[styles.container, aspectRatio && { aspectRatio }, style]}>
+    <View style={[styles.container, aspectRatio ? { aspectRatio } : undefined, style]}>
       <Image
-        source={imageSource!}
+        source={imageSource}
         placeholder={placeholder}
         contentFit="cover"
         transition={200}
@@ -187,6 +191,3 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
 });
-
-
-

@@ -3,7 +3,6 @@
  * Shows warnings for billing issues, quota exhaustion, and overage costs
  */
 
-import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { useTheme } from '@contexts';
 import { Text } from './Text';
@@ -51,12 +50,14 @@ export const QuotaBanner: React.FC<QuotaBannerProps> = ({
   const bannerType = isBillingBanner ? 'billing' : 'quota';
   const bannerColor = bannerType === 'billing' ? colors.error : '#f59e0b'; // Orange for quota warnings
 
+  const iconName: keyof typeof Ionicons.glyphMap = bannerType === 'billing' ? 'card' : 'warning-outline';
+
   if (compact) {
     // Compact version: just a small warning indicator
     return (
       <View style={[styles.compactContainer, { backgroundColor: bannerColor }]}>
         <Ionicons
-          name={bannerType === 'billing' ? 'card' : 'alert-triangle'}
+          name={iconName}
           size={14}
           color="white"
         />
@@ -72,7 +73,7 @@ export const QuotaBanner: React.FC<QuotaBannerProps> = ({
       <View style={styles.content}>
         <View style={styles.iconContainer}>
           <Ionicons
-            name={bannerType === 'billing' ? 'card' : 'alert-triangle'}
+            name={iconName}
             size={20}
             color={bannerColor}
           />

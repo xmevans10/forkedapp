@@ -17,6 +17,7 @@ import { validateSubscriptionForFeature, isUnlimited } from "../_shared/subscrip
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
 if (!GEMINI_API_KEY) {
   throw new Error("GEMINI_API_KEY not configured");
@@ -27,6 +28,15 @@ let circuitBreakerFailures = 0;
 let circuitBreakerLastFailure = 0;
 const CIRCUIT_BREAKER_THRESHOLD = 5;
 const CIRCUIT_BREAKER_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+
+// In-memory entitlement cache (5-minute TTL)
+interface CachedContext {
+  data: any;
+  expiresAt: number;
+}
+
+const contextCache = new Map<string, CachedContext>();
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 // Usage log buffer for fallback when DB writes fail
 interface UsageLogEntry {
@@ -121,67 +131,62 @@ function hashUserId(userId: string): string {
   return "uid_" + Math.abs(hash).toString(36).substring(0, 8);
 }
 
-async function checkRateLimit(
-  supabase: any,
+/**
+ * Get unified generation context with caching
+ * Replaces sequential calls to validateSubscription, checkRateLimit, and check_and_consume_usage
+ */
+async function getGenerationContext(
   userId: string,
-  limitsPerMinute: number
-): Promise<boolean> {
+  feature: string,
+  cost: number
+): Promise<any> {
+  const cacheKey = `${userId}:${feature}:${cost}`;
   const now = Date.now();
-  const windowStart = Math.floor(now / 60000); // 1-minute window
 
-  console.log(`[checkRateLimit] Checking rate limit for user ${hashUserId(userId)}`);
-
-  // Rate limit by user
-  const userScope = `user:${userId}:${windowStart}`;
-  console.log(`[checkRateLimit] User scope: ${userScope.replace(userId, hashUserId(userId))}`);
-
-  const { data: userLimit, error: userError } = await supabase
-    .from("rate_limits")
-    .select("*")
-    .eq("scope", userScope)
-    .single();
-
-  console.log(`[checkRateLimit] Rate limit query result: error=${!!userError}, data=${!!userLimit}, count=${userLimit?.count || 0}`);
-
-  if (userError) {
-    console.error(`[checkRateLimit] Rate limit query error:`, userError);
-    // Allow request if we can't check rate limit
-    return true;
+  // Check cache
+  const cached = contextCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    console.log(`[ai-generate-text] Using cached context for user ${hashUserId(userId)}`);
+    return cached.data;
   }
 
-  if (!userError && userLimit && userLimit.count >= limitsPerMinute) {
-    console.log(`[checkRateLimit] Rate limit exceeded: ${userLimit.count}/${limitsPerMinute}`);
-    return false;
+  // Create service-role client for RPC call
+  const supabaseService = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+  // Call unified RPC
+  console.log(`[ai-generate-text] Fetching fresh context for user ${hashUserId(userId)}`);
+  const { data, error } = await supabaseService.rpc('get_user_generation_context', {
+    p_user_id: userId,
+    p_feature: feature,
+    p_cost: cost,
+  });
+
+  if (error) {
+    console.error(`[ai-generate-text] Context fetch error:`, error);
+    throw new Error(`Failed to get generation context: ${error.message}`);
   }
 
-  console.log(`[checkRateLimit] Rate limit not exceeded, incrementing count`);
-
-  // Increment user rate limit
-  let updateError;
-  if (userLimit) {
-    const { error } = await supabase
-      .from("rate_limits")
-      .update({ count: userLimit.count + 1 })
-      .eq("scope", userScope);
-    updateError = error;
-  } else {
-    console.log(`[checkRateLimit] Creating new rate limit entry`);
-    const { error } = await supabase.from("rate_limits").insert({
-      scope: userScope,
-      "window": windowStart, // Quote window since it's a reserved keyword
-      count: 1,
-    });
-    updateError = error;
+  if (!data || data.length === 0) {
+    throw new Error('No generation context returned');
   }
 
-  if (updateError) {
-    console.error(`[checkRateLimit] Failed to update rate limit:`, updateError);
-    // Allow request if we can't update rate limit
-    return true;
+  const context = data[0];
+
+  // Cache the result
+  contextCache.set(cacheKey, {
+    data: context,
+    expiresAt: now + CACHE_TTL_MS,
+  });
+
+  // Limit cache size (keep last 1000 entries)
+  if (contextCache.size > 1000) {
+    const firstKey = contextCache.keys().next().value;
+    if (firstKey) {
+      contextCache.delete(firstKey);
+    }
   }
 
-  console.log(`[checkRateLimit] Rate limit check completed successfully`);
-  return true;
+  return context;
 }
 
 Deno.serve(async (req: Request) => {
@@ -268,101 +273,51 @@ Deno.serve(async (req: Request) => {
       return new Response("Missing payload", { status: 400 });
     }
 
-    // Rate limit check (10 requests per minute per user)
-    console.log(`[ai-generate-text] Checking rate limit`);
-    const rateLimitOk = await checkRateLimit(
-      supabase,
-      userId,
-      10
-    );
+    // Unified pre-check using cached context (replaces rate limit, subscription, and quota checks)
+    console.log(`[ai-generate-text] Performing unified pre-check`);
+    const context = await getGenerationContext(userId, feature, cost);
 
-    if (!rateLimitOk) {
-      console.log(`[ai-generate-text] Rate limit exceeded - returning 429`);
-      return new Response("Rate limit exceeded", { status: 429 });
+    console.log(`[ai-generate-text] Context check result: allowed=${context.allowed}, reason=${context.reason}`);
+
+    if (!context.allowed) {
+      // Handle different block reasons
+      const statusCode = context.reason === 'billing_delinquent' ? 402 :
+        context.reason === 'user_banned' ? 403 :
+          context.reason === 'rate_limited' ? 429 : 402;
+
+      const errorMessage = context.reason === 'billing_delinquent' ? 'Billing issue - please update payment method' :
+        context.reason === 'user_banned' ? 'Account suspended' :
+          context.reason === 'rate_limited' ? 'Rate limit exceeded' :
+            context.reason === 'quota_exceeded' ? 'Quota exhausted' : 'Generation not allowed';
+
+      console.log(`[ai-generate-text] Generation blocked: ${context.reason}`);
+
+      // Log block event
+      console.info(JSON.stringify({
+        ev: 'generation_blocked',
+        uid: hashUserId(userId),
+        feature,
+        reason: context.reason,
+        tier: context.tier,
+        timestamp: new Date().toISOString(),
+      }));
+
+      return new Response(JSON.stringify({
+        error: context.reason,
+        message: errorMessage,
+        context: {
+          tier: context.tier,
+          billing_status: context.billing_status,
+          recipes_remaining: context.recipes_remaining,
+          is_over_quota: context.is_over_quota,
+        },
+      }), {
+        status: statusCode,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
-    console.log(`[ai-generate-text] Rate limit check passed`);
 
-    // Validate subscription/entitlements for premium features
-    // All recipe generation requires premium subscription (except unlimited)
-    const isPremiumFeature = feature === "recipe_package";
-
-    // Track entitlement for quota information in response
-    let userEntitlement = null;
-
-    if (isPremiumFeature) {
-      console.log(`[ai-generate-text] Validating Premium subscription for feature: ${feature}`);
-      const { valid, entitlement } = await validateSubscriptionForFeature(userId, feature, 'premium');
-
-      if (!valid) {
-        console.log(`[ai-generate-text] Premium subscription validation failed`);
-        return new Response(JSON.stringify({ error: 'premium_subscription_required' }), {
-          status: 402,
-          headers: { 'Content-Type': 'application/json' }
-        });
-      }
-
-      console.log(`[ai-generate-text] Premium subscription validated - tier: ${entitlement?.tier}`);
-      userEntitlement = entitlement;
-    }
-
-    // Check and consume quota (skip for unlimited users)
-    let quotaResult: any = null;
-    if (userEntitlement && isUnlimited(userEntitlement.tier)) {
-      console.log(`[ai-generate-text] Unlimited tier - skipping quota check`);
-      quotaResult = {
-        ok: true,
-        feature: feature,
-        recipes_remaining: null,
-        images_remaining: null, // unified quota, so always null
-        exhausted: false,
-        period_end: userEntitlement.current_period_end
-      };
-    } else {
-      console.log(`[ai-generate-text] Checking and consuming quota: user=${hashUserId(userId)}, feature=${feature}, cost=${cost}`);
-      const { data, error: quotaError } = await supabase.rpc(
-        "check_and_consume_usage",
-        {
-          p_user_id: userId,
-          p_feature: feature,
-          p_cost: cost,
-          p_return_extended: true,
-        }
-      );
-
-      if (quotaError) {
-        console.error(`[ai-generate-text] Quota check error:`, quotaError);
-        return new Response(JSON.stringify({ error: "quota_check_failed" }), {
-          status: 500,
-          headers: { "Content-Type": "application/json" }
-        });
-      }
-
-      quotaResult = data;
-      console.log(`[ai-generate-text] Quota check result: ${JSON.stringify(quotaResult)}`);
-
-      if (!quotaResult.ok) {
-        console.log(`[ai-generate-text] Quota exhausted - returning 402`);
-
-        // Log quota block event
-        console.info(
-          JSON.stringify({
-            ev: "generation_blocked_quota",
-            uid: hashUserId(userId),
-            feature,
-            tier: userEntitlement?.tier || 'free',
-            timestamp: new Date().toISOString(),
-          })
-        );
-
-        return new Response(JSON.stringify({
-          error: "quota_exhausted",
-          feature: feature
-        }), {
-          status: 402,
-          headers: { "Content-Type": "application/json" }
-        });
-      }
-    }
+    console.log(`[ai-generate-text] Pre-check passed - tier: ${context.tier}`);
 
     // Call Gemini API with provider key
     console.log(`[ai-generate-text] Calling Gemini API`);
@@ -371,7 +326,7 @@ Deno.serve(async (req: Request) => {
 
     const response = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent?key=" +
-        GEMINI_API_KEY,
+      GEMINI_API_KEY,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -417,7 +372,7 @@ Deno.serve(async (req: Request) => {
           ev: "ai_text_generation_failed",
           uid: hashUserId(userId),
           feature,
-          tier: userEntitlement?.tier || 'free',
+          tier: context.tier,
           error_code: errorCode,
           provider_status: response.status,
           timestamp: new Date().toISOString(),
@@ -444,7 +399,7 @@ Deno.serve(async (req: Request) => {
         ev: "ai_text_generated",
         uid: hashUserId(userId),
         feature,
-        tier: userEntitlement?.tier || 'free',
+        tier: context.tier,
         model: 'gemini-2.0-flash-lite',
         tokens_consumed: payload?.contents?.[0]?.parts?.[0]?.text?.length || 0, // Estimate input tokens
         timestamp: new Date().toISOString(),
@@ -457,9 +412,9 @@ Deno.serve(async (req: Request) => {
         ev: "generation_succeeded_with_quota",
         uid: hashUserId(userId),
         feature,
-        tier: userEntitlement?.tier || 'free',
-        recipes_remaining: quotaResult.recipes_remaining,
-        images_remaining: quotaResult.images_remaining,
+        tier: context.tier,
+        recipes_remaining: context.recipes_remaining,
+        images_remaining: context.images_remaining,
         timestamp: new Date().toISOString(),
       })
     );
@@ -481,7 +436,7 @@ Deno.serve(async (req: Request) => {
           cost_usd: costEstimate,
           metadata: {
             feature,
-            tier: userEntitlement?.tier || 'free',
+            tier: context.tier,
             source: 'edge'
           },
           source: 'edge'
@@ -498,7 +453,7 @@ Deno.serve(async (req: Request) => {
           costUsd: costEstimate,
           metadata: {
             feature,
-            tier: userEntitlement?.tier || 'free',
+            tier: context.tier,
             source: 'edge',
             error: usageError.message
           },
@@ -519,7 +474,7 @@ Deno.serve(async (req: Request) => {
         costUsd: null,
         metadata: {
           feature,
-          tier: userEntitlement?.tier || 'free',
+          tier: context.tier,
           source: 'edge',
           error: usageLogError instanceof Error ? usageLogError.message : String(usageLogError)
         },
@@ -538,18 +493,18 @@ Deno.serve(async (req: Request) => {
     const responseData = {
       ...result,
       quota: {
-        tier: userEntitlement?.tier || 'free',
+        tier: context.tier,
         recipes: {
-          remaining: quotaResult.recipes_remaining,
-          limit: userEntitlement?.tier === 'unlimited' ? null : userEntitlement?.recipes_quota,
-          unlimited: userEntitlement?.tier === 'unlimited',
+          remaining: context.recipes_remaining,
+          limit: context.tier === 'pro' ? null : context.recipes_quota,
+          unlimited: context.tier === 'pro',
         },
         images: {
-          remaining: quotaResult.images_remaining,
-          limit: (userEntitlement?.tier === 'unlimited' || userEntitlement?.unlimited_images) ? null : userEntitlement?.images_quota,
-          unlimited: userEntitlement?.tier === 'unlimited' || userEntitlement?.unlimited_images,
+          remaining: context.images_remaining,
+          limit: context.tier === 'pro' ? null : context.images_quota,
+          unlimited: context.tier === 'pro',
         },
-        periodEnd: quotaResult.period_end,
+        periodEnd: context.period_end,
       }
     };
 

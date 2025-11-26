@@ -1,5 +1,6 @@
-import { useState, useMemo, useEffect } from 'react';
-import { View, ScrollView, Alert, RefreshControl } from 'react-native';
+import { useState, useMemo, useEffect, useCallback } from 'react';
+import { View, Alert, RefreshControl, ActivityIndicator } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
 import { EmptyState, SearchBar, Text } from '@components/base';
 import { BulkActionsBar } from './BulkActionsBar';
 import { SelectableRecipeCard } from './SelectableRecipeCard';
@@ -22,7 +23,10 @@ interface DraftsSectionEnhancedProps {
   refreshing?: boolean;
   onSelectionModeChange?: (isSelectionMode: boolean) => void;
   externalSelectionMode?: boolean;
-  onToggleSelectionMode?: () => void;
+  // Pagination props
+  isLoadingMore?: boolean;
+  hasMore?: boolean;
+  onLoadMore?: () => void;
 }
 
 export function DraftsSectionEnhanced({
@@ -37,14 +41,16 @@ export function DraftsSectionEnhanced({
   refreshing = false,
   onSelectionModeChange,
   externalSelectionMode,
-  onToggleSelectionMode,
+  isLoadingMore = false,
+  hasMore = false,
+  onLoadMore,
 }: DraftsSectionEnhancedProps) {
   const { colors } = useTheme();
   const { user } = useAuthStore();
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
-  const [filters, setFilters] = useState<DraftFilters>({
+  const [filters] = useState<DraftFilters>({
     searchQuery: '',
     dietaryTags: [],
     difficulty: [],
@@ -68,14 +74,6 @@ export function DraftsSectionEnhanced({
       setSelectedIds(new Set());
     }
   };
-
-  // Handle external toggle
-  useEffect(() => {
-    if (onToggleSelectionMode) {
-      // This will be called from parent via ref or callback
-      // For now, we'll handle it via the onToggleSelectionMode prop being called
-    }
-  }, [onToggleSelectionMode]);
 
   // Track filter changes
   useEffect(() => {
@@ -179,7 +177,7 @@ export function DraftsSectionEnhanced({
           comparison = (a.title || '').localeCompare(b.title || '');
           break;
         case 'difficulty':
-          const difficultyOrder = { easy: 0, medium: 1, hard: 2 };
+          const difficultyOrder: Record<string, number> = { easy: 0, medium: 1, hard: 2 };
           comparison = (difficultyOrder[a.difficulty || 'medium'] || 1) - (difficultyOrder[b.difficulty || 'medium'] || 1);
           break;
         case 'prepTime':
@@ -199,15 +197,17 @@ export function DraftsSectionEnhanced({
   }, [recipes, searchQuery, filters]);
 
   // Selection handlers
-  const handleToggleSelect = (recipeId: string) => {
-    const newSelected = new Set(selectedIds);
-    if (newSelected.has(recipeId)) {
-      newSelected.delete(recipeId);
-    } else {
-      newSelected.add(recipeId);
-    }
-    setSelectedIds(newSelected);
-  };
+  const handleToggleSelect = useCallback((recipeId: string) => {
+    setSelectedIds(prev => {
+      const newSelected = new Set(prev);
+      if (newSelected.has(recipeId)) {
+        newSelected.delete(recipeId);
+      } else {
+        newSelected.add(recipeId);
+      }
+      return newSelected;
+    });
+  }, []);
 
   const handleSelectAll = () => {
     setSelectedIds(new Set(filteredRecipes.map(r => r.id)));
@@ -217,7 +217,7 @@ export function DraftsSectionEnhanced({
     setSelectedIds(new Set());
   };
 
-  const handleLongPress = (recipeId: string) => {
+  const handleLongPress = useCallback((recipeId: string) => {
     if (!selectionMode) {
       // Enter selection mode and select the pressed card
       updateSelectionMode(true);
@@ -234,7 +234,7 @@ export function DraftsSectionEnhanced({
         },
       });
     }
-  };
+  }, [selectionMode, user?.id, filteredRecipes.length]);
 
   const handleBulkDelete = () => {
     const count = selectedIds.size;
@@ -299,6 +299,53 @@ export function DraftsSectionEnhanced({
 
   const isAllSelected = selectedIds.size === filteredRecipes.length && filteredRecipes.length > 0;
 
+  // Handle end reached for pagination
+  const handleEndReached = useCallback(() => {
+    // Only load more if we're not searching (search is client-side on loaded data)
+    if (!searchQuery.trim() && onLoadMore) {
+      onLoadMore();
+    }
+  }, [searchQuery, onLoadMore]);
+
+  // Render item for FlashList
+  const renderItem = useCallback(({ item: recipe }: { item: Recipe }) => (
+    <View style={{ marginBottom: spacing.md }}>
+      <SelectableRecipeCard
+        recipe={recipe}
+        isSelected={selectedIds.has(recipe.id)}
+        onToggleSelect={handleToggleSelect}
+        onLongPress={() => handleLongPress(recipe.id)}
+        onRecipePress={onRecipePress}
+        onPublish={onPublish}
+        onDelete={onDelete}
+        onRemix={onRemix}
+        selectionMode={selectionMode}
+        context="drafts"
+      />
+    </View>
+  ), [selectedIds, selectionMode, handleToggleSelect, handleLongPress, onRecipePress, onPublish, onDelete, onRemix]);
+
+  // Footer component for loading state
+  const ListFooterComponent = useCallback(() => {
+    if (isLoadingMore) {
+      return (
+        <View style={{ paddingVertical: 16, alignItems: 'center' }}>
+          <ActivityIndicator size="small" color={colors.accentPrimary} />
+        </View>
+      );
+    }
+    if (!hasMore && filteredRecipes.length > 0 && !searchQuery.trim()) {
+      return (
+        <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+          <Text size="sm" style={{ color: colors.textSecondary }}>
+            that's all your drafts!
+          </Text>
+        </View>
+      );
+    }
+    return null;
+  }, [isLoadingMore, hasMore, filteredRecipes.length, searchQuery, colors]);
+
   // Empty states
   if (recipes.length === 0) {
     return (
@@ -307,6 +354,30 @@ export function DraftsSectionEnhanced({
           title="no drafts yet"
           description="generate a recipe to get started"
         />
+      </View>
+    );
+  }
+
+  // Empty search results
+  if (filteredRecipes.length === 0) {
+    return (
+      <View style={{ flex: 1 }}>
+        {/* Search Bar - Always visible */}
+        <View style={{ padding: 12 }}>
+          <SearchBar
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            onClear={() => setSearchQuery('')}
+            placeholder="search drafts..."
+            noMargin={true}
+          />
+        </View>
+        <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: spacing.lg }}>
+          <EmptyState
+            title="no matching drafts"
+            description="try adjusting your search or filters"
+          />
+        </View>
       </View>
     );
   }
@@ -320,14 +391,15 @@ export function DraftsSectionEnhanced({
           onChangeText={setSearchQuery}
           onClear={() => setSearchQuery('')}
           placeholder="search drafts..."
-          translucent={true}
           noMargin={true}
         />
       </View>
 
-      {/* Recipe List */}
-      <ScrollView
-        style={{ flex: 1 }}
+      {/* Recipe List - FlashList for virtualization */}
+      <FlashList
+        data={filteredRecipes}
+        renderItem={renderItem}
+        keyExtractor={(item) => item.id}
         contentContainerStyle={{ paddingTop: 8, paddingBottom: selectionMode ? 160 : 80 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -340,32 +412,11 @@ export function DraftsSectionEnhanced({
             />
           ) : undefined
         }
-      >
-        {filteredRecipes.length === 0 ? (
-          <View style={{ paddingVertical: spacing.xl }}>
-            <EmptyState
-              title="no matching drafts"
-              description="try adjusting your search or filters"
-            />
-          </View>
-        ) : (
-          filteredRecipes.map((recipe, index) => (
-            <View key={recipe.id} style={{ marginBottom: index < filteredRecipes.length - 1 ? spacing.md : 0 }}>
-              <SelectableRecipeCard
-                recipe={recipe}
-                isSelected={selectedIds.has(recipe.id)}
-                onToggleSelect={handleToggleSelect}
-                onLongPress={() => handleLongPress(recipe.id)}
-                onRecipePress={onRecipePress}
-                onPublish={onPublish}
-                onDelete={onDelete}
-                onRemix={onRemix}
-                selectionMode={selectionMode}
-              />
-            </View>
-          ))
-        )}
-      </ScrollView>
+        onEndReached={handleEndReached}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={ListFooterComponent}
+        extraData={{ selectedIds: Array.from(selectedIds), selectionMode }}
+      />
 
       {/* Bulk Actions Bar */}
       {selectionMode && (
@@ -382,4 +433,3 @@ export function DraftsSectionEnhanced({
     </View>
   );
 }
-

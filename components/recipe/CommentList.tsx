@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import {
   View,
   ScrollView,
@@ -12,7 +12,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, EmptyState, Avatar } from '@components/base';
 import { useTheme } from '@contexts';
-import type { CommentWithAuthor } from '@types/database';
+import type { CommentWithAuthor } from '@types';
 import { likeComment, unlikeComment, updateComment } from '@services/comments';
 
 export interface CommentListProps {
@@ -24,18 +24,8 @@ export interface CommentListProps {
   onDelete: (commentId: string) => Promise<void>;
   /** Handler for creating a reply */
   onReply?: (parentCommentId: string, username: string) => void;
-  /** Handler for loading more comments */
-  onLoadMore?: () => void;
-  /** Whether more comments are available */
-  hasMore?: boolean;
   /** Whether initial load is happening */
   isLoading?: boolean;
-  /** Whether more comments are being loaded */
-  isLoadingMore?: boolean;
-  /** Handler for refreshing comments */
-  onRefresh?: () => void;
-  /** Whether refresh is in progress */
-  isRefreshing?: boolean;
   /** Callback when mention is pressed (e.g., to close modal) */
   onMentionPress?: () => void;
   /** Optional callback when a comment is updated */
@@ -47,19 +37,13 @@ export const CommentList = ({
   currentUserId,
   onDelete,
   onReply,
-  onLoadMore,
-  hasMore = false,
   isLoading = false,
-  isLoadingMore = false,
-  onRefresh,
-  isRefreshing = false,
   onMentionPress,
   onUpdate,
 }: CommentListProps) => {
   const { colors } = useTheme();
   const router = useRouter();
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
   const [likeStates, setLikeStates] = useState<Record<string, boolean>>({});
   const [expandedReplies, setExpandedReplies] = useState<Set<string>>(new Set());
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
@@ -501,16 +485,6 @@ export const CommentList = ({
     );
   };
 
-  const renderFooter = () => {
-    if (!isLoadingMore) return null;
-
-    return (
-      <View style={styles.footerLoader}>
-        <ActivityIndicator size="small" color={colors.accentPrimary} />
-      </View>
-    );
-  };
-
   const renderEmpty = () => {
     if (isLoading) {
       return (
@@ -545,7 +519,6 @@ export const CommentList = ({
       showsVerticalScrollIndicator={false}
     >
       {comments.map((comment) => renderComment(comment))}
-      {renderFooter()}
     </ScrollView>
   );
 };

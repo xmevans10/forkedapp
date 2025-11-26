@@ -1,4 +1,3 @@
-import React from 'react';
 import { View, Pressable, Text as RNText } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -129,10 +128,10 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
         ? { prefix: '', actor: actorName, middle: ' commented on ', recipe: recipeTitle }
         : { prefix: '', actor: actorName, suffix: ' commented on your recipe' };
     }
-    return { prefix: message };
+    return { prefix: '', actor: actorName, suffix: ' sent you a notification' };
   };
 
-  const messageParts = getMessageParts();
+  const { prefix = '', actor = '', middle = '', recipe, suffix = '' } = getMessageParts();
 
   return (
     <Pressable
@@ -189,13 +188,13 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
             fontWeight: notification.is_read ? '400' : '600',
           }}
         >
-          {messageParts.prefix}
-          <RNText style={{ fontWeight: '700' }}>{messageParts.actor}</RNText>
-          {messageParts.middle}
-          {messageParts.recipe && (
-            <RNText style={{ fontWeight: '700' }}>{messageParts.recipe}</RNText>
+          {prefix}
+          <RNText style={{ fontWeight: '700' }}>{actor}</RNText>
+          {middle}
+          {recipe && (
+            <RNText style={{ fontWeight: '700' }}>{recipe}</RNText>
           )}
-          {messageParts.suffix}
+          {suffix}
         </RNText>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>

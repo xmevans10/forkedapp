@@ -9,8 +9,8 @@
 
 import { Platform } from 'react-native';
 import { supabase } from './supabase';
-import { FCM_SERVER_KEY, FEATURES } from '@constants/config';
-import { logPushNotificationPermission, logPushNotificationDelivery } from '@utils/telemetry';
+import { FEATURES } from '@constants/config';
+import { logPushNotificationPermission } from '@utils/telemetry';
 
 // Conditionally load expo-notifications to prevent crashes when native module is unavailable
 let Notifications: any = null;
@@ -298,7 +298,6 @@ export async function sendPushNotification(payload: PushNotificationPayload): Pr
       return false;
     }
 
-    const result = await response.json();
     return true;
   } catch (error) {
     console.error('Error sending push notification:', error);

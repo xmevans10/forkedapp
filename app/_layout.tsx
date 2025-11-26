@@ -1,5 +1,5 @@
 import '../global.css';
-import { Stack, useRouter, useSegments, usePathname, useGlobalSearchParams } from 'expo-router';
+import { Stack, useRouter, useSegments, useGlobalSearchParams } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts, DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
@@ -16,9 +16,8 @@ import { initializePushNotifications } from '@services/pushNotifications';
 import { logTelemetry } from '@utils/telemetry';
 import Constants from 'expo-constants';
 import { SuperwallProvider } from 'expo-superwall';
-import { StripeProvider } from '@stripe/stripe-react-native';
 import { shouldRequireBiometric, authenticateWithBiometric } from '@services/biometric';
-import { Alert } from 'react-native';
+
 import { log, logSafeUserId } from '@lib/logger';
 
 // Initialize Sentry error monitoring on app start
@@ -38,9 +37,16 @@ export default function RootLayout() {
 
   const { initialize, isInitialized, isAuthenticated, user, hasCompletedOnboarding } = useAuthStore();
   const segments = useSegments();
-  const pathname = usePathname();
   const router = useRouter();
   const globalSearchParams = useGlobalSearchParams();
+
+  // Track previous navigation state to avoid redundant logging
+  const prevNavStateRef = useRef<{
+    segments: string[];
+    isAuthenticated: boolean;
+    hasCompletedOnboarding: boolean;
+    forceOnboarding: boolean;
+  } | null>(null);
 
   // Check if force query parameter is present
   const forceOnboarding = globalSearchParams.force === 'true';
@@ -49,7 +55,6 @@ export default function RootLayout() {
   useEffect(() => {
     initialize();
   }, []);
-
 
   // Run migration when user is authenticated (one-shot per user per device)
   useEffect(() => {
@@ -86,9 +91,9 @@ export default function RootLayout() {
           userId: user?.id ? logSafeUserId(user.id) : undefined,
         });
         const { logTelemetry } = await import('@utils/telemetry');
-        logTelemetry('migration_error', { 
-          user_id: user.id, 
-          error: error instanceof Error ? error.message : String(error) 
+        logTelemetry('migration_error', {
+          user_id: user.id,
+          error: error instanceof Error ? error.message : String(error)
         });
       }
     }
@@ -130,7 +135,7 @@ export default function RootLayout() {
           try {
             const { syncSubscriptionStatus } = await import('@services/subscriptionState');
             await syncSubscriptionStatus(user.id);
-            logTelemetry('subscription_foreground_sync', { 
+            logTelemetry('subscription_foreground_sync', {
               user_id: user.id,
               time_since_last_sync_ms: lastSubscriptionSyncAt ? now - lastSubscriptionSyncAt : null
             });
@@ -148,7 +153,7 @@ export default function RootLayout() {
           if (requiresBiometric) {
             const biometricName = await import('@services/biometric').then(m => m.getBiometricName());
             const result = await authenticateWithBiometric(`Use ${await biometricName} to unlock Forked`);
-            
+
             if (!result.success) {
               // If biometric fails, sign out the user for security
               if (result.error && !result.error.includes('cancelled')) {
@@ -157,9 +162,9 @@ export default function RootLayout() {
                   userId: logSafeUserId(user.id),
                 });
                 useAuthStore.getState().signOut();
-                logTelemetry('biometric_auth_failed', { 
+                logTelemetry('biometric_auth_failed', {
                   user_id: user.id,
-                  error: result.error 
+                  error: result.error
                 });
               }
             } else {
@@ -196,73 +201,93 @@ export default function RootLayout() {
       return;
     }
 
-    // Check current route
-    const inAuthGroup = segments.includes('(tabs)');
-    const inAuthScreens = segments.includes('auth');
-    const inOnboarding = segments.includes('onboarding');
-    const inIndex = segments.includes('index');
-
-    // Allowed routes for authenticated users outside of tabs
-    const protectedRoutes = ['generating', 'recipe', 'recipe-preview', 'edit-profile', 'user', 'followers-following', 'searchresults', 'settings', 'cooking-history'];
-    const inProtectedRoute = segments.some(segment => protectedRoutes.includes(segment));
-
-    // Allow access to legal screens (terms/privacy) even when not authenticated
-    const inLegalScreen = segments.includes('settings') && (segments.includes('terms') || segments.includes('privacy'));
-
-    const shouldShowOnboarding = !hasCompletedOnboarding || forceOnboarding;
-
-    log.debug('navigation_check', {
-      segments: segments.join('/'),
+    // Check if navigation state has actually changed
+    const currentNavState = {
+      segments,
       isAuthenticated,
       hasCompletedOnboarding,
       forceOnboarding,
-      shouldShowOnboarding,
-      inOnboarding,
-      inAuthGroup,
-      inAuthScreens,
-      inIndex,
-      inProtectedRoute,
-      userId: user?.id ? logSafeUserId(user.id) : undefined,
-      isLoading: useAuthStore.getState().isLoading,
-    });
-    
-    // Log when isAuthenticated changes
-    if (isAuthenticated) {
-      log.debug('auth_state_true');
-    } else {
-      log.debug('auth_state_false');
-    }
+    };
 
-    // Navigation logic - simplified to prevent loops
-    if (isAuthenticated) {
-      log.debug('authenticated_navigation_check');
-      // Authenticated user logic
-      if (shouldShowOnboarding && !inOnboarding && !forceOnboarding) {
-        log.debug('redirect_authenticated_to_onboarding');
-        router.replace('/onboarding');
-      } else if (!shouldShowOnboarding && inOnboarding && !forceOnboarding) {
-        log.debug('redirect_authenticated_to_tabs_from_onboarding');
-        router.replace('/(tabs)');
-      } else if (inAuthScreens && !inProtectedRoute && !inLegalScreen) {
-        // If authenticated and on auth screens (including callback), redirect to tabs
-        log.debug('redirect_authenticated_away_from_auth', {
-          segments: segments.join('/'),
-          isAuthenticated,
-        });
-        router.replace('/(tabs)');
-      } else if (!inAuthGroup && !inProtectedRoute && !inLegalScreen && !inOnboarding && segments.length > 0) {
-        log.debug('redirect_authenticated_unknown_route');
-        router.replace('/(tabs)');
+    const hasNavStateChanged = !prevNavStateRef.current ||
+      prevNavStateRef.current.segments.join(',') !== segments.join(',') ||
+      prevNavStateRef.current.isAuthenticated !== isAuthenticated ||
+      prevNavStateRef.current.hasCompletedOnboarding !== hasCompletedOnboarding ||
+      prevNavStateRef.current.forceOnboarding !== forceOnboarding;
+
+    // Update ref with current state
+    prevNavStateRef.current = currentNavState;
+
+    // Only log if navigation state actually changed
+    if (hasNavStateChanged) {
+      // Check current route
+      const inAuthGroup = segments.includes('(tabs)');
+      const inAuthScreens = segments.includes('auth');
+      const inOnboarding = segments.includes('onboarding');
+      const inIndex = segments.includes('index');
+
+      // Allowed routes for authenticated users outside of tabs
+      const protectedRoutes = ['generating', 'recipe', 'recipe-preview', 'edit-profile', 'user', 'followers-following', 'searchresults', 'settings', 'cooking-history'];
+      const inProtectedRoute = segments.some(segment => protectedRoutes.includes(segment));
+
+      // Allow access to legal screens (terms/privacy) even when not authenticated
+      const inLegalScreen = segments.includes('settings') && (segments.includes('terms') || segments.includes('privacy'));
+
+      const shouldShowOnboarding = !hasCompletedOnboarding || forceOnboarding;
+
+      log.debug('navigation_check', {
+        segments: segments.join('/'),
+        isAuthenticated,
+        hasCompletedOnboarding,
+        forceOnboarding,
+        shouldShowOnboarding,
+        inOnboarding,
+        inAuthGroup,
+        inAuthScreens,
+        inIndex,
+        inProtectedRoute,
+        userId: user?.id ? logSafeUserId(user.id) : undefined,
+        isLoading: useAuthStore.getState().isLoading,
+      });
+
+      // Log when isAuthenticated changes
+      if (isAuthenticated) {
+        log.debug('auth_state_true');
+      } else {
+        log.debug('auth_state_false');
       }
-    } else {
-      log.debug('unauthenticated_navigation_check');
-      // Unauthenticated user logic
-      if (shouldShowOnboarding && !inOnboarding) {
-        log.debug('redirect_unauthenticated_to_onboarding');
-        router.replace('/onboarding');
-      } else if (!shouldShowOnboarding && !inAuthScreens && !inLegalScreen) {
-        log.debug('redirect_unauthenticated_to_auth');
-        router.replace('/auth');
+
+      // Navigation logic - simplified to prevent loops
+      if (isAuthenticated) {
+        log.debug('authenticated_navigation_check');
+        // Authenticated user logic
+        if (shouldShowOnboarding && !inOnboarding && !forceOnboarding) {
+          log.debug('redirect_authenticated_to_onboarding');
+          router.replace('/onboarding');
+        } else if (!shouldShowOnboarding && inOnboarding && !forceOnboarding) {
+          log.debug('redirect_authenticated_to_tabs_from_onboarding');
+          router.replace('/(tabs)');
+        } else if (inAuthScreens && !inProtectedRoute && !inLegalScreen) {
+          // If authenticated and on auth screens (including callback), redirect to tabs
+          log.debug('redirect_authenticated_away_from_auth', {
+            segments: segments.join('/'),
+            isAuthenticated,
+          });
+          router.replace('/(tabs)');
+        } else if (!inAuthGroup && !inProtectedRoute && !inLegalScreen && !inOnboarding && segments.length > 0) {
+          log.debug('redirect_authenticated_unknown_route');
+          router.replace('/(tabs)');
+        }
+      } else {
+        log.debug('unauthenticated_navigation_check');
+        // Unauthenticated user logic
+        if (shouldShowOnboarding && !inOnboarding) {
+          log.debug('redirect_unauthenticated_to_onboarding');
+          router.replace('/onboarding');
+        } else if (!shouldShowOnboarding && !inAuthScreens && !inLegalScreen) {
+          log.debug('redirect_unauthenticated_to_auth');
+          router.replace('/auth');
+        }
       }
     }
   }, [isAuthenticated, hasCompletedOnboarding, segments, isInitialized, forceOnboarding, globalSearchParams, user?.id]);
@@ -281,46 +306,43 @@ export default function RootLayout() {
       log.warn('[RootLayout] WARNING: EXPO_PUBLIC_SUPERWALL_API_KEY is not configured. Paywalls will not function.');
     }
 
+    console.log(`[PAYWALL_DEBUG] Superwall API key configured: ${!!superwallKey}`);
+
     return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SuperwallProvider
-        apiKeys={{
-          ios: superwallKey || '',
-          android: superwallKey || '',
-        }}
-      >
-        <StripeProvider
-          publishableKey={Constants.expoConfig?.extra?.stripe?.publishableKey || ''}
-          urlScheme="forked"
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SuperwallProvider
+          apiKeys={{
+            ios: superwallKey || '',
+            android: superwallKey || '',
+          }}
         >
           <ThemeProvider>
-              <SafeAreaProvider>
-                <SuperwallIdentityBridge />
-                <Stack
-                  screenOptions={{
-                    headerShown: false,
-                  }}
-                >
-                  <Stack.Screen name="auth" options={{ headerShown: false }} />
-                  <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
-                  <Stack.Screen name="onboarding/index" options={{ headerShown: false }} />
-                  <Stack.Screen name="generating" options={{ headerShown: false }} />
-                  <Stack.Screen name="recipe-preview" options={{ headerShown: false }} />
-                  <Stack.Screen name="recipe/[id]" options={{ headerShown: false }} />
-                  <Stack.Screen name="settings" options={{ headerShown: false }} />
-                  <Stack.Screen name="searchresults" options={{ headerShown: false }} />
-                  <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
-                  <Stack.Screen name="user/[username]" options={{ headerShown: false }} />
-                  <Stack.Screen name="followers-following/[userId]" options={{ headerShown: false }} />
-                  <Stack.Screen name="diagnostics" options={{ headerShown: false }} />
-                  <Stack.Screen name="reset-password" options={{ headerShown: false }} />
-                  <Stack.Screen name="index" options={{ headerShown: false }} />
-                </Stack>
-              </SafeAreaProvider>
+            <SafeAreaProvider>
+              <SuperwallIdentityBridge />
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                }}
+              >
+                <Stack.Screen name="auth" options={{ headerShown: false }} />
+                <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
+                <Stack.Screen name="onboarding/index" options={{ headerShown: false }} />
+                <Stack.Screen name="generating" options={{ headerShown: false }} />
+                <Stack.Screen name="recipe-preview" options={{ headerShown: false }} />
+                <Stack.Screen name="recipe/[id]" options={{ headerShown: false }} />
+                <Stack.Screen name="settings" options={{ headerShown: false }} />
+                <Stack.Screen name="searchresults" options={{ headerShown: false }} />
+                <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
+                <Stack.Screen name="user/[username]" options={{ headerShown: false }} />
+                <Stack.Screen name="followers-following/[userId]" options={{ headerShown: false }} />
+                <Stack.Screen name="diagnostics" options={{ headerShown: false }} />
+                <Stack.Screen name="reset-password" options={{ headerShown: false }} />
+                <Stack.Screen name="index" options={{ headerShown: false }} />
+              </Stack>
+            </SafeAreaProvider>
           </ThemeProvider>
-        </StripeProvider>
-      </SuperwallProvider>
-    </GestureHandlerRootView>
+        </SuperwallProvider>
+      </GestureHandlerRootView>
     );
   };
 

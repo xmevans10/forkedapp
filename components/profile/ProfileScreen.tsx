@@ -1,6 +1,6 @@
 
 import { useState, useCallback, useRef } from 'react';
-import { View, TouchableOpacity, RefreshControl, Animated, Share, Platform, ImageBackground, ActivityIndicator } from 'react-native';
+import { View, TouchableOpacity, RefreshControl, Animated, ImageBackground, Platform, Image as RNImage, ActivityIndicator } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -8,11 +8,18 @@ import { router } from 'expo-router';
 import { Text, Avatar, Skeleton, ErrorState } from '@components/base';
 import { RecipeCard } from '@components/recipe';
 import { ProfileSections, type ProfileSection } from './ProfileSections';
+import { ProfileCommentCard } from './ProfileCommentCard';
+import { ProfileCTA } from './ProfileCTA';
+import { ProfileShareSheet } from './ProfileShareSheet';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
+import { RecipeAnalytics } from '@utils/analytics';
+import { BOT_IDS } from '@constants/botConfig';
 import type { User, UserStats } from '@types';
 
 const BANNER_PATTERN_SOURCE = require('../../715f4d0d-32c4-44e6-9217-e389e79e4040.png');
+const FORKED_LOGO_SOURCE = require('../../assets/logo.png');
+const BOT_AVATAR_SOURCE = require('../../ChatGPT Image Oct 31, 2025, 04_05_01 PM.png');
 
 interface CookingStats {
   totalCookedRecipes: number;
@@ -37,6 +44,7 @@ interface ProfileScreenProps {
   showShareButton?: boolean;
   showSettingsButton?: boolean;
   showUpgradeButton?: boolean;
+  upgradeButtonLoading?: boolean;
   onUpgradePress?: () => void;
   recipesScale: Animated.Value;
   followersScale: Animated.Value;
@@ -71,6 +79,7 @@ export function ProfileScreen({
   showShareButton = true,
   showSettingsButton = false,
   showUpgradeButton = false,
+  upgradeButtonLoading = false,
   onUpgradePress,
   recipesScale,
   followersScale,
@@ -89,7 +98,11 @@ export function ProfileScreen({
 }: ProfileScreenProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const [isShareLoading, setIsShareLoading] = useState(false);
+  const [isShareLoading] = useState(false);
+  const [showShareSheet, setShowShareSheet] = useState(false);
+
+  // Check if user is a bot
+  const isBot = profileUser ? Object.values(BOT_IDS).includes(profileUser.id) : false;
 
   // Button animations
   const upgradeButtonScale = useRef(new Animated.Value(1)).current;
@@ -150,38 +163,46 @@ export function ProfileScreen({
     }).start();
   };
 
-  const handleShareProfile = async () => {
+  const handleShareProfile = () => {
     if (!profileUser?.username) return;
-    try {
-      setIsShareLoading(true);
-      const shareText = `Check out ${profileUser?.display_name || profileUser?.username} 's recipes on Forked! They have ${stats?.recipes_count || 0} amazing recipes.`;
-      const shareUrl = `https://forked.app/user/${profileUser.username}`;
+    RecipeAnalytics.trackShareProfile(profileUser.username);
+    setShowShareSheet(true);
+  };
 
-      if (Platform.OS === 'ios') {
-        // iOS: Use url parameter for native link sharing with preview
-        await Share.share({
-          url: shareUrl,
-          message: shareText,
-        });
-      } else {
-        // Android: Use message and title (Android doesn't support url parameter)
-        await Share.share({
-          message: `${shareText}\n\n${shareUrl}`,
-          title: `Share ${profileUser?.display_name || profileUser?.username}'s Profile`,
-        });
-      }
-    } catch (error) {
-      console.error('Error sharing profile:', error);
-    } finally {
-      setIsShareLoading(false);
-    }
+  const getShareContent = () => {
+    if (!profileUser?.username) return { shareText: '', shareUrl: '' };
+    const shareText = `Check out ${profileUser?.display_name || profileUser?.username}'s recipes on Forked! They have ${stats?.recipes_count || 0} amazing recipes.`;
+    const shareUrl = `https://forked.app/user/${profileUser.username}`;
+    return { shareText, shareUrl };
   };
 
   const handleBannerPress = () => {
     router.push('/edit-profile');
   };
 
-  const renderRecipeItem = useCallback(({ item: recipe }: { item: any }) => {
+  const renderRecipeItem = useCallback(({ item: recipe, index }: { item: any; index: number }) => {
+    // For comments section, render ProfileCommentCard
+    if (activeSection === 'comments' && recipe.comment_id) {
+      return (
+        <View style={{ marginBottom: index < sectionItems.length - 1 ? 0 : 0 }}>
+          <ProfileCommentCard
+            comment={{
+              id: recipe.comment_id,
+              recipe_id: recipe.id,
+              comment_text: recipe.comment_text,
+              comment_created_at: recipe.comment_created_at,
+              title: recipe.title,
+              image_url: recipe.image_url,
+              author_username: recipe.author_username,
+              author_display_name: recipe.author_display_name,
+              author_avatar_url: recipe.author_avatar_url,
+            }}
+          />
+        </View>
+      );
+    }
+
+    // For other sections, render RecipeCard
     // Use profileUser as fallback for author data since recipes on a profile are authored by that user
     const authorName = recipe.author_display_name || recipe.author_username || profileUser?.display_name || profileUser?.username || 'Unknown';
     const authorUsername = recipe.author_username || profileUser?.username || 'unknown';
@@ -206,7 +227,7 @@ export function ProfileScreen({
     };
 
     return (
-      <View style={{ paddingHorizontal: SPACING_SM, paddingVertical: SPACING_SM }}>
+      <View style={{ marginBottom: index < sectionItems.length - 1 ? 16 : 0 }}>
         <RecipeCard
           recipe={transformedRecipe}
           onPress={() => onRecipePress(recipe)}
@@ -214,7 +235,7 @@ export function ProfileScreen({
         />
       </View>
     );
-  }, [onRecipePress, profileUser]);
+  }, [onRecipePress, profileUser, sectionItems.length, activeSection]);
 
   if (isLoading) {
     return (
@@ -274,60 +295,87 @@ export function ProfileScreen({
   }
 
   const COVER_HEIGHT = 200;
-  const AVATAR_SIZE = 96;
+  const AVATAR_SIZE = 77; // Reduced by ~20% from 96
   const AVATAR_OVERLAP = AVATAR_SIZE / 2; // 50% overlap
   const SPACING = 16;
   const SPACING_SM = 12;
+  const HORIZONTAL_PADDING = 20; // Consistent padding from edges
 
-  const BannerContent = () => (
-    <>
-      {/* Cover Image */}
-      {profileUser.cover_url ? (
-        <Image
-          source={{ uri: profileUser.cover_url }}
-          style={{ width: '100%', height: '100%' }}
-          contentFit="cover"
-        />
-      ) : (
-        <ImageBackground
-          source={BANNER_PATTERN_SOURCE}
-          resizeMode={Platform.OS === 'android' ? 'cover' : 'repeat'}
-          style={{ width: '100%', height: '100%' }}
-          imageStyle={{ opacity: 0.33 }}
-        >
-          <View style={{
-            width: '100%',
-            height: '100%',
-            backgroundColor: colors.background,
-            opacity: 0.7,
-          }} />
-        </ImageBackground>
-      )}
-
-      {/* "Set Banner" CTA overlay when viewing own profile without banner */}
-      {isViewingOwnProfile && !profileUser.cover_url && (
-        <View
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            justifyContent: 'center',
-            alignItems: 'center',
-            zIndex: 15,
-          }}
-        >
-          <View style={{ alignItems: 'center', gap: 8 }}>
-            <Ionicons name="image-outline" size={40} color={colors.text} />
-            <Text size="lg" weight="semibold" style={{ color: colors.text }}>
-              Set Banner
-            </Text>
-          </View>
+  const BannerContent = () => {
+    // For bots, show Forked logo as banner
+    if (isBot) {
+      return (
+        <View style={{
+          width: '100%',
+          height: '100%',
+          backgroundColor: colors.background,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+          <Image
+            source={FORKED_LOGO_SOURCE}
+            style={{
+              width: 200,
+              height: 200,
+              resizeMode: 'contain',
+            }}
+            contentFit="contain"
+          />
         </View>
-      )}
-    </>
-  );
+      );
+    }
+
+    // For regular users, show normal banner
+    return (
+      <>
+        {/* Cover Image */}
+        {profileUser.cover_url ? (
+          <Image
+            source={{ uri: profileUser.cover_url }}
+            style={{ width: '100%', height: '100%' }}
+            contentFit="cover"
+          />
+        ) : (
+          <ImageBackground
+            source={BANNER_PATTERN_SOURCE}
+            resizeMode={Platform.OS === 'android' ? 'cover' : 'repeat'}
+            style={{ width: '100%', height: '100%' }}
+            imageStyle={{ opacity: 0.2 }}
+          >
+            <View style={{
+              width: '100%',
+              height: '100%',
+              backgroundColor: colors.background,
+              opacity: 0.85, // Increased opacity to subdue pattern more
+            }} />
+          </ImageBackground>
+        )}
+
+        {/* "Set Banner" CTA overlay when viewing own profile without banner */}
+        {isViewingOwnProfile && !profileUser.cover_url && (
+          <View
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              justifyContent: 'center',
+              alignItems: 'center',
+              zIndex: 15,
+            }}
+          >
+            <View style={{ alignItems: 'center', gap: 8 }}>
+              <Ionicons name="image-outline" size={40} color={colors.text} />
+              <Text size="lg" weight="semibold" style={{ color: colors.text }}>
+                Set Banner
+              </Text>
+            </View>
+          </View>
+        )}
+      </>
+    );
+  };
 
   const renderHeader = () => (
     <View style={{ backgroundColor: colors.background }}>
@@ -385,12 +433,12 @@ export function ProfileScreen({
         <View style={{
           position: 'absolute',
           bottom: -AVATAR_OVERLAP / 2,
-          left: SPACING,
+          left: HORIZONTAL_PADDING,
           zIndex: 10,
         }}>
           <Avatar
             size="xl"
-            uri={profileUser.avatar_url}
+            uri={isBot ? RNImage.resolveAssetSource(BOT_AVATAR_SOURCE)?.uri || undefined : profileUser.avatar_url}
             fallbackText={profileUser.display_name || profileUser.username}
             showShadow
             showBorder
@@ -399,140 +447,225 @@ export function ProfileScreen({
         </View>
       </View>
 
-      {/* Spacer for avatar - matches bottom overlap amount */}
-      <View style={{ height: AVATAR_OVERLAP / 2 }} />
+      {/* Spacer for avatar - matches bottom overlap amount + extra space for name */}
+      <View style={{ height: AVATAR_OVERLAP / 2 + 5 }} />
 
-      {/* User Info Section */}
-      <View style={{ paddingHorizontal: SPACING, backgroundColor: colors.background, marginBottom: SPACING }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-          <Text size="xl" weight="bold" style={{ color: colors.text, flex: 1, marginRight: 12 }} numberOfLines={1}>
-            {profileUser.display_name || profileUser.username}
-          </Text>
+      {/* User Info Section - Grouped with stats */}
+      <View style={{ 
+        paddingHorizontal: HORIZONTAL_PADDING, 
+        backgroundColor: colors.background,
+        paddingTop: 4, // Small top padding for grouping
+      }}>
+        {/* Username, handle, and action buttons row */}
+        <View style={{ marginBottom: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 4, flexWrap: 'wrap' }}>
+            {/* Name */}
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text 
+                size="xl" 
+                weight="bold" 
+                style={{ color: colors.text }} 
+                numberOfLines={2}
+                accessible
+                accessibilityRole="text"
+                accessibilityLabel={`${profileUser.display_name || profileUser.username}, profile name`}
+              >
+                {profileUser.display_name || profileUser.username}
+              </Text>
+            </View>
 
-          {/* Settings, Share, and Follow Icons */}
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            {/* Follow Button (if not own profile) - inline with icons */}
+            {/* Follow and Share buttons inline with name (for other users) */}
             {!isViewingOwnProfile && (
-              <TouchableOpacity
-                onPress={onFollowToggle}
-                disabled={isFollowLoading}
-                style={{
-                  paddingVertical: 6,
-                  paddingHorizontal: 16,
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: isFollowing ? colors.brandPrimaryDark : colors.brandPrimaryDark,
-                  backgroundColor: isFollowing ? 'transparent' : `${colors.brandPrimaryDark}D9`,
-                  opacity: isFollowLoading ? 0.6 : 1,
-                  minWidth: 120,
-                }}
-                accessible
-                accessibilityRole="button"
-                accessibilityLabel={isFollowing ? 'following' : 'follow'}
-              >
-                {isFollowLoading ? (
-                  <ActivityIndicator size="small" color={isFollowing ? colors.brandPrimaryDark : colors.background} />
-                ) : (
-                  <Text
-                    size="xs"
-                    weight="semibold"
-                    style={{ color: isFollowing ? colors.brandPrimaryDark : colors.background }}
-                  >
-                    {isFollowing ? 'following' : 'follow'}
-                  </Text>
+              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                <ProfileCTA
+                  variant="primary"
+                  followState={isFollowLoading ? 'loading' : isFollowing ? 'following' : 'follow'}
+                  label={isFollowing ? 'following' : 'follow'}
+                  icon={isFollowing ? undefined : 'person-add-outline'}
+                  loading={isFollowLoading}
+                  onPress={onFollowToggle}
+                  accessibilityLabel={isFollowing ? 'unfollow user' : 'follow user'}
+                />
+                {showShareButton && (
+                  <Animated.View style={{ transform: [{ scale: shareButtonScale }] }}>
+                    <TouchableOpacity
+                      onPress={handleShareProfile}
+                      onPressIn={handleSharePressIn}
+                      onPressOut={handleSharePressOut}
+                      disabled={isShareLoading}
+                      style={{
+                        minHeight: 44,
+                        minWidth: 44,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        borderRadius: 22,
+                        opacity: isShareLoading ? 0.6 : 1,
+                      }}
+                      accessible
+                      accessibilityRole="button"
+                      accessibilityLabel="share profile"
+                    >
+                      <Ionicons name="share-outline" size={20} color={colors.text} />
+                    </TouchableOpacity>
+                  </Animated.View>
                 )}
-              </TouchableOpacity>
+              </View>
             )}
 
-            {showUpgradeButton && !!onUpgradePress && (
-              <TouchableOpacity
-                onPress={onUpgradePress}
-                onPressIn={handleUpgradePressIn}
-                onPressOut={handleUpgradePressOut}
-                style={{
-                  paddingVertical: 4,
-                  paddingHorizontal: 8,
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: colors.accentPrimary,
-                }}
-                accessible
-                accessibilityRole="button"
-                accessibilityLabel="upgrade to pro"
-              >
-                <Animated.View style={{ transform: [{ scale: upgradeButtonScale }] }}>
-                  <Text size="xs" weight="bold" style={{ color: colors.accentPrimary }}>
-                    upgrade
-                  </Text>
-                </Animated.View>
-              </TouchableOpacity>
-            )}
+            {/* Settings, Share, and Upgrade buttons (for own profile) */}
+            {isViewingOwnProfile && (
+              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                {showUpgradeButton && !!onUpgradePress && (
+                  <TouchableOpacity
+                    onPress={upgradeButtonLoading ? undefined : onUpgradePress}
+                    onPressIn={handleUpgradePressIn}
+                    onPressOut={handleUpgradePressOut}
+                    style={{
+                      paddingVertical: 4,
+                      paddingHorizontal: 8,
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: colors.accentPrimary,
+                      opacity: upgradeButtonLoading ? 0.6 : 1,
+                    }}
+                    accessible
+                    accessibilityRole="button"
+                    accessibilityLabel="upgrade to pro"
+                  >
+                    <Animated.View style={{ transform: [{ scale: upgradeButtonScale }] }}>
+                      {upgradeButtonLoading ? (
+                        <ActivityIndicator size="small" color={colors.accentPrimary} />
+                      ) : (
+                        <Text size="xs" weight="bold" style={{ color: colors.accentPrimary }}>
+                          upgrade
+                        </Text>
+                      )}
+                    </Animated.View>
+                  </TouchableOpacity>
+                )}
 
-            {showSettingsButton && isViewingOwnProfile && (
-              <Animated.View style={{ transform: [{ scale: settingsButtonScale }] }}>
-                <TouchableOpacity
-                  onPress={onSettingsPress}
-                  onPressIn={handleSettingsPressIn}
-                  onPressOut={handleSettingsPressOut}
-                  style={{
-                    minHeight: 44,
-                    minWidth: 44,
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    borderRadius: 22,
-                  }}
-                  accessible
-                  accessibilityRole="button"
-                  accessibilityLabel="settings"
-                >
-                  <Ionicons name="settings-outline" size={20} color={colors.text} />
-                </TouchableOpacity>
-              </Animated.View>
-            )}
+                {showSettingsButton && (
+                  <Animated.View style={{ transform: [{ scale: settingsButtonScale }] }}>
+                    <TouchableOpacity
+                      onPress={onSettingsPress}
+                      onPressIn={handleSettingsPressIn}
+                      onPressOut={handleSettingsPressOut}
+                      style={{
+                        minHeight: 44,
+                        minWidth: 44,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        borderRadius: 22,
+                      }}
+                      accessible
+                      accessibilityRole="button"
+                      accessibilityLabel="settings"
+                    >
+                      <Ionicons name="settings-outline" size={20} color={colors.text} />
+                    </TouchableOpacity>
+                  </Animated.View>
+                )}
 
-            {showShareButton && (
-              <Animated.View style={{ transform: [{ scale: shareButtonScale }] }}>
-                <TouchableOpacity
-                  onPress={handleShareProfile}
-                  onPressIn={handleSharePressIn}
-                  onPressOut={handleSharePressOut}
-                  disabled={isShareLoading}
-                  style={{
-                    minHeight: 44,
-                    minWidth: 44,
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    borderRadius: 22,
-                    opacity: isShareLoading ? 0.6 : 1,
-                  }}
-                  accessible
-                  accessibilityRole="button"
-                  accessibilityLabel="share profile"
-                >
-                  <Ionicons name="share-outline" size={20} color={colors.text} />
-                </TouchableOpacity>
-              </Animated.View>
+                {showShareButton && (
+                  <Animated.View style={{ transform: [{ scale: shareButtonScale }] }}>
+                    <TouchableOpacity
+                      onPress={handleShareProfile}
+                      onPressIn={handleSharePressIn}
+                      onPressOut={handleSharePressOut}
+                      disabled={isShareLoading}
+                      style={{
+                        minHeight: 44,
+                        minWidth: 44,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        borderRadius: 22,
+                        opacity: isShareLoading ? 0.6 : 1,
+                      }}
+                      accessible
+                      accessibilityRole="button"
+                      accessibilityLabel="share profile"
+                    >
+                      <Ionicons name="share-outline" size={20} color={colors.text} />
+                    </TouchableOpacity>
+                  </Animated.View>
+                )}
+              </View>
             )}
           </View>
-        </View>
 
-        <Text size="sm" style={{ color: colors.textSecondary }}>
-          @{profileUser.username}
-        </Text>
+          {/* Handle below name */}
+          <Text 
+            size="sm" 
+            weight="medium" 
+            style={{ color: colors.textSecondary }}
+            accessible
+            accessibilityRole="text"
+            accessibilityLabel={`@${profileUser.username}, username`}
+          >
+            @{profileUser.username}
+          </Text>
+          </View>
+      </View>
+
+      {/* Stats Row - Between handle and bio */}
+      <View style={{
+        paddingHorizontal: HORIZONTAL_PADDING,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 24,
+        backgroundColor: colors.background,
+      }}>
+        <Animated.View style={{ transform: [{ scale: followersScale }] }}>
+          <TouchableOpacity
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, justifyContent: 'center' }}
+            onPress={onFollowersPress}
+            onPressIn={() => onStatPressIn(followersScale)}
+            onPressOut={() => onStatPressOut(followersScale)}
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={`${stats?.followers_count ?? 0} followers`}
+          >
+            <Text size="sm" weight="bold" style={{ color: colors.text }}>
+              {stats?.followers_count ?? 0}
+            </Text>
+            <Text size="sm" weight="medium" style={{ color: colors.brandPrimaryDark }}>
+              followers
+            </Text>
+          </TouchableOpacity>
+        </Animated.View>
+
+        <Animated.View style={{ transform: [{ scale: followingScale }] }}>
+          <TouchableOpacity
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, justifyContent: 'center' }}
+            onPress={onFollowingPress}
+            onPressIn={() => onStatPressIn(followingScale)}
+            onPressOut={() => onStatPressOut(followingScale)}
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={`${stats?.following_count ?? 0} following`}
+          >
+            <Text size="sm" weight="bold" style={{ color: colors.text }}>
+              {stats?.following_count ?? 0}
+            </Text>
+            <Text size="sm" weight="medium" style={{ color: colors.brandPrimaryDark }}>
+              following
+            </Text>
+          </TouchableOpacity>
+        </Animated.View>
+
       </View>
 
       {/* Bio Section */}
       {profileUser.bio && (
         <TouchableOpacity
           onPress={onBioToggle}
-          style={{ paddingHorizontal: SPACING, marginBottom: SPACING, backgroundColor: colors.background }}
+          style={{ paddingHorizontal: HORIZONTAL_PADDING, marginTop: 8, marginBottom: SPACING, backgroundColor: colors.background }}
         >
           <Text
             size="sm"
+            weight="regular"
             style={{ color: colors.text, lineHeight: 20 }}
             numberOfLines={isBioExpanded ? undefined : 3}
           >
@@ -546,109 +679,12 @@ export function ProfileScreen({
         </TouchableOpacity>
       )}
 
-      {/* Stats Row */}
-      <View style={{
-        paddingHorizontal: SPACING,
-        flexDirection: 'row',
-        gap: 20,
-        marginBottom: SPACING - 4,
-        paddingBottom: SPACING,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border,
-        backgroundColor: colors.background,
-      }}>
-        <Animated.View style={{ transform: [{ scale: recipesScale }] }}>
-          <TouchableOpacity
-            style={{ alignItems: 'center', minHeight: 44, minWidth: 44, justifyContent: 'center' }}
-            onPress={() => { }}
-            onPressIn={() => onStatPressIn(recipesScale)}
-            onPressOut={() => onStatPressOut(recipesScale)}
-            accessible
-            accessibilityRole="button"
-            accessibilityLabel={`${stats?.recipes_count ?? 0} recipes`}
-          >
-            <Text size="lg" weight="bold" style={{ color: colors.text }}>
-              {stats?.recipes_count ?? 0}
-            </Text>
-            <Text size="xs" style={{ color: colors.textSecondary, marginTop: 2 }}>
-              recipes
-            </Text>
-          </TouchableOpacity>
-        </Animated.View>
-
-        <Animated.View style={{ transform: [{ scale: followersScale }] }}>
-          <TouchableOpacity
-            style={{ alignItems: 'center', minHeight: 44, minWidth: 44, justifyContent: 'center' }}
-            onPress={onFollowersPress}
-            onPressIn={() => onStatPressIn(followersScale)}
-            onPressOut={() => onStatPressOut(followersScale)}
-            accessible
-            accessibilityRole="button"
-            accessibilityLabel={`${stats?.followers_count ?? 0} followers`}
-          >
-            <Text size="lg" weight="bold" style={{ color: colors.text }}>
-              {stats?.followers_count ?? 0}
-            </Text>
-            <Text size="xs" style={{ color: colors.textSecondary, marginTop: 2 }}>
-              followers
-            </Text>
-          </TouchableOpacity>
-        </Animated.View>
-
-        <Animated.View style={{ transform: [{ scale: followingScale }] }}>
-          <TouchableOpacity
-            style={{ alignItems: 'center', minHeight: 44, minWidth: 44, justifyContent: 'center' }}
-            onPress={onFollowingPress}
-            onPressIn={() => onStatPressIn(followingScale)}
-            onPressOut={() => onStatPressOut(followingScale)}
-            accessible
-            accessibilityRole="button"
-            accessibilityLabel={`${stats?.following_count ?? 0} following`}
-          >
-            <Text size="lg" weight="bold" style={{ color: colors.text }}>
-              {stats?.following_count ?? 0}
-            </Text>
-            <Text size="xs" style={{ color: colors.textSecondary, marginTop: 2 }}>
-              following
-            </Text>
-          </TouchableOpacity>
-        </Animated.View>
-
-        {/* Cooking History Button - show if user has cooking history */}
-        {/* Cooking History Button - always show */}
-        {onViewHistory && (
-          <View style={{ justifyContent: 'center' }}>
-            <TouchableOpacity
-              onPress={onViewHistory}
-              style={{
-                paddingVertical: 6,
-                paddingHorizontal: 16,
-                justifyContent: 'center',
-                alignItems: 'center',
-                borderRadius: 16,
-                borderWidth: 1,
-                borderColor: colors.brandPrimaryDark,
-                backgroundColor: 'transparent',
-                minWidth: 120,
-              }}
-              accessible
-              accessibilityRole="button"
-              accessibilityLabel="view cooking history"
-            >
-              <Text
-                size="xs"
-                weight="semibold"
-                style={{ color: colors.brandPrimaryDark }}
-              >
-                cooking history
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </View>
-
       {/* Section Tabs */}
-      <ProfileSections activeSection={activeSection} onSectionChange={onSectionChange} />
+      <ProfileSections 
+        activeSection={activeSection} 
+        onSectionChange={onSectionChange}
+        onActivityPress={onViewHistory}
+      />
     </View>
   );
 
@@ -668,16 +704,32 @@ export function ProfileScreen({
           }}>
             <Ionicons name="restaurant-outline" size={56} color={colors.textSecondary} style={{ opacity: 0.5, marginBottom: SPACING }} />
             <Text size="lg" weight="semibold" style={{ color: colors.text, textAlign: 'center' }}>
-              {activeSection === 'recipes' ? 'no recipes yet' : `no ${activeSection} yet`}
+              {activeSection === 'recipes' 
+                ? 'no recipes yet' 
+                : activeSection === 'comments'
+                  ? 'no comments yet'
+                  : activeSection === 'forks'
+                    ? 'no forks yet'
+                    : `no ${activeSection} yet`}
             </Text>
             <Text size="sm" style={{ color: colors.textSecondary, textAlign: 'center', marginTop: SPACING_SM, lineHeight: 20 }}>
               {isViewingOwnProfile
                 ? activeSection === 'recipes'
                   ? 'create your first recipe to get started!'
+                  : activeSection === 'comments'
+                    ? 'you haven\'t commented on anything yet'
+                    : activeSection === 'forks'
+                      ? 'you haven\'t forked anything yet'
+                      : activeSection === 'likes'
+                        ? 'you haven\'t liked anything yet'
+                        : activeSection === 'saved'
+                          ? 'you haven\'t saved anything yet'
+                          : `you haven't ${activeSection} anything yet`
+                : activeSection === 'comments'
+                  ? `${profileUser?.display_name || profileUser?.username} hasn't commented on anything yet.`
                   : activeSection === 'forks'
-                    ? 'you haven\'t forked anything yet'
-                    : `you haven't ${activeSection} anything yet`
-                : `${profileUser?.display_name || profileUser?.username} hasn't shared anything in this section yet.`
+                    ? `${profileUser?.display_name || profileUser?.username} hasn't forked anything yet.`
+                    : `${profileUser?.display_name || profileUser?.username} hasn't shared anything in this section yet.`
               }
             </Text>
           </View>
@@ -691,9 +743,19 @@ export function ProfileScreen({
           />
         }
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 32 }}
+        contentContainerStyle={{ paddingTop: 0, paddingBottom: 32 }}
         scrollEventThrottle={16}
       />
+      
+      {/* Share Sheet Modal */}
+      {profileUser && (
+        <ProfileShareSheet
+          visible={showShareSheet}
+          onClose={() => setShowShareSheet(false)}
+          profileUser={profileUser}
+          {...getShareContent()}
+        />
+      )}
     </SafeAreaView>
   );
 }

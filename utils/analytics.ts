@@ -32,6 +32,7 @@ export interface DraftsManagementEvent {
     dietary_tags?: string[];
     difficulty?: string[];
     style?: string[];
+    trigger?: string;
   };
 }
 

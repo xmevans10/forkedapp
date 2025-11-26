@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { View, ScrollView, TouchableOpacity, Dimensions } from 'react-native';
+import { useMemo } from 'react';
+import { View, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
@@ -10,12 +10,10 @@ import { cookingStatsSelector } from '@stores/selectors/cookingModeSelectors';
 import { useCookingHistory } from '@hooks/useCookingHistory';
 import { formatTimeAgo, formatDuration } from '@utils/formatting';
 
-const { width } = Dimensions.get('window');
-
 export default function CookingStatsScreen() {
   const { colors } = useTheme();
   const cookingStats = useRecipeStore(cookingStatsSelector);
-  const { groupedHistory, recipeInfo } = useCookingHistory();
+  const { groupedHistory } = useCookingHistory();
 
   const handleBack = () => {
     router.back();
@@ -23,8 +21,6 @@ export default function CookingStatsScreen() {
 
   // Calculate advanced stats
   const advancedStats = useMemo(() => {
-    const history = cookingStats ? [] : []; // We'll use the groupedHistory from the hook
-
     // For now, let's use basic stats from the selector
     // In a full implementation, we'd aggregate from completionHistory
     const totalRecipes = cookingStats?.totalCookedRecipes || 0;
@@ -35,8 +31,6 @@ export default function CookingStatsScreen() {
     const totalCookingTime = 0; // Sum of all completion durations
     const averageCookingTime = totalRecipes > 0 ? Math.round(totalCookingTime / totalRecipes) : 0;
     const longestStreak = currentStreak; // Would calculate from history
-    const favoriteRecipes = []; // Would find most cooked recipes
-
     return {
       totalRecipes,
       currentStreak,
@@ -44,7 +38,6 @@ export default function CookingStatsScreen() {
       lastCookedAt,
       totalCookingTime,
       averageCookingTime,
-      favoriteRecipes,
     };
   }, [cookingStats]);
 
@@ -236,5 +229,4 @@ export default function CookingStatsScreen() {
     </SafeAreaView>
   );
 }
-
 

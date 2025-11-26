@@ -11,7 +11,7 @@ const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 export interface UserEntitlement {
-  tier: 'free' | 'premium' | 'unlimited';
+  tier: 'free' | 'pro';
   recipes_quota: number;
   images_quota: number;
   unlimited_images?: boolean;
@@ -46,22 +46,22 @@ export async function getUserEntitlement(userId: string): Promise<UserEntitlemen
  * Check if user has required subscription tier
  */
 export function hasRequiredTier(userTier: string, requiredTier: string): boolean {
-  const tierHierarchy = { free: 0, premium: 1, unlimited: 2 };
+  const tierHierarchy = { free: 0, pro: 1 };
   return tierHierarchy[userTier as keyof typeof tierHierarchy] >= tierHierarchy[requiredTier as keyof typeof tierHierarchy];
 }
 
 /**
- * Check if user can access Premium features
+ * Check if user can access Pro features
  */
 export function canAccessPremiumFeatures(userTier: string): boolean {
-  return hasRequiredTier(userTier, 'premium');
+  return hasRequiredTier(userTier, 'pro');
 }
 
 /**
- * Check if user has unlimited access
+ * Check if user has unlimited access (Pro tier)
  */
 export function isUnlimited(userTier: string): boolean {
-  return userTier === 'unlimited';
+  return userTier === 'pro';
 }
 
 /**
@@ -70,7 +70,7 @@ export function isUnlimited(userTier: string): boolean {
 export async function validateSubscriptionForFeature(
   userId: string,
   feature: string,
-  requiredTier: 'premium' | 'unlimited' = 'premium'
+  requiredTier: 'pro' = 'pro'
 ): Promise<{ valid: boolean; entitlement?: UserEntitlement }> {
   const entitlement = await getUserEntitlement(userId);
 

@@ -3,8 +3,6 @@
  * Note: These tests require a Supabase test environment or mocked client
  */
 
-import { insertDraftRecipe } from '../recipes';
-
 describe('insertDraftRecipe', () => {
   it('returns existing recipe on duplicate client_temp_id', async () => {
     // TODO: Requires test Supabase instance with constraint deployed
@@ -52,4 +50,3 @@ describe('insertDraftRecipe', () => {
  * 
  * Note: Tests will be skipped if environment variables are not set
  */
-

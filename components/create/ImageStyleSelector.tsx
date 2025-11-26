@@ -1,4 +1,4 @@
-import { ScrollView, TouchableOpacity, StyleSheet, View, Animated, useWindowDimensions } from 'react-native';
+import { TouchableOpacity, StyleSheet, View, Animated } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,7 +19,6 @@ const IMAGE_STYLES = [
 
 export function ImageStyleSelector({ selectedStyle, onStyleChange }: ImageStyleSelectorProps) {
   const { colors } = useTheme();
-  const { width } = useWindowDimensions();
   const [showProInfo, setShowProInfo] = useState(false);
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
@@ -41,8 +40,6 @@ export function ImageStyleSelector({ selectedStyle, onStyleChange }: ImageStyleS
 
     onStyleChange(styleId);
   };
-
-  const segmentWidth = Math.floor((width - 48) / IMAGE_STYLES.length);
 
   return (
     <View style={styles.container}>
@@ -206,7 +203,6 @@ const styles = StyleSheet.create({
     gap: 4,
   },
 });
-
 
 
 

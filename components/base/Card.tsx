@@ -1,4 +1,4 @@
-import React, { ReactNode } from 'react';
+import { ReactNode } from 'react';
 import { View, ViewProps, StyleSheet } from 'react-native';
 import { useTheme } from '@contexts';
 
@@ -11,6 +11,8 @@ export interface CardProps extends Omit<ViewProps, 'style'> {
   border?: boolean;
   /** Custom className for NativeWind */
   className?: string;
+  /** Custom style */
+  style?: any;
 }
 
 export const Card = ({
@@ -18,6 +20,7 @@ export const Card = ({
   shadow = true,
   border = false,
   className = '',
+  style,
   ...props
 }: CardProps) => {
   const { colors } = useTheme();
@@ -31,11 +34,12 @@ export const Card = ({
     },
     shadow && {
       shadowColor: colors.cardShadow,
-      shadowOffset: { width: 0, height: 2 },
+      shadowOffset: { width: 0, height: 4 },
       shadowOpacity: 1,
       shadowRadius: 8,
       elevation: 4,
     },
+    style,
   ];
 
   return (

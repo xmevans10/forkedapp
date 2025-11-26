@@ -306,6 +306,8 @@ export function logFluxPromptSent(
     prompt_upsampling?: boolean;
     safety_tolerance?: number;
     output_format?: string;
+    userId?: string;
+    recipeId?: string;
   }
 ) {
   logTelemetry('flux_prompt_sent', {

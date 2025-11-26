@@ -173,21 +173,6 @@ export const EmailAuthForm: React.FC<EmailAuthFormProps> = ({ onSuccess }) => {
     }
   };
 
-  const toggleMode = () => {
-    if (mode === 'otp') {
-      setMode('signin');
-    } else {
-      setMode(mode === 'signin' ? 'signup' : 'signin');
-    }
-    // Clear errors when switching modes
-    setEmailError('');
-    setPasswordError('');
-    setConfirmPasswordError('');
-    setOtpError('');
-    setOtpSent(false);
-    setOtpCode('');
-  };
-
   const switchToOTP = () => {
     setMode('otp');
     setOtpSent(false);

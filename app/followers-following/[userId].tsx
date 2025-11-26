@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { View, TouchableOpacity, RefreshControl, ActivityIndicator, Alert, ScrollView } from 'react-native';
-import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Text, Avatar, Button, EmptyState } from '@components/base';
@@ -102,12 +101,6 @@ export default function FollowersFollowingScreen() {
     setRefreshing(false);
   };
 
-  const handleLoadMore = () => {
-    if (!isLoading && hasMore) {
-      fetchData(false);
-    }
-  };
-
   const handleFollowToggle = async (targetUserId: string) => {
     try {
       if (isFollowingUser(targetUserId)) {
@@ -181,12 +174,32 @@ export default function FollowersFollowingScreen() {
   };
 
   const renderFooter = () => {
-    if (!isLoading) return null;
+    if (isLoading) {
+      return (
+        <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+          <ActivityIndicator size="small" color={colors.accentPrimary} />
+        </View>
+      );
+    }
+
+    if (!hasMore) {
+      return null;
+    }
 
     return (
-      <View style={{ paddingVertical: 20, alignItems: 'center' }}>
-        <ActivityIndicator size="small" color={colors.accentPrimary} />
-      </View>
+      <TouchableOpacity
+        style={{
+          paddingVertical: 12,
+          alignItems: 'center',
+          borderRadius: 8,
+          backgroundColor: colors.backgroundSecondary,
+        }}
+        onPress={() => fetchData(false)}
+      >
+        <Text size="sm" weight="semibold" style={{ color: colors.text }}>
+          load more
+        </Text>
+      </TouchableOpacity>
     );
   };
 
@@ -284,4 +297,3 @@ export default function FollowersFollowingScreen() {
     </SafeAreaView>
   );
 }
-

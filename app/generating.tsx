@@ -9,33 +9,113 @@ import { useRouter } from 'expo-router';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
-const COPY_STRINGS = [
-  'choosing the best ingredients',
-  'crafting the perfect flavors',
-  'blending culinary techniques',
-  'creating delicious magic',
-  'making something extraordinary',
-  'selecting premium ingredients',
-  'balancing flavors perfectly',
-  'perfecting the technique',
-  'adding the finishing touches',
-  'bringing it all together',
-  'creating culinary harmony',
-  'developing rich flavors',
-  'mastering the craft',
-  'transforming simple ingredients',
-  'elevating every detail',
-  'crafting with precision',
-  'building complex flavors',
-  'refining the recipe',
-  'combining techniques',
-  'enhancing the experience',
-  'perfecting the balance',
-  'creating something special',
-  'bringing flavors to life',
-  'developing the perfect dish',
-  'crafting your recipe',
-];
+// Fisher-Yates shuffle algorithm
+function shuffleArray<T>(array: T[]): T[] {
+  const shuffled = [...array];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
+}
+
+// Loading messages organized by generation stage
+const LOADING_MESSAGES_BY_STAGE = {
+  early: [
+    'selecting the best ingredients',
+    'choosing fresh produce',
+    'preparing the ingredients',
+  ],
+  middle: [
+    'chopping vegetables',
+    'seasoning to taste',
+    'heating the pan',
+    'bringing to a boil',
+  ],
+  late: [
+    'testing for doneness',
+    'garnishing the dish',
+  ],
+  final: [
+    'crafting your recipe',
+    'writing instructions',
+    'perfecting the balance',
+  ],
+};
+
+/**
+ * Selects messages based on current progress percentage.
+ * Returns messages from eligible stages, with randomization within each stage.
+ * 
+ * @param progress - Current progress percentage (0-100)
+ * @returns Array of messages to display, shuffled within their logical order
+ */
+function selectMessagesByProgress(progress: number): string[] {
+  const eligibleStages: string[] = [];
+  const selectedMessages: string[] = [];
+
+  // Determine eligible stages based on progress
+  // Early: 0-30%
+  if (progress <= 30) {
+    eligibleStages.push('early');
+    // Allow some overlap at transition points
+    if (progress >= 25) {
+      eligibleStages.push('middle');
+    }
+  }
+  // Middle: 30-60%
+  else if (progress <= 60) {
+    eligibleStages.push('middle');
+    // Allow overlap at transition points
+    if (progress <= 35) {
+      eligibleStages.push('early');
+    }
+    if (progress >= 55) {
+      eligibleStages.push('late');
+    }
+  }
+  // Late: 60-85%
+  else if (progress <= 85) {
+    eligibleStages.push('late');
+    // Allow overlap at transition points
+    if (progress <= 65) {
+      eligibleStages.push('middle');
+    }
+    if (progress >= 80) {
+      eligibleStages.push('final');
+    }
+  }
+  // Final: 85-100%
+  else {
+    eligibleStages.push('final');
+    // Allow overlap at transition point
+    if (progress <= 90) {
+      eligibleStages.push('late');
+    }
+  }
+
+  // Collect messages from eligible stages in order
+  const stageOrder = ['early', 'middle', 'late', 'final'];
+  for (const stage of stageOrder) {
+    if (eligibleStages.includes(stage)) {
+      const stageMessages = LOADING_MESSAGES_BY_STAGE[stage as keyof typeof LOADING_MESSAGES_BY_STAGE];
+      // Shuffle within stage for variety, but maintain stage order
+      selectedMessages.push(...shuffleArray(stageMessages));
+    }
+  }
+
+  // If no messages selected (shouldn't happen), fallback to all messages
+  if (selectedMessages.length === 0) {
+    return shuffleArray([
+      ...LOADING_MESSAGES_BY_STAGE.early,
+      ...LOADING_MESSAGES_BY_STAGE.middle,
+      ...LOADING_MESSAGES_BY_STAGE.late,
+      ...LOADING_MESSAGES_BY_STAGE.final,
+    ]);
+  }
+
+  return selectedMessages;
+}
 
 // Wallpaper asset provided by the user (project root)
 const WALLPAPER_SOURCE = require('../715f4d0d-32c4-44e6-9217-e389e79e4040.png');
@@ -51,7 +131,7 @@ export default function GeneratingScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { currentRecipe, isGenerating, error, clearCurrentRecipe, originalRecipeId } = useRecipeStore();
-  
+
   // Animation refs
   const backgroundOffset = useRef(new Animated.Value(0)).current;
   const animatedProgress = useRef(new Animated.Value(0)).current;
@@ -59,23 +139,39 @@ export default function GeneratingScreen() {
   const [copyItems, setCopyItems] = useState<CopyItem[]>([]);
   const copyIndexRef = useRef(0);
   const currentProgressRef = useRef(0);
-  
+  const lastProgressStageRef = useRef<number>(-1); // Track last stage to detect significant changes
+
   // Time-based progress refs
   const startTimeRef = useRef<number | null>(null);
   const timeBasedProgressRef = useRef(0);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const hasCompletedRef = useRef(false);
 
-  // Initialize copy animation items
-  useEffect(() => {
-    const items: CopyItem[] = COPY_STRINGS.map((text, idx) => ({
+  /**
+   * Initialize or update copy items based on current progress
+   */
+  const initializeCopyItems = (progress: number) => {
+    const selectedMessages = selectMessagesByProgress(progress);
+    copyIndexRef.current = 0; // Reset animation index
+    const items: CopyItem[] = selectedMessages.map((text, idx) => ({
       id: `copy-${idx}`,
       text,
       opacity: new Animated.Value(idx === 0 ? 1 : 0),
       position: new Animated.Value(idx === 0 ? 0 : 100),
     }));
     setCopyItems(items);
-  }, []);
+  };
+
+  // Initialize copy animation items when generation starts
+  useEffect(() => {
+    if (isGenerating) {
+      initializeCopyItems(0);
+      lastProgressStageRef.current = 0; // Reset stage tracking
+    } else {
+      // Reset stage tracking when generation stops
+      lastProgressStageRef.current = -1;
+    }
+  }, [isGenerating]);
 
   // Background animation - move diagonally upward
   useEffect(() => {
@@ -148,7 +244,7 @@ export default function GeneratingScreen() {
       currentProgressRef.current = 0;
       animatedProgress.setValue(0);
       setDisplayProgress(0);
-      
+
       // Clean up any existing interval
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
@@ -257,16 +353,44 @@ export default function GeneratingScreen() {
   }, [isGenerating, currentRecipe, error, router, originalRecipeId]);
 
   // Update display progress text and track current progress
+  // Also re-evaluate message selection when progress crosses stage boundaries
   useEffect(() => {
     const listener = animatedProgress.addListener(({ value }) => {
       const rounded = Math.round(value);
       setDisplayProgress(rounded);
       currentProgressRef.current = value;
+
+      // Re-evaluate message selection when progress crosses stage boundaries
+      // Stage boundaries: 0-30% (early), 30-60% (middle), 60-85% (late), 85-100% (final)
+      const getStage = (progress: number): number => {
+        if (progress <= 30) return 0; // early
+        if (progress <= 60) return 1; // middle
+        if (progress <= 85) return 2; // late
+        return 3; // final
+      };
+
+      const currentStage = getStage(rounded);
+      const lastStage = lastProgressStageRef.current;
+      
+      // Update messages when crossing stage boundaries
+      if (lastStage !== currentStage && isGenerating) {
+        const newMessages = selectMessagesByProgress(rounded);
+        // Create new items, starting with the first message visible
+        const updatedItems: CopyItem[] = newMessages.map((text, idx) => ({
+          id: `copy-${idx}-${Date.now()}`, // Unique ID to force re-render
+          text,
+          opacity: new Animated.Value(idx === 0 ? 1 : 0),
+          position: new Animated.Value(idx === 0 ? 0 : 100),
+        }));
+        setCopyItems(updatedItems);
+        copyIndexRef.current = 0; // Reset to start of new sequence
+        lastProgressStageRef.current = currentStage;
+      }
     });
     return () => {
       animatedProgress.removeListener(listener);
     };
-  }, [animatedProgress]);
+  }, [animatedProgress, isGenerating]);
 
 
   const handleCancel = () => {

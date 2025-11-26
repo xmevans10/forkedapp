@@ -2,20 +2,16 @@ import { View, TouchableOpacity } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 
-type Tab = 'drafts' | 'cooking';
+type Tab = 'drafts' | 'saved' | 'cooking';
 
 interface CookbookTabsProps {
   activeTab: Tab;
   onTabChange: (tab: Tab) => void;
-  draftCount: number;
-  cookingCount: number;
 }
 
 export function CookbookTabs({
   activeTab,
   onTabChange,
-  draftCount,
-  cookingCount,
 }: CookbookTabsProps) {
   const { colors } = useTheme();
 
@@ -38,6 +34,26 @@ export function CookbookTabs({
           style={{ color: activeTab === 'drafts' ? colors.text : colors.textSecondary }}
         >
           drafts
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={{
+          flex: 1,
+          paddingVertical: 12,
+          alignItems: 'center',
+          borderBottomWidth: activeTab === 'saved' ? 2 : 0,
+          borderBottomColor: colors.accentPrimary,
+        }}
+        onPress={() => onTabChange('saved')}
+        activeOpacity={0.7}
+      >
+        <Text
+          size="base"
+          weight={activeTab === 'saved' ? 'bold' : 'regular'}
+          style={{ color: activeTab === 'saved' ? colors.text : colors.textSecondary }}
+        >
+          saved
         </Text>
       </TouchableOpacity>
 

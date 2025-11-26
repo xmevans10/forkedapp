@@ -1,5 +1,4 @@
-import React from 'react';
-import { View, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { Text, Button, Card } from '@components/base';
 import { useTheme } from '@contexts';
 import type { DetailedSchemaCheck, QuotaFunctionsCheck } from '@services/supabase';
@@ -306,7 +305,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(244, 67, 54, 0.08)',
   },
 });
-
 
 
 

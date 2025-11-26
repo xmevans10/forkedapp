@@ -1,13 +1,14 @@
 import { View, ScrollView, TouchableOpacity, Alert, TextInput, Modal, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Text } from '@components/base';
+import { Text, BannerNotification, BannerType } from '@components/base';
 import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { deleteAccount } from '@services/auth';
-import { useState } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { logTelemetry } from '@utils/telemetry';
+import { syncSubscriptionStatus } from '@services/subscriptionState';
 
 export default function AccountSettingsScreen() {
   const { colors } = useTheme();
@@ -15,10 +16,76 @@ export default function AccountSettingsScreen() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
+  const { payment } = useLocalSearchParams<{ payment?: string }>();
+  const paymentHandledRef = useRef(false);
+  const [paymentBanner, setPaymentBanner] = useState<{ message: string; type: BannerType } | null>(null);
+
+  const showPaymentBanner = useCallback((message: string, type: BannerType) => {
+    setPaymentBanner({ message, type });
+  }, []);
+
+  const dismissPaymentBanner = useCallback(() => {
+    setPaymentBanner(null);
+  }, []);
 
   const handleBack = () => {
     router.back();
   };
+
+  useEffect(() => {
+    if (!payment) {
+      paymentHandledRef.current = false;
+      return;
+    }
+
+    if (paymentHandledRef.current) {
+      return;
+    }
+
+    paymentHandledRef.current = true;
+
+    const clearPaymentParams = () => {
+      router.replace('/settings/account');
+    };
+
+    if (payment === 'success') {
+      showPaymentBanner(
+        'We are confirming your Forked Pro upgrade. Hang tight—access unlocks momentarily.',
+        'success'
+      );
+
+      if (user?.id) {
+        syncSubscriptionStatus(user.id).catch((error) => {
+          console.warn('[AccountSettings] Failed to sync subscription after checkout:', error);
+        });
+      }
+
+      clearPaymentParams();
+      return;
+    }
+
+    if (payment === 'error') {
+      showPaymentBanner('Payment could not be completed. Try upgrading again to unlock Forked Pro.', 'error');
+
+      Alert.alert(
+        'Payment Error',
+        'We could not complete your payment. Would you like to try the checkout again?',
+        [
+          { text: 'Not now', style: 'cancel', onPress: clearPaymentParams },
+          {
+            text: 'Retry upgrade',
+            onPress: () => {
+              clearPaymentParams();
+              router.push('/settings/subscription');
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    clearPaymentParams();
+  }, [payment, user?.id, showPaymentBanner]);
 
   const handleDeleteAccount = async () => {
     if (deleteConfirmText.toLowerCase() !== 'delete' || !user) {
@@ -53,6 +120,12 @@ export default function AccountSettingsScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
       <View style={{ flex: 1 }}>
+        <BannerNotification
+          visible={Boolean(paymentBanner)}
+          message={paymentBanner?.message ?? ''}
+          type={paymentBanner?.type ?? 'info'}
+          onDismiss={dismissPaymentBanner}
+        />
         {/* Header */}
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 }}>
           <TouchableOpacity onPress={handleBack} style={{ marginRight: 16 }}>
@@ -72,6 +145,16 @@ export default function AccountSettingsScreen() {
               <Ionicons name="person-outline" size={20} color={colors.text} style={{ marginRight: 12 }} />
               <Text size="sm" weight="bold" style={{ color: colors.text }}>
                 Edit Profile
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.backgroundSecondary, borderRadius: 8, marginBottom: 12 }}
+              onPress={() => router.push('/settings/subscription')}
+            >
+              <Ionicons name="card-outline" size={20} color={colors.text} style={{ marginRight: 12 }} />
+              <Text size="sm" weight="bold" style={{ color: colors.text }}>
+                Subscription
               </Text>
             </TouchableOpacity>
 

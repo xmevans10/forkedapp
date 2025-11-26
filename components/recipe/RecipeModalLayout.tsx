@@ -1,5 +1,4 @@
-import React from 'react';
-import { View, TouchableOpacity, StyleSheet, Animated, Image, Text as RNText } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, Animated, Text as RNText } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
@@ -13,8 +12,8 @@ interface RecipeModalLayoutProps {
   activeTab: TabType;
   onTabChange: (tab: TabType) => void;
   onClose: () => void;
-  forkSource: any;
-  forksCount?: number;
+  remixSource: any;
+  remixesCount?: number;
   servingsMultiplier: number;
   commentCount: number;
   headerStyle: Animated.AnimatedProps<any>;
@@ -26,8 +25,8 @@ export function RecipeModalLayout({
   activeTab,
   onTabChange,
   onClose,
-  forkSource,
-  forksCount,
+  remixSource,
+  remixesCount,
   servingsMultiplier,
   commentCount,
   headerStyle,
@@ -56,8 +55,8 @@ export function RecipeModalLayout({
       <Animated.View style={[styles.headerImageContainer, { height: headerHeight }]}>
         <Animated.Image
           source={
-            recipe.image_url
-              ? { uri: recipe.image_url }
+            (recipe as any).imageUrl || (recipe as any).image_url
+              ? { uri: (recipe as any).imageUrl || (recipe as any).image_url }
               : require('@assets/icon.png') // Placeholder
           }
           style={[styles.headerImage, headerStyle]}
@@ -172,9 +171,9 @@ export function RecipeModalLayout({
       </View>
 
       {/* Fork Information */}
-      {(forkSource || (forksCount && forksCount > 0)) && (
+      {(remixSource || (remixesCount && remixesCount > 0)) && (
         <View style={[styles.forkSection, { backgroundColor: colors.backgroundSecondary, borderColor: colors.border }]}>
-          {forkSource && (
+          {remixSource && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
               <Ionicons name="git-branch-outline" size={16} color={colors.accentPrimary} />
               <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
@@ -182,13 +181,13 @@ export function RecipeModalLayout({
                   Forked from
                 </Text>
                 <Text size="sm" weight="semibold" style={{ color: colors.text, marginLeft: 4 }}>
-                  {String(forkSource.title || 'Unknown Recipe')}
+                  {String(remixSource.title || 'Unknown Recipe')}
                 </Text>
               </View>
             </View>
           )}
           
-          {typeof forksCount === 'number' && forksCount > 0 && (
+          {typeof remixesCount === 'number' && remixesCount > 0 && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <Ionicons name="git-branch" size={16} color={colors.accentPrimary} />
               <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
@@ -196,7 +195,7 @@ export function RecipeModalLayout({
                   This recipe has been forked
                 </Text>
                 <Text size="sm" weight="semibold" style={{ color: colors.text, marginLeft: 4 }}>
-                  {String(forksCount)} {forksCount === 1 ? 'time' : 'times'}
+                  {String(remixesCount)} {remixesCount === 1 ? 'time' : 'times'}
                 </Text>
               </View>
             </View>
@@ -282,4 +281,3 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
 });
-

@@ -10,6 +10,7 @@ import {
 import { Text } from '@components/base';
 import { TrendingRecipes } from './TrendingRecipes';
 import { useTheme } from '@contexts';
+import { useLatestRecipes } from '@hooks/useLatestRecipes';
 import { RANDOM_PROMPTS } from '@constants/randomPrompts';
 import { sanitizeInput } from '@utils';
 import * as Haptics from 'expo-haptics';
@@ -17,9 +18,6 @@ import * as Haptics from 'expo-haptics';
 interface ComposeFormProps {
   onGenerate: (prompt: string, imageStyle: string) => Promise<void>;
   isGenerating: boolean;
-  error: string | null;
-  latestRecipes?: any[];
-  onRefreshLatestRecipes?: () => Promise<void>;
 }
 
 const ALL_IMAGE_STYLES = [
@@ -32,8 +30,9 @@ const ALL_IMAGE_STYLES = [
   { id: 'minimalist', label: 'Minimalist' },
 ];
 
-export function ComposeForm({ onGenerate, isGenerating, error, latestRecipes = [], onRefreshLatestRecipes }: ComposeFormProps) {
+export function ComposeForm({ onGenerate, isGenerating }: ComposeFormProps) {
   const { colors } = useTheme();
+  const { latestRecipes, refreshLatestRecipes } = useLatestRecipes(3);
   const [prompt, setPrompt] = useState('');
   const [selectedImageStyle, setSelectedImageStyle] = useState('professional');
   const [validationError, setValidationError] = useState('');
@@ -180,6 +179,19 @@ export function ComposeForm({ onGenerate, isGenerating, error, latestRecipes = [
             </View>
           </View>
 
+          {validationError ? (
+            <Text
+              size="xs"
+              style={{
+                color: colors.error,
+                marginTop: 8,
+                textAlign: 'center',
+              }}
+            >
+              {validationError}
+            </Text>
+          ) : null}
+
           {characterCount > 0 && characterCount > MAX_PROMPT_LENGTH * 0.8 && (
             <Text size="xs" style={[styles.counter, { color: colors.textSecondary }]}>
               {characterCount}/{MAX_PROMPT_LENGTH}
@@ -187,14 +199,6 @@ export function ComposeForm({ onGenerate, isGenerating, error, latestRecipes = [
           )}
         </View>
 
-        {/* Error Message */}
-        {(validationError || error) && (
-          <View style={[styles.errorContainer, { backgroundColor: colors.error }]}>
-            <Text size="xs" style={{ color: 'white' }}>
-              {validationError || error}
-            </Text>
-          </View>
-        )}
 
         {/* Image Style Selector - Horizontal Scrollable */}
         <View style={styles.styleSection}>
@@ -246,7 +250,7 @@ export function ComposeForm({ onGenerate, isGenerating, error, latestRecipes = [
                 { backgroundColor: colors.divider },
               ]}
             />
-            <TrendingRecipes recipes={latestRecipes} onRefresh={onRefreshLatestRecipes} />
+            <TrendingRecipes recipes={latestRecipes} onRefresh={refreshLatestRecipes} />
           </View>
         )}
       </ScrollView>
@@ -316,12 +320,6 @@ const styles = StyleSheet.create({
   counter: {
     marginTop: 8,
     textAlign: 'right',
-  },
-  errorContainer: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 8,
-    marginBottom: 24,
   },
   styleSection: {
     marginBottom: 24,

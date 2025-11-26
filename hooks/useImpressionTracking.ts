@@ -10,9 +10,11 @@ export function useImpressionTracking(
   activeTab: 'following' | 'foryou',
   userId?: string
 ): UseImpressionTrackingReturn {
-  const impressionTimeoutRef = useRef<number | null>(null);
+  const impressionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const viewedItemsRef = useRef<Set<string>>(new Set());
-  const activeTimersRef = useRef<Map<string, () => void>>(new Map());
+  const activeTimersRef = useRef<
+    Map<string, (interaction?: 'view' | 'scroll_past' | 'open' | 'close') => void>
+  >(new Map());
 
   const handleViewableItemsChanged = useCallback(
     ({ viewableItems, changed }: any) => {
@@ -69,7 +71,7 @@ export function useImpressionTracking(
 
         // Update viewed items set
         viewedItemsRef.current = newViewedItems;
-      }, 500) as unknown as number; // 500ms debounce
+      }, 500); // 500ms debounce
     },
     [activeTab, userId]
   );
@@ -87,7 +89,6 @@ export function useImpressionTracking(
     clearViewedItems,
   };
 }
-
 
 
 

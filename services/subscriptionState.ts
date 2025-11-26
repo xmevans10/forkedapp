@@ -19,6 +19,50 @@ export interface SubscriptionRecord {
   updated_at: string;
 }
 
+export interface UserEntitlementRecord {
+  tier: string;
+  billing_status: string | null;
+  current_period_end: string | null;
+  cancel_at_period_end: boolean;
+  subscription_status: string | null;
+  subscription_id?: string | null;
+}
+
+export async function getUserEntitlement(userId: string): Promise<UserEntitlementRecord | null> {
+  try {
+    const { data, error } = await supabase
+      .from('user_entitlements')
+      .select(
+        'tier, billing_status, current_period_end, cancel_at_period_end, subscription_status, subscription_id'
+      )
+      .eq('user_id', userId)
+      .single();
+
+    if (error) {
+      if (error.code === 'PGRST116') {
+        return null;
+      }
+
+      console.error('[SubscriptionState] Error fetching user entitlement:', error);
+      logTelemetry('user_entitlement_fetch_error', {
+        user_id: userId,
+        error: error.message,
+        code: error.code,
+      });
+      return null;
+    }
+
+    return data;
+  } catch (error) {
+    console.error('[SubscriptionState] Unexpected error fetching user entitlement:', error);
+    logTelemetry('user_entitlement_fetch_unexpected_error', {
+      user_id: userId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+}
+
 /**
  * Fetch current subscription status from Supabase
  * Checks user_entitlements table for subscription status including trial status
@@ -57,7 +101,7 @@ export async function getSubscriptionStatus(userId: string): Promise<{
           subscription: entitlement.subscription_id ? {
             id: entitlement.subscription_id,
             user_id: userId,
-            platform: 'ios' as const, // Default, not used for Stripe subscriptions
+            platform: 'ios' as const,
             product_id: entitlement.tier,
             status: isTrialing ? 'trial' : 'active',
             expires_at: entitlement.current_period_end || undefined,
@@ -137,15 +181,24 @@ export async function syncSubscriptionStatus(userId: string): Promise<void> {
   try {
     const { isPro, isTrial, expiryDate } = await getSubscriptionStatus(userId);
 
-    // Update auth store with trial status
-    await useAuthStore.getState().updateSubscriptionStatus(isPro, expiryDate, isTrial);
+    // Check current state to avoid redundant updates
+    const currentState = useAuthStore.getState();
+    const hasChanges =
+      currentState.isPro !== isPro ||
+      currentState.isTrial !== isTrial ||
+      currentState.subscriptionExpiry?.getTime() !== expiryDate?.getTime();
 
-    logTelemetry('subscription_synced', {
-      user_id: userId,
-      isPro,
-      isTrial,
-      expiry: expiryDate?.toISOString(),
-    });
+    if (hasChanges) {
+      // Update auth store with trial status
+      await useAuthStore.getState().updateSubscriptionStatus(isPro, expiryDate, isTrial);
+
+      logTelemetry('subscription_synced', {
+        user_id: userId,
+        isPro,
+        isTrial,
+        expiry: expiryDate?.toISOString(),
+      });
+    }
   } catch (error) {
     console.error('[SubscriptionState] Error syncing subscription status:', error);
     logTelemetry('subscription_sync_error', {

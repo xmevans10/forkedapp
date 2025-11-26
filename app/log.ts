@@ -29,4 +29,8 @@ export const Console =
         debug: noop,
       };
 
+// Default export for expo-router (this file is not meant to be a route)
+export default function LogRoute() {
+  return null;
+}
 

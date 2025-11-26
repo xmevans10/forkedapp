@@ -244,13 +244,11 @@ BEGIN
     p_tier,
     CASE 
       WHEN p_tier = 'free' THEN 10
-      WHEN p_tier = 'plus' THEN 100
-      WHEN p_tier = 'pro' THEN 100
+      WHEN p_tier = 'pro' THEN 999999
       ELSE 10
     END AS recipes_quota,
     CASE 
       WHEN p_tier = 'free' THEN 3
-      WHEN p_tier = 'plus' THEN 30
       WHEN p_tier = 'pro' THEN 999999
       ELSE 3
     END AS images_quota,
@@ -260,14 +258,12 @@ BEGIN
     END AS unlimited_images,
     CASE 
       WHEN p_tier = 'free' THEN 'Free'
-      WHEN p_tier = 'plus' THEN 'Plus'
-      WHEN p_tier = 'pro' THEN 'Pro'
+      WHEN p_tier = 'pro' THEN 'Forked Pro'
       ELSE 'Free'
     END AS display_name,
     CASE 
       WHEN p_tier = 'free' THEN 0
-      WHEN p_tier = 'plus' THEN 799
-      WHEN p_tier = 'pro' THEN 1499
+      WHEN p_tier = 'pro' THEN 1199
       ELSE 0
     END AS price_monthly_usd;
 END;

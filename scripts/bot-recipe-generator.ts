@@ -394,7 +394,8 @@ async function generateRecipeImage(recipeTitle: string, style: string): Promise<
 
     console.log('🎨 Generating recipe image...');
 
-    const imagePrompt = `Professional food photography: ${recipeTitle}
+    const styleDescriptor = style ? ` (${style})` : '';
+    const imagePrompt = `Professional food photography: ${recipeTitle}${styleDescriptor}
 
 LAYOUT:
 - View: 45-degree

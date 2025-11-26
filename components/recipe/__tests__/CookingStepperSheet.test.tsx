@@ -1,5 +1,4 @@
-import React from 'react';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react-native';
+import { render, screen, fireEvent, act } from '@testing-library/react-native';
 import { CookingStepperSheet } from '../CookingStepperSheet';
 
 // Mock the stores
@@ -71,6 +70,7 @@ describe('CookingStepperSheet Store Integration', () => {
     markSessionCompleted: jest.fn(),
     getTimersForStep: jest.fn().mockReturnValue([]),
     getTimerRemainingMs: jest.fn().mockReturnValue(0),
+    updateStepStatus: jest.fn(),
   };
 
   const mockStoreState = {
@@ -89,16 +89,12 @@ describe('CookingStepperSheet Store Integration', () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
-    // Mock all selectors and actions
-    mockUseRecipeStore.mockImplementation((selector) => {
-      if (typeof selector === 'function') {
-        const mockState = {
-          ...mockStoreState,
-          ...mockStoreActions,
-        };
-        return selector(mockState);
-      }
-      return mockStoreActions[selector as keyof typeof mockStoreActions] || mockStoreState[selector as keyof typeof mockStoreState];
+    mockUseRecipeStore.mockImplementation((selector: any) => {
+      const mockState = {
+        ...mockStoreState,
+        ...mockStoreActions,
+      };
+      return typeof selector === 'function' ? selector(mockState) : undefined;
     });
   });
 
@@ -122,16 +118,13 @@ describe('CookingStepperSheet Store Integration', () => {
 
   it('calls goToStep with previous index when previous button is pressed', async () => {
     // Set step index to 1 so previous button is enabled
-    mockUseRecipeStore.mockImplementation((selector) => {
-      if (typeof selector === 'function') {
-        return selector({
-          ...mockStoreState,
-          stepIndex: 1,
-          ...mockStoreActions,
-        });
-      }
-      return selector === 'stepIndex' ? 1 : mockStoreActions[selector as keyof typeof mockStoreActions] || mockStoreState[selector as keyof typeof mockStoreState];
-    });
+    mockUseRecipeStore.mockImplementation((selector: any) =>
+      selector({
+        ...mockStoreState,
+        stepIndex: 1,
+        ...mockStoreActions,
+      })
+    );
 
     render(<CookingStepperSheet visible={true} onClose={jest.fn()} recipeId="123" />);
 
@@ -153,24 +146,17 @@ describe('CookingStepperSheet Store Integration', () => {
 
   it('calls undoStep when completed step is pressed again', () => {
     // Mock step as completed
-    mockUseRecipeStore.mockImplementation((selector) => {
-      if (typeof selector === 'function') {
-        return selector({
-          ...mockStoreState,
-          steps: [
-            { id: 'step_0', text: 'First step', status: 'done' },
-            { id: 'step_1', text: 'Second step', status: 'pending' },
-            { id: 'step_2', text: 'Third step', status: 'pending' },
-          ],
-          ...mockStoreActions,
-        });
-      }
-      return selector === 'steps' ? [
-        { id: 'step_0', text: 'First step', status: 'done' },
-        { id: 'step_1', text: 'Second step', status: 'pending' },
-        { id: 'step_2', text: 'Third step', status: 'pending' },
-      ] : mockStoreActions[selector as keyof typeof mockStoreActions] || mockStoreState[selector as keyof typeof mockStoreState];
-    });
+    mockUseRecipeStore.mockImplementation((selector: any) =>
+      selector({
+        ...mockStoreState,
+        steps: [
+          { id: 'step_0', text: 'First step', status: 'done' },
+          { id: 'step_1', text: 'Second step', status: 'pending' },
+          { id: 'step_2', text: 'Third step', status: 'pending' },
+        ],
+        ...mockStoreActions,
+      })
+    );
 
     render(<CookingStepperSheet visible={true} onClose={jest.fn()} recipeId="123" />);
 
@@ -182,24 +168,17 @@ describe('CookingStepperSheet Store Integration', () => {
 
   it('displays completed step status correctly', () => {
     // Mock step as completed
-    mockUseRecipeStore.mockImplementation((selector) => {
-      if (typeof selector === 'function') {
-        return selector({
-          ...mockStoreState,
-          steps: [
-            { id: 'step_0', text: 'First step', status: 'done' },
-            { id: 'step_1', text: 'Second step', status: 'pending' },
-            { id: 'step_2', text: 'Third step', status: 'pending' },
-          ],
-          ...mockStoreActions,
-        });
-      }
-      return selector === 'steps' ? [
-        { id: 'step_0', text: 'First step', status: 'done' },
-        { id: 'step_1', text: 'Second step', status: 'pending' },
-        { id: 'step_2', text: 'Third step', status: 'pending' },
-      ] : mockStoreActions[selector as keyof typeof mockStoreActions] || mockStoreState[selector as keyof typeof mockStoreState];
-    });
+    mockUseRecipeStore.mockImplementation((selector: any) =>
+      selector({
+        ...mockStoreState,
+        steps: [
+          { id: 'step_0', text: 'First step', status: 'done' },
+          { id: 'step_1', text: 'Second step', status: 'pending' },
+          { id: 'step_2', text: 'Third step', status: 'pending' },
+        ],
+        ...mockStoreActions,
+      })
+    );
 
     render(<CookingStepperSheet visible={true} onClose={jest.fn()} recipeId="123" />);
 
@@ -210,16 +189,13 @@ describe('CookingStepperSheet Store Integration', () => {
     const mockOnClose = jest.fn();
 
     // Mock different recipe ID
-    mockUseRecipeStore.mockImplementation((selector) => {
-      if (typeof selector === 'function') {
-        return selector({
-          ...mockStoreState,
-          recipeId: '999', // Different from prop
-          ...mockStoreActions,
-        });
-      }
-      return selector === 'recipeId' ? '999' : mockStoreActions[selector as keyof typeof mockStoreActions] || mockStoreState[selector as keyof typeof mockStoreState];
-    });
+    mockUseRecipeStore.mockImplementation((selector: any) =>
+      selector({
+        ...mockStoreState,
+        recipeId: '999',
+        ...mockStoreActions,
+      })
+    );
 
     render(<CookingStepperSheet visible={true} onClose={mockOnClose} recipeId="123" />);
 
@@ -227,32 +203,26 @@ describe('CookingStepperSheet Store Integration', () => {
   });
 
   it('does not render when session is not active', () => {
-    mockUseRecipeStore.mockImplementation((selector) => {
-      if (typeof selector === 'function') {
-        return selector({
-          ...mockStoreState,
-          sessionStatus: 'idle',
-          ...mockStoreActions,
-        });
-      }
-      return selector === 'sessionStatus' ? 'idle' : mockStoreActions[selector as keyof typeof mockStoreActions] || mockStoreState[selector as keyof typeof mockStoreState];
-    });
+    mockUseRecipeStore.mockImplementation((selector: any) =>
+      selector({
+        ...mockStoreState,
+        sessionStatus: 'idle',
+        ...mockStoreActions,
+      })
+    );
 
     const { toJSON } = render(<CookingStepperSheet visible={true} onClose={jest.fn()} recipeId="123" />);
     expect(toJSON()).toBeNull();
   });
 
   it('renders the finished cooking CTA in the footer once all steps are complete', () => {
-    mockUseRecipeStore.mockImplementation((selector) => {
-      if (typeof selector === 'function') {
-        return selector({
-          ...mockStoreState,
-          steps: mockStoreState.steps.map((step) => ({ ...step, status: 'done' })),
-          ...mockStoreActions,
-        });
-      }
-      return mockStoreActions[selector as keyof typeof mockStoreActions] || mockStoreState[selector as keyof typeof mockStoreState];
-    });
+    mockUseRecipeStore.mockImplementation((selector: any) =>
+      selector({
+        ...mockStoreState,
+        steps: mockStoreState.steps.map((step) => ({ ...step, status: 'done' })),
+        ...mockStoreActions,
+      })
+    );
 
     render(<CookingStepperSheet visible={true} onClose={jest.fn()} recipeId="123" />);
 
@@ -269,16 +239,13 @@ describe('CookingStepperSheet Store Integration', () => {
   it('invokes markSessionCompleted and onFinishedCooking when finished cooking CTA is pressed', () => {
     const mockOnClose = jest.fn();
     const mockOnFinished = jest.fn();
-    mockUseRecipeStore.mockImplementation((selector) => {
-      if (typeof selector === 'function') {
-        return selector({
-          ...mockStoreState,
-          steps: mockStoreState.steps.map((step) => ({ ...step, status: 'done' })),
-          ...mockStoreActions,
-        });
-      }
-      return mockStoreActions[selector as keyof typeof mockStoreActions] || mockStoreState[selector as keyof typeof mockStoreState];
-    });
+    mockUseRecipeStore.mockImplementation((selector: any) =>
+      selector({
+        ...mockStoreState,
+        steps: mockStoreState.steps.map((step) => ({ ...step, status: 'done' })),
+        ...mockStoreActions,
+      })
+    );
 
     render(
       <CookingStepperSheet

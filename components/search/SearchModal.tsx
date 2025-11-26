@@ -4,7 +4,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, SearchBar } from '@components/base';
 import { useTheme } from '@contexts';
-import { debounce } from '@services/search';
 import { useRouter } from 'expo-router';
 import { logTelemetry } from '@utils/telemetry';
 

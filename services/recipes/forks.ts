@@ -4,7 +4,7 @@
  */
 
 import { supabase } from '../supabase';
-import type { Recipe } from '@types/database';
+import type { Recipe } from '@types';
 import { isValidUUID } from '@utils/index';
 
 const throwIfMetadataColumnsMissing = (error: any) => {
@@ -181,7 +181,7 @@ export async function getForks(
     }
 
     // Get the forked recipes
-    const forkedIds = remixData.map(r => r.remixed_recipe_id);
+    const forkedIds = remixData.map((r: { remixed_recipe_id: string }) => r.remixed_recipe_id);
     const { data: recipes, error: recipesError } = await supabase
       .from('recipes')
       .select('id, title, description, caption, image_url, style, difficulty, dietary_tags, prep_time, cook_time, servings, meal_type, spice_level, course_type, custom_tags, is_public, created_at')
@@ -201,7 +201,6 @@ export async function getForks(
     return [];
   }
 }
-
 
 
 

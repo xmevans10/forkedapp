@@ -1,11 +1,10 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   FlatList,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
-  Modal,
 } from 'react-native';
 import { Text, Avatar } from '@components/base';
 import { useTheme } from '@contexts';
@@ -151,4 +150,3 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 });
-

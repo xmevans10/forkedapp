@@ -3,7 +3,6 @@
  * Shows current usage status with a sleek progress bar for recipes
  */
 
-import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useTheme } from '@contexts';
 import { Text } from './Text';
@@ -43,10 +42,7 @@ export const UsageIndicator: React.FC<UsageIndicatorProps> = ({
   // Get tier display name
   const getTierDisplay = (tier: string) => {
     switch (tier) {
-      case 'unlimited': return 'Unlimited';
-      case 'pro': return 'Pro';
-      case 'plus': return 'Plus';
-      case 'premium': return 'Premium';
+      case 'pro': return 'Forked Pro';
       case 'free': return 'Free';
       default: return tier;
     }

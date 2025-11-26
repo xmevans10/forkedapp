@@ -1,5 +1,4 @@
 import { RecipeSchema, RECIPE_DIFFICULTY_LEVELS, DIFFICULTY_LABELS, isValidDifficulty, RecipeDifficulty } from '../types';
-import { z } from 'zod';
 
 describe('RecipeDifficulty Type System', () => {
   describe('RECIPE_DIFFICULTY_LEVELS constant', () => {

@@ -5,7 +5,19 @@ import { useTheme } from '@contexts';
 
 export default function Index() {
   const { isAuthenticated, isInitialized } = useAuthStore();
-  const { colors } = useTheme();
+  
+  // Safely get theme, with fallback if not available
+  let colors;
+  try {
+    const theme = useTheme();
+    colors = theme.colors;
+  } catch (error) {
+    // Fallback colors if ThemeProvider is not ready
+    colors = {
+      background: '#FFFFFF',
+      accentPrimary: '#000000',
+    };
+  }
 
   // Show loading while checking auth state
   if (!isInitialized) {

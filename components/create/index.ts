@@ -6,3 +6,4 @@ export { ImageStyleSelector } from './ImageStyleSelector';
 export { ComposeForm } from './ComposeForm';
 export { SimpleImageStyleSelector } from './SimpleImageStyleSelector';
 export { ImageStyleDropdown } from './ImageStyleDropdown';
+export { CreateHeader } from './CreateHeader';

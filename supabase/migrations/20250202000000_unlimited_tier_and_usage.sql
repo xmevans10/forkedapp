@@ -1,15 +1,5 @@
--- Add Unlimited tier and extend usage RPCs for entitlement validation
--- Unlimited tier: $29.99/month with unlimited recipes and images
-
--- Add unlimited tier to tier configuration
-INSERT INTO public.tier_config (tier, recipes_quota, images_quota, unlimited_images, display_name, price_monthly_usd)
-VALUES ('unlimited', 999999, 999999, true, 'Unlimited', 2999)
-ON CONFLICT (tier) DO UPDATE SET
-  recipes_quota = EXCLUDED.recipes_quota,
-  images_quota = EXCLUDED.images_quota,
-  unlimited_images = EXCLUDED.unlimited_images,
-  display_name = EXCLUDED.display_name,
-  price_monthly_usd = EXCLUDED.price_monthly_usd;
+-- Update tier configuration for simplified pricing (Free and Forked Pro only)
+-- Forked Pro: $11.99/month with unlimited recipes and images
 
 -- Extend check_and_consume_usage RPC to return structured usage data
 -- Preserve backward compatibility by keeping BOOLEAN return for existing callers
@@ -75,18 +65,18 @@ BEGIN
   -- Determine feature type and limits
   IF p_feature IN ('text_generate', 'text_generate_pro') THEN
     v_feature_type := 'recipes';
-    -- Unlimited tier gets unlimited recipes
-    IF v_entitlement.tier = 'unlimited' THEN
+    -- Pro tier gets unlimited recipes
+    IF v_entitlement.tier = 'pro' THEN
       v_limit := 999999;
     ELSE
       v_limit := v_entitlement.recipes_quota;
     END IF;
   ELSIF p_feature = 'image_generate' THEN
     v_feature_type := 'images';
-    -- Unlimited tier gets unlimited images
-    IF v_entitlement.tier = 'unlimited' THEN
+    -- Pro tier gets unlimited images
+    IF v_entitlement.unlimited_images THEN
       v_limit := 999999;
-    ELSIF v_entitlement.unlimited_images THEN
+    ELSIF v_entitlement.tier = 'pro' THEN
       v_limit := 999999;
     ELSE
       v_limit := v_entitlement.images_quota;
@@ -133,21 +123,18 @@ BEGIN
     );
   END IF;
 
-  -- Calculate remaining counts
-  DECLARE
-    v_recipes_remaining INT;
-    v_images_remaining INT;
-  BEGIN
-    IF v_entitlement.tier = 'unlimited' THEN
-      v_recipes_remaining := NULL;
-      v_images_remaining := NULL;
-    ELSE
-      v_recipes_remaining := GREATEST(0, v_entitlement.recipes_quota - v_usage.recipes_used);
-      v_images_remaining := GREATEST(0, v_entitlement.images_quota - v_usage.images_used);
-      IF v_entitlement.unlimited_images THEN
+    -- Calculate remaining counts
+    DECLARE
+      v_recipes_remaining INT;
+      v_images_remaining INT;
+    BEGIN
+      IF v_entitlement.tier = 'pro' THEN
+        v_recipes_remaining := NULL;
         v_images_remaining := NULL;
+      ELSE
+        v_recipes_remaining := GREATEST(0, v_entitlement.recipes_quota - v_usage.recipes_used);
+        v_images_remaining := GREATEST(0, v_entitlement.images_quota - v_usage.images_used);
       END IF;
-    END IF;
 
     -- Backward compatibility: if not requesting extended return, just return ok boolean as JSON
     IF NOT p_return_extended THEN
@@ -213,28 +200,28 @@ BEGIN
   RETURN QUERY SELECT
     v_entitlement.tier,
     CASE
-      WHEN v_entitlement.tier = 'unlimited' THEN NULL
+      WHEN v_entitlement.tier = 'pro' THEN NULL
       ELSE v_entitlement.recipes_quota
     END,
     CASE
-      WHEN v_entitlement.tier = 'unlimited' THEN NULL
+      WHEN v_entitlement.tier = 'pro' THEN NULL
       ELSE v_usage.recipes_used
     END,
-    (v_entitlement.tier = 'unlimited')::BOOLEAN,
+    (v_entitlement.tier = 'pro')::BOOLEAN,
     CASE
-      WHEN v_entitlement.tier = 'unlimited' OR v_entitlement.unlimited_images THEN NULL
+      WHEN v_entitlement.tier = 'pro' OR v_entitlement.unlimited_images THEN NULL
       ELSE v_entitlement.images_quota
     END,
     CASE
-      WHEN v_entitlement.tier = 'unlimited' OR v_entitlement.unlimited_images THEN NULL
+      WHEN v_entitlement.tier = 'pro' OR v_entitlement.unlimited_images THEN NULL
       ELSE v_usage.images_used
     END,
-    (v_entitlement.tier = 'unlimited' OR v_entitlement.unlimited_images)::BOOLEAN,
+    (v_entitlement.tier = 'pro' OR v_entitlement.unlimited_images)::BOOLEAN,
     v_entitlement.current_period_end;
 END;
 $$;
 
--- Update tier configuration function to include unlimited
+-- Update tier configuration function for simplified pricing (Free and Forked Pro only)
 CREATE OR REPLACE FUNCTION get_tier_config(p_tier TEXT)
 RETURNS TABLE (
   tier TEXT,
@@ -250,34 +237,26 @@ BEGIN
     p_tier,
     CASE
       WHEN p_tier = 'free' THEN 10
-      WHEN p_tier = 'plus' THEN 100
-      WHEN p_tier = 'pro' THEN 100
-      WHEN p_tier = 'unlimited' THEN NULL
+      WHEN p_tier = 'pro' THEN 999999
       ELSE 10
     END AS recipes_quota,
     CASE
       WHEN p_tier = 'free' THEN 3
-      WHEN p_tier = 'plus' THEN 30
-      WHEN p_tier = 'pro' THEN NULL
-      WHEN p_tier = 'unlimited' THEN NULL
+      WHEN p_tier = 'pro' THEN 999999
       ELSE 3
     END AS images_quota,
     CASE
-      WHEN p_tier = 'pro' OR p_tier = 'unlimited' THEN true
+      WHEN p_tier = 'pro' THEN true
       ELSE false
     END AS unlimited_images,
     CASE
       WHEN p_tier = 'free' THEN 'Free'
-      WHEN p_tier = 'plus' THEN 'Plus'
-      WHEN p_tier = 'pro' THEN 'Pro'
-      WHEN p_tier = 'unlimited' THEN 'Unlimited'
+      WHEN p_tier = 'pro' THEN 'Forked Pro'
       ELSE 'Free'
     END AS display_name,
     CASE
       WHEN p_tier = 'free' THEN 0
-      WHEN p_tier = 'plus' THEN 799
-      WHEN p_tier = 'pro' THEN 1499
-      WHEN p_tier = 'unlimited' THEN 2999
+      WHEN p_tier = 'pro' THEN 1199
       ELSE 0
     END AS price_monthly_usd;
 END;

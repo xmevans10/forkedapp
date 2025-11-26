@@ -1,6 +1,4 @@
-import React from 'react';
-import { View, TouchableOpacity, StyleSheet } from 'react-native';
-import { FlashList } from '@shopify/flash-list';
+import { View, TouchableOpacity, StyleSheet, FlatList, ListRenderItemInfo } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { LottieCheckbox } from './LottieCheckbox';
@@ -21,47 +19,47 @@ export function RecipeIngredientsList({
   const { colors } = useTheme();
 
   if (ingredients.length > 30) {
+    const renderIngredientItem = ({ item: ingredientText, index }: ListRenderItemInfo<string>) =>
+      isInCookbook ? (
+        <TouchableOpacity
+          style={styles.ingredientItem}
+          onPress={() => onToggle(index)}
+        >
+          <LottieCheckbox
+            checked={checkedItems.has(index)}
+            onPress={() => onToggle(index)}
+            size={24}
+          />
+          <Text
+            size="base"
+            style={{
+              color: checkedItems.has(index) ? colors.textSecondary : colors.text,
+              marginLeft: 12,
+              flex: 1,
+              textDecorationLine: checkedItems.has(index) ? 'line-through' : 'none',
+            }}
+          >
+            {ingredientText}
+          </Text>
+        </TouchableOpacity>
+      ) : (
+        <View style={styles.ingredientItem}>
+          <Text
+            size="base"
+            style={{
+              color: colors.text,
+              flex: 1,
+            }}
+          >
+            • {ingredientText}
+          </Text>
+        </View>
+      );
+
     return (
-      <FlashList
+      <FlatList
         data={ingredients}
-        estimatedItemSize={52}
-        renderItem={({ item: ingredientText, index }) =>
-          isInCookbook ? (
-            <TouchableOpacity
-              style={styles.ingredientItem}
-              onPress={() => onToggle(index)}
-            >
-              <LottieCheckbox
-                checked={checkedItems.has(index)}
-                onPress={() => onToggle(index)}
-                size={24}
-              />
-              <Text
-                size="base"
-                style={{
-                  color: checkedItems.has(index) ? colors.textSecondary : colors.text,
-                  marginLeft: 12,
-                  flex: 1,
-                  textDecorationLine: checkedItems.has(index) ? 'line-through' : 'none',
-                }}
-              >
-                {ingredientText}
-              </Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.ingredientItem}>
-              <Text
-                size="base"
-                style={{
-                  color: colors.text,
-                  flex: 1,
-                }}
-              >
-                • {ingredientText}
-              </Text>
-            </View>
-          )
-        }
+        renderItem={renderIngredientItem}
         keyExtractor={(_, index) => index.toString()}
         showsVerticalScrollIndicator={false}
       />
@@ -122,4 +120,3 @@ const styles = StyleSheet.create({
     borderBottomColor: 'transparent',
   },
 });
-

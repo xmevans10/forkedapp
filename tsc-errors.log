@@ -1,0 +1,305 @@
+hooks/__tests__/useDrafts.test.ts(148,16): error TS2304: Cannot find name 'result'.
+hooks/__tests__/useDrafts.test.ts(161,13): error TS6133: 'result' is declared but its value is never read.
+scripts/apply-migration-guide.ts(20,7): error TS6133: 'supabase' is declared but its value is never read.
+scripts/apply-migration-guide.ts(37,11): error TS6133: 'sql' is declared but its value is never read.
+scripts/bot-api-server.ts(49,39): error TS6133: 'servings' is declared but its value is never read.
+scripts/bot-api-server.ts(116,57): error TS6133: 'style' is declared but its value is never read.
+scripts/bot-api-server.ts(228,59): error TS18046: 'error' is of type 'unknown'.
+scripts/bot-api-server.ts(233,55): error TS18046: 'error' is of type 'unknown'.
+scripts/bot-recipe-generator.ts(383,57): error TS6133: 'style' is declared but its value is never read.
+scripts/send-test-likes.ts(20,7): error TS6133: 'BOTS' is declared but its value is never read.
+scripts/setup-bot-users.ts(89,11): error TS6133: 'userId' is declared but its value is never read.
+scripts/setup-bot-users.ts(93,23): error TS6133: 'newUser' is declared but its value is never read.
+scripts/setup-bot-users.ts(94,11): error TS2353: Object literal may only specify known properties, and 'uid' does not exist in type 'AdminUserAttributes'.
+scripts/smoke-test-runner.ts(136,13): error TS6133: 'data' is declared but its value is never read.
+scripts/smoke-test-runner.ts(242,15): error TS6133: 'data' is declared but its value is never read.
+scripts/smoke-test-runner.ts(271,15): error TS6133: 'data' is declared but its value is never read.
+scripts/smoke-test-runner.ts(284,13): error TS6133: 'errorMsg' is declared but its value is never read.
+scripts/smoke-test-runner.ts(293,17): error TS6133: 'data' is declared but its value is never read.
+scripts/smoke-test-runner.ts(332,15): error TS6133: 'data' is declared but its value is never read.
+scripts/smoke-test-runner.ts(352,15): error TS6133: 'data' is declared but its value is never read.
+scripts/test-bot-attribution.ts(25,5): error TS6133: 'currentTestIndex' is declared but its value is never read.
+scripts/upload-forked-bot-avatar.ts(89,17): error TS6133: 'uploadData' is declared but its value is never read.
+scripts/verify-bot-users.ts(43,9): error TS6133: 'foundIds' is declared but its value is never read.
+services/__tests__/cookingCompletionSync.test.ts(2,7): error TS6133: 'mockLogError' is declared but its value is never read.
+services/__tests__/cookingCompletionSync.test.ts(50,5): error TS2322: Type '{ sessionId: null; recipeId: null; recipeName: null; servings: number; startedAt: null; lastPersistedAt: null; stepIndex: number; steps: never[]; ingredientChecklist: {}; utensilChecklist: {}; timers: {}; ... 17 more ...; resetSession: jest.Mock<...>; }' is not assignable to type 'CookingModeSlice'.
+  Type '{ sessionId: null; recipeId: null; recipeName: null; servings: number; startedAt: null; lastPersistedAt: null; stepIndex: number; steps: never[]; ingredientChecklist: {}; utensilChecklist: {}; timers: {}; ... 17 more ...; resetSession: Mock<...>; }' is missing the following properties from type 'CookingModeActions': completeCurrentStep, undoStep, resumeTimer, resetTimer, and 5 more.
+services/__tests__/pushNotifications.test.ts(34,1): error TS6133: 'Platform' is declared but its value is never read.
+services/__tests__/pushNotifications.test.ts(73,7): error TS6133: 'mockLogDelivery' is declared but its value is never read.
+services/__tests__/pushNotifications.test.ts(98,46): error TS2322: Type '"granted"' is not assignable to type 'PermissionStatus'.
+services/__tests__/pushNotifications.test.ts(114,46): error TS2322: Type '"denied"' is not assignable to type 'PermissionStatus'.
+services/__tests__/pushNotifications.test.ts(115,50): error TS2322: Type '"granted"' is not assignable to type 'PermissionStatus'.
+services/__tests__/pushNotifications.test.ts(142,46): error TS2322: Type '"denied"' is not assignable to type 'PermissionStatus'.
+services/__tests__/pushNotifications.test.ts(143,50): error TS2322: Type '"denied"' is not assignable to type 'PermissionStatus'.
+services/__tests__/pushNotifications.test.ts(170,46): error TS2322: Type '"denied"' is not assignable to type 'PermissionStatus'.
+services/__tests__/pushNotifications.test.ts(185,46): error TS2322: Type '"granted"' is not assignable to type 'PermissionStatus'.
+services/__tests__/pushNotifications.test.ts(186,46): error TS2345: Argument of type '{ data: string; }' is not assignable to parameter of type 'ExpoPushToken'.
+  Property 'type' is missing in type '{ data: string; }' but required in type 'ExpoPushToken'.
+services/__tests__/pushNotifications.test.ts(204,9): error TS2741: Property 'notificationId' is missing in type '{ type: "like"; }' but required in type '{ type: PushNotificationType; recipeId?: string | undefined; userId?: string | undefined; notificationId: string; }'.
+services/__tests__/pushNotifications.test.ts(223,9): error TS2741: Property 'notificationId' is missing in type '{ type: "like"; recipeId: string; }' but required in type '{ type: PushNotificationType; recipeId?: string | undefined; userId?: string | undefined; notificationId: string; }'.
+services/__tests__/pushNotifications.test.ts(249,9): error TS2741: Property 'notificationId' is missing in type '{ type: "like"; }' but required in type '{ type: PushNotificationType; recipeId?: string | undefined; userId?: string | undefined; notificationId: string; }'.
+services/__tests__/pushNotifications.test.ts(287,23): error TS2554: Expected 1 arguments, but got 0.
+services/__tests__/pushNotifications.test.ts(288,22): error TS2554: Expected 1 arguments, but got 0.
+services/__tests__/quotaState.test.ts(247,13): error TS6133: 'cachedState' is declared but its value is never read.
+services/__tests__/recipeGeneration.test.ts(77,1): error TS6133: 'billing' is declared but its value is never read.
+services/__tests__/recipeGeneration.test.ts(78,1): error TS6133: 'telemetry' is declared but its value is never read.
+services/__tests__/recipeGeneration.test.ts(159,9): error TS2353: Object literal may only specify known properties, and 'style' does not exist in type 'RecipeGenerationOptions'.
+services/__tests__/recipeGeneration.test.ts(201,11): error TS6133: 'quotaStateModule' is declared but its value is never read.
+services/__tests__/recipeGeneration.test.ts(202,11): error TS6133: 'telemetryModule' is declared but its value is never read.
+services/__tests__/recipes.test.ts(6,1): error TS6133: 'insertDraftRecipe' is declared but its value is never read.
+services/__tests__/secureStorage.test.ts(236,13): error TS6133: 'result' is declared but its value is never read.
+services/__tests__/userQuota.test.ts(30,7): error TS6133: 'mockSupabase' is declared but its value is never read.
+services/__tests__/userQuota.test.ts(177,14): error TS2367: This comparison appears to be unintentional because the types '"delinquent"' and '"active"' have no overlap.
+services/billing.ts(7,1): error TS6133: 'logTelemetry' is declared but its value is never read.
+services/billing.ts(8,1): error TS6133: 'Linking' is declared but its value is never read.
+services/billing.ts(10,3): error TS6196: 'UsageLog' is declared but never used.
+services/billing.ts(12,3): error TS6196: 'UsageEventType' is declared but never used.
+services/billing.ts(13,8): error TS6137: Cannot import type declaration files. Consider importing 'billing' instead of '@types/billing'.
+services/comments.ts(7,24): error TS6196: 'CommentInsert' is declared but never used.
+services/comments.ts(7,58): error TS6196: 'CommentLike' is declared but never used.
+services/comments.ts(7,71): error TS6196: 'CommentMention' is declared but never used.
+services/cookingHistory.ts(51,24): error TS7006: Parameter 'row' implicitly has an 'any' type.
+services/cookingHistory.ts(56,18): error TS18046: 'row' is of type 'unknown'.
+services/cookingHistory.ts(57,17): error TS18046: 'row' is of type 'unknown'.
+services/cookingHistory.ts(58,29): error TS18046: 'row' is of type 'unknown'.
+services/cookingHistory.ts(59,26): error TS18046: 'row' is of type 'unknown'.
+services/cookingHistory.ts(59,74): error TS18046: 'row' is of type 'unknown'.
+services/cookingHistory.ts(59,93): error TS18046: 'row' is of type 'unknown'.
+services/flux.ts(25,11): error TS6196: 'FluxResponse' is declared but never used.
+services/flux.ts(31,11): error TS6196: 'FluxResult' is declared but never used.
+services/flux.ts(138,3): error TS6133: 'userId' is declared but its value is never read.
+services/flux.ts(139,3): error TS6133: 'recipeId' is declared but its value is never read.
+services/flux.ts(210,16): error TS6133: 'pollForFluxResult' is declared but its value is never read.
+services/flux.ts(211,3): error TS6133: 'pollingUrl' is declared but its value is never read.
+services/flux.ts(212,3): error TS6133: 'requestId' is declared but its value is never read.
+services/flux.ts(213,3): error TS6133: 'userId' is declared but its value is never read.
+services/flux.ts(214,3): error TS6133: 'recipeId' is declared but its value is never read.
+services/flux.ts(216,3): error TS2304: Cannot find name 'redactingLog'.
+services/gemini.ts(154,19): error TS2352: Conversion of type 'object & Record<"code", unknown>' to type 'Error' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Type 'object & Record<"code", unknown>' is missing the following properties from type 'Error': name, message
+services/index.ts(9,1): error TS2308: Module './recipes' has already exported a member named 'getUserRecipes'. Consider explicitly re-exporting to resolve the ambiguity.
+services/index.ts(11,1): error TS2308: Module './recipes' has already exported a member named 'searchRecipes'. Consider explicitly re-exporting to resolve the ambiguity.
+services/pushNotifications.ts(12,10): error TS6133: 'FCM_SERVER_KEY' is declared but its value is never read.
+services/pushNotifications.ts(13,41): error TS6133: 'logPushNotificationDelivery' is declared but its value is never read.
+services/pushNotifications.ts(301,11): error TS6133: 'result' is declared but its value is never read.
+services/recipeGeneration.ts(11,3): error TS6133: 'syncQuotaFromEntitlements' is declared but its value is never read.
+services/recipeGeneration.ts(19,3): error TS6133: 'logQuotaLimitHit' is declared but its value is never read.
+services/recipeGeneration.ts(127,16): error TS6133: 'retryWithBackoff' is declared but its value is never read.
+services/recipeGeneration.ts(233,40): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+services/recipeGeneration.ts(254,9): error TS6133: 'displayPrompt' is declared but its value is never read.
+services/recipeGeneration.ts(406,59): error TS6133: 'imageStyle' is declared but its value is never read.
+services/recipeGeneration.ts(500,56): error TS6133: 'match' is declared but its value is never read.
+services/recipeGeneration.ts(509,58): error TS6133: 'match' is declared but its value is never read.
+services/recipeGeneration.ts(550,70): error TS6133: 'imageEnabled' is declared but its value is never read.
+services/recipeGeneration.ts(642,5): error TS2322: Type 'string | undefined' is not assignable to type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+services/recipeGeneration.ts(780,9): error TS2345: Argument of type '"billing-delinquent"' is not assignable to parameter of type 'ErrorCategory'.
+services/recipeGeneration.ts(786,9): error TS2345: Argument of type '"user-banned"' is not assignable to parameter of type 'ErrorCategory'.
+services/recipeGeneration.ts(792,9): error TS2345: Argument of type '"hard-cap-exceeded"' is not assignable to parameter of type 'ErrorCategory'.
+services/recipeGeneration.ts(807,5): error TS2304: Cannot find name 'logTelemetry'.
+services/recipeGeneration.ts(907,10): error TS6133: 'logDetailedError' is declared but its value is never read.
+services/recipeGeneration.ts(1038,44): error TS2345: Argument of type '{}' is not assignable to parameter of type 'number'.
+services/recipes.ts(308,16): error TS18046: 'error' is of type 'unknown'.
+services/recipes.ts(309,14): error TS18046: 'error' is of type 'unknown'.
+services/recipes.ts(854,3): error TS6133: 'userId' is declared but its value is never read.
+services/recipes/feed.ts(10,7): error TS6133: 'throwIfMetadataColumnsMissing' is declared but its value is never read.
+services/recipes/forks.ts(184,37): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recipes/index.ts(48,8): error TS2307: Cannot find module './remixes' or its corresponding type declarations.
+services/recommendation/features.ts(115,35): error TS7006: Parameter 'e' implicitly has an 'any' type.
+services/recommendation/features.ts(116,30): error TS7006: Parameter 'e' implicitly has an 'any' type.
+services/recommendation/features.ts(117,29): error TS7006: Parameter 'e' implicitly has an 'any' type.
+services/recommendation/features.ts(118,29): error TS7006: Parameter 'e' implicitly has an 'any' type.
+services/recommendation/features.ts(119,29): error TS7006: Parameter 'e' implicitly has an 'any' type.
+services/recommendation/features.ts(123,36): error TS7006: Parameter 'sum' implicitly has an 'any' type.
+services/recommendation/features.ts(123,41): error TS7006: Parameter 'e' implicitly has an 'any' type.
+services/recommendation/index.ts(57,3): error TS6133: 'offset' is declared but its value is never read.
+services/recommendation/ranker.ts(39,3): error TS6133: 'sessionIndex' is declared but its value is never read.
+services/recommendation/ranker.ts(174,46): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recommendation/ranker.ts(247,9): error TS6133: 'familiarCount' is declared but its value is never read.
+services/recommendation/recall.ts(30,27): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recommendation/recall.ts(58,49): error TS7006: Parameter 'e' implicitly has an 'any' type.
+services/recommendation/recall.ts(70,44): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recommendation/recall.ts(71,42): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recommendation/recall.ts(73,11): error TS6133: 'commonStyles' is declared but its value is never read.
+services/recommendation/recall.ts(88,39): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recommendation/recall.ts(115,40): error TS7006: Parameter 'f' implicitly has an 'any' type.
+services/recommendation/recall.ts(128,16): error TS7006: Parameter 'f' implicitly has an 'any' type.
+services/recommendation/recall.ts(129,19): error TS7006: Parameter 'id' implicitly has an 'any' type.
+services/recommendation/recall.ts(145,40): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recommendation/recall.ts(185,40): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recommendation/recall.ts(215,42): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recommendation/recall.ts(259,15): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recommendation/recall.ts(260,15): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recommendation/recall.ts(261,15): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recommendation/recall.ts(262,12): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recommendation/recall.ts(289,15): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recommendation/recall.ts(293,27): error TS7006: Parameter 'tag' implicitly has an 'any' type.
+services/recommendation/recall.ts(297,12): error TS7006: Parameter 'r' implicitly has an 'any' type.
+services/recommendation/recall.ts(347,9): error TS6133: 'userAllergens' is declared but its value is never read.
+services/search.ts(73,13): error TS2339: Property 'item' does not exist on type '{ name: string; amount: string; unit?: string | undefined; }'.
+services/supabase.ts(87,13): error TS6133: 'data' is declared but its value is never read.
+stores/__tests__/authStore.test.ts(31,21): error TS7016: Could not find a declaration file for module 'react-test-renderer'. '/Users/xanderevans/forkedapp2/node_modules/react-test-renderer/index.js' implicitly has an 'any' type.
+  Try `npm i --save-dev @types/react-test-renderer` if it exists or add a new declaration (.d.ts) file containing `declare module 'react-test-renderer';`
+stores/__tests__/authStore.test.ts(56,29): error TS2339: Property 'reset' does not exist on type 'AuthState'.
+stores/__tests__/authStore.test.ts(209,11): error TS2454: Variable 'authStateCallback' is used before being assigned.
+stores/__tests__/authStore.test.ts(288,11): error TS2454: Variable 'authStateCallback' is used before being assigned.
+stores/__tests__/authStore.test.ts(361,11): error TS2454: Variable 'authStateCallback' is used before being assigned.
+stores/__tests__/authStore.test.ts(407,11): error TS2454: Variable 'authStateCallback' is used before being assigned.
+stores/__tests__/authStore.test.ts(438,23): error TS2339: Property 'error' does not exist on type 'void'.
+stores/__tests__/authStore.test.ts(442,11): error TS2454: Variable 'authStateCallback' is used before being assigned.
+stores/__tests__/authStore.test.ts(485,11): error TS6133: 'authStateCallback' is declared but its value is never read.
+stores/__tests__/authStore.test.ts(571,13): error TS6133: 'logTelemetry' is declared but its value is never read.
+stores/__tests__/recipeStore.test.ts(27,21): error TS7016: Could not find a declaration file for module 'react-test-renderer'. '/Users/xanderevans/forkedapp2/node_modules/react-test-renderer/index.js' implicitly has an 'any' type.
+  Try `npm i --save-dev @types/react-test-renderer` if it exists or add a new declaration (.d.ts) file containing `declare module 'react-test-renderer';`
+stores/__tests__/recipeStore.test.ts(98,9): error TS2353: Object literal may only specify known properties, and 'style' does not exist in type 'RecipeGenerationOptions'.
+stores/__tests__/recipeStore.test.ts(136,9): error TS2739: Type '{ id: string; label: string; targetAt: number; remainingMs: number; lastTickedAt: number; status: "running"; }' is missing the following properties from type 'TimerState': stepId, initialDurationMs
+stores/__tests__/recipeStore.test.ts(176,9): error TS2739: Type '{ id: string; label: string; targetAt: number; remainingMs: number; lastTickedAt: number; status: "running"; }' is missing the following properties from type 'TimerState': stepId, initialDurationMs
+stores/__tests__/recipeStore.test.ts(213,9): error TS2739: Type '{ id: string; label: string; targetAt: number; remainingMs: number; lastTickedAt: number; status: "running"; }' is missing the following properties from type 'TimerState': stepId, initialDurationMs
+stores/authStore.ts(242,46): error TS7006: Parameter 'event' implicitly has an 'any' type.
+stores/authStore.ts(242,53): error TS7006: Parameter 'session' implicitly has an 'any' type.
+stores/authStore.ts(262,35): error TS2352: Conversion of type '{ id: any; email: any; username: any; display_name: any; avatar_url: any; has_completed_onboarding: any; }' to type 'User' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Type '{ id: any; email: any; username: any; display_name: any; avatar_url: any; has_completed_onboarding: any; }' is missing the following properties from type 'User': cover_url, bio, dietary_preferences, interests, and 9 more.
+stores/recipe/index.ts(70,15): error TS2484: Export declaration conflicts with exported declaration of 'RecipeStore'.
+stores/recipe/slices/__tests__/cookingModeSlice.test.ts(30,1): error TS6133: 'RecipeStore' is declared but its value is never read.
+stores/recipe/slices/syncSlice.ts(9,33): error TS6133: 'deduplicateSavedRecipes' is declared but its value is never read.
+stores/recipe/slices/syncSlice.ts(11,26): error TS6133: 'sanitizeRecipe' is declared but its value is never read.
+stores/recipe/slices/syncSlice.ts(11,42): error TS6133: 'safeArray' is declared but its value is never read.
+stores/recipe/slices/syncSlice.ts(84,41): error TS7006: Parameter 'r' implicitly has an 'any' type.
+stores/recipe/slices/syncSlice.ts(95,28): error TS7006: Parameter 'i' implicitly has an 'any' type.
+stores/recipe/slices/syncSlice.ts(115,42): error TS7006: Parameter 'i' implicitly has an 'any' type.
+stores/recipe/slices/syncSlice.ts(120,42): error TS7006: Parameter 'i' implicitly has an 'any' type.
+stores/recipe/slices/syncSlice.ts(185,27): error TS2551: Property 'isValid' does not exist on type '{ valid: boolean; recipe?: { prompt: string; title: string; description: string; ingredients: { name: string; amount: string; unit?: string | undefined; }[]; steps: string[]; dietaryTags: string[]; customTags: string[]; ... 14 more ...; sync_state?: "error" | ... 2 more ... | undefined; } | undefined; errors?: strin...'. Did you mean 'valid'?
+stores/recipeStore.ts(15,1): error TS6133: 'RecipeInsert' is declared but its value is never read.
+stores/selectors/recipeSelectors.ts(112,61): error TS2339: Property 'id' does not exist on type 'GeneratedRecipe'.
+supabase/functions/_shared/subscriptions.ts(5,30): error TS2307: Cannot find module 'jsr:@supabase/supabase-js@2' or its corresponding type declarations.
+supabase/functions/_shared/subscriptions.ts(6,24): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.
+supabase/functions/_shared/subscriptions.ts(9,21): error TS2304: Cannot find name 'Deno'.
+supabase/functions/_shared/subscriptions.ts(10,28): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/__tests__/circuit-breaker.test.ts(5,44): error TS2307: Cannot find module 'jsr:@std/assert' or its corresponding type declarations.
+supabase/functions/ai-generate-image/__tests__/circuit-breaker.test.ts(32,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/__tests__/circuit-breaker.test.ts(37,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/__tests__/circuit-breaker.test.ts(50,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/__tests__/circuit-breaker.test.ts(64,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/__tests__/circuit-breaker.test.ts(81,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/__tests__/circuit-breaker.test.ts(96,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/__tests__/circuit-breaker.test.ts(108,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/__tests__/circuit-breaker.test.ts(127,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/__tests__/subscription.test.ts(5,30): error TS2307: Cannot find module 'jsr:@std/assert' or its corresponding type declarations.
+supabase/functions/ai-generate-image/__tests__/subscription.test.ts(6,72): error TS2307: Cannot find module '../_shared/subscriptions.ts' or its corresponding type declarations.
+supabase/functions/ai-generate-image/__tests__/subscription.test.ts(8,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/__tests__/subscription.test.ts(28,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/__tests__/subscription.test.ts(34,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/__tests__/subscription.test.ts(40,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/index.ts(14,30): error TS2307: Cannot find module 'jsr:@supabase/supabase-js@2' or its corresponding type declarations.
+supabase/functions/ai-generate-image/index.ts(15,61): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.
+supabase/functions/ai-generate-image/index.ts(17,24): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/index.ts(18,21): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/index.ts(19,22): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/index.ts(20,27): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/index.ts(205,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-image/index.ts(282,92): error TS2345: Argument of type '"premium"' is not assignable to parameter of type '"pro"'.
+supabase/functions/ai-generate-text/__tests__/circuit-breaker.test.ts(5,44): error TS2307: Cannot find module 'jsr:@std/assert' or its corresponding type declarations.
+supabase/functions/ai-generate-text/__tests__/circuit-breaker.test.ts(32,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/__tests__/circuit-breaker.test.ts(37,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/__tests__/circuit-breaker.test.ts(50,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/__tests__/circuit-breaker.test.ts(64,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/__tests__/circuit-breaker.test.ts(81,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/__tests__/circuit-breaker.test.ts(96,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/__tests__/circuit-breaker.test.ts(108,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/__tests__/circuit-breaker.test.ts(127,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/__tests__/subscription.test.ts(5,30): error TS2307: Cannot find module 'jsr:@std/assert' or its corresponding type declarations.
+supabase/functions/ai-generate-text/__tests__/subscription.test.ts(6,72): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.
+supabase/functions/ai-generate-text/__tests__/subscription.test.ts(8,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/__tests__/subscription.test.ts(28,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/__tests__/subscription.test.ts(34,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/__tests__/subscription.test.ts(40,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/index.ts(14,30): error TS2307: Cannot find module 'jsr:@supabase/supabase-js@2' or its corresponding type declarations.
+supabase/functions/ai-generate-text/index.ts(15,61): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.
+supabase/functions/ai-generate-text/index.ts(17,24): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/index.ts(18,22): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/index.ts(19,27): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/index.ts(187,1): error TS2304: Cannot find name 'Deno'.
+supabase/functions/ai-generate-text/index.ts(294,92): error TS2345: Argument of type '"premium"' is not assignable to parameter of type '"pro"'.
+supabase/functions/bot-recipe-poster/index.ts(469,36): error TS2345: Argument of type 'SupabaseClient<any, "public", "public", any, any>' is not assignable to parameter of type 'SupabaseClient<unknown, { PostgrestVersion: string; }, never, never, { PostgrestVersion: string; }>'.
+  Type '"public"' is not assignable to type 'never'.
+supabase/functions/bot-recipe-poster/index.ts(596,36): error TS2345: Argument of type 'SupabaseClient<any, "public", "public", any, any>' is not assignable to parameter of type 'SupabaseClient<unknown, { PostgrestVersion: string; }, never, never, { PostgrestVersion: string; }>'.
+  Type '"public"' is not assignable to type 'never'.
+supabase/functions/bot-recipe-poster/index.ts(650,34): error TS2345: Argument of type 'SupabaseClient<any, "public", "public", any, any>' is not assignable to parameter of type 'SupabaseClient<unknown, { PostgrestVersion: string; }, never, never, { PostgrestVersion: string; }>'.
+  Type '"public"' is not assignable to type 'never'.
+supabase/functions/bot-recipe-poster/index.ts(686,32): error TS2345: Argument of type 'SupabaseClient<any, "public", "public", any, any>' is not assignable to parameter of type 'SupabaseClient<unknown, { PostgrestVersion: string; }, never, never, { PostgrestVersion: string; }>'.
+  Type '"public"' is not assignable to type 'never'.
+supabase/functions/bot-recipe-poster/index.ts(751,6): error TS2769: No overload matches this call.
+  Overload 1 of 2, '(values: never, options?: { count?: "exact" | "planned" | "estimated" | undefined; } | undefined): PostgrestFilterBuilder<{ PostgrestVersion: string; }, never, never, null, "bot_generation_log", never, "POST">', gave the following error.
+    Argument of type '{ recipe_title: string | null; prompt: string; style: string | null; dietary_tags: string[] | null; recipe_id: string | null; user_id: string; full_prompt: string | null; raw_response: string | null; error_details: Record<...> | null; }[]' is not assignable to parameter of type 'never'.
+  Overload 2 of 2, '(values: never[], options?: { count?: "exact" | "planned" | "estimated" | undefined; defaultToNull?: boolean | undefined; } | undefined): PostgrestFilterBuilder<{ PostgrestVersion: string; }, never, never, null, "bot_generation_log", never, "POST">', gave the following error.
+    Type '{ recipe_title: string | null; prompt: string; style: string | null; dietary_tags: string[] | null; recipe_id: string | null; user_id: string; full_prompt: string | null; raw_response: string | null; error_details: Record<...> | null; }' is not assignable to type 'never'.
+supabase/functions/bot-recipe-poster/index.ts(781,20): error TS2339: Property 'id' does not exist on type 'never'.
+supabase/functions/create-checkout/index.ts(6,23): error TS2307: Cannot find module 'https://deno.land/std@0.168.0/http/server.ts' or its corresponding type declarations.
+supabase/functions/create-checkout/index.ts(7,20): error TS2307: Cannot find module 'https://esm.sh/stripe@13.6.0?target=deno' or its corresponding type declarations.
+supabase/functions/create-checkout/index.ts(8,30): error TS2307: Cannot find module 'https://esm.sh/@supabase/supabase-js@2' or its corresponding type declarations.
+supabase/functions/create-checkout/index.ts(10,27): error TS2304: Cannot find name 'Deno'.
+supabase/functions/create-checkout/index.ts(15,21): error TS2304: Cannot find name 'Deno'.
+supabase/functions/create-checkout/index.ts(16,28): error TS2304: Cannot find name 'Deno'.
+supabase/functions/create-checkout/index.ts(19,8): error TS2304: Cannot find name 'Deno'.
+supabase/functions/create-checkout/index.ts(132,31): error TS18046: 'error' is of type 'unknown'.
+supabase/functions/create-portal/index.ts(6,23): error TS2307: Cannot find module 'https://deno.land/std@0.168.0/http/server.ts' or its corresponding type declarations.
+supabase/functions/create-portal/index.ts(7,20): error TS2307: Cannot find module 'https://esm.sh/stripe@13.6.0?target=deno' or its corresponding type declarations.
+supabase/functions/create-portal/index.ts(8,30): error TS2307: Cannot find module 'https://esm.sh/@supabase/supabase-js@2' or its corresponding type declarations.
+supabase/functions/create-portal/index.ts(10,27): error TS2304: Cannot find name 'Deno'.
+supabase/functions/create-portal/index.ts(15,21): error TS2304: Cannot find name 'Deno'.
+supabase/functions/create-portal/index.ts(16,28): error TS2304: Cannot find name 'Deno'.
+supabase/functions/create-portal/index.ts(72,31): error TS18046: 'error' is of type 'unknown'.
+supabase/functions/moderate-image/index.ts(18,18): error TS2304: Cannot find name 'Deno'.
+supabase/functions/recipe-share/index.ts(7,23): error TS2307: Cannot find module 'https://deno.land/std@0.168.0/http/server.ts' or its corresponding type declarations.
+supabase/functions/recipe-share/index.ts(8,30): error TS2307: Cannot find module 'https://esm.sh/@supabase/supabase-js@2' or its corresponding type declarations.
+supabase/functions/recipe-share/index.ts(10,21): error TS2304: Cannot find name 'Deno'.
+supabase/functions/recipe-share/index.ts(11,28): error TS2304: Cannot find name 'Deno'.
+supabase/functions/send-push-notification/index.ts(1,23): error TS2307: Cannot find module 'https://deno.land/std@0.168.0/http/server.ts' or its corresponding type declarations.
+supabase/functions/send-push-notification/index.ts(2,30): error TS2307: Cannot find module 'https://esm.sh/@supabase/supabase-js@2' or its corresponding type declarations.
+supabase/functions/send-push-notification/index.ts(9,11): error TS6196: 'PushNotificationPayload' is declared but never used.
+supabase/functions/send-push-notification/index.ts(24,14): error TS7006: Parameter 'req' implicitly has an 'any' type.
+supabase/functions/send-push-notification/index.ts(33,7): error TS2304: Cannot find name 'Deno'.
+supabase/functions/send-push-notification/index.ts(34,7): error TS2304: Cannot find name 'Deno'.
+supabase/functions/send-push-notification/index.ts(118,29): error TS2304: Cannot find name 'Deno'.
+supabase/functions/send-push-notification/index.ts(130,45): error TS7006: Parameter 'token' implicitly has an 'any' type.
+supabase/functions/send-push-notification/index.ts(143,39): error TS7006: Parameter 'payload' implicitly has an 'any' type.
+supabase/functions/send-push-notification/index.ts(164,39): error TS7006: Parameter 'result' implicitly has an 'any' type.
+supabase/functions/send-push-notification/index.ts(168,35): error TS7006: Parameter 'result' implicitly has an 'any' type.
+supabase/functions/stripe-webhook/index.ts(6,23): error TS2307: Cannot find module 'https://deno.land/std@0.168.0/http/server.ts' or its corresponding type declarations.
+supabase/functions/stripe-webhook/index.ts(7,20): error TS2307: Cannot find module 'https://esm.sh/stripe@13.6.0?target=deno' or its corresponding type declarations.
+supabase/functions/stripe-webhook/index.ts(8,30): error TS2307: Cannot find module 'https://esm.sh/@supabase/supabase-js@2' or its corresponding type declarations.
+supabase/functions/stripe-webhook/index.ts(10,27): error TS2304: Cannot find name 'Deno'.
+supabase/functions/stripe-webhook/index.ts(15,21): error TS2304: Cannot find name 'Deno'.
+supabase/functions/stripe-webhook/index.ts(16,28): error TS2304: Cannot find name 'Deno'.
+supabase/functions/stripe-webhook/index.ts(20,4): error TS2304: Cannot find name 'Deno'.
+supabase/functions/stripe-webhook/index.ts(37,27): error TS2304: Cannot find name 'Deno'.
+supabase/functions/stripe-webhook/index.ts(50,45): error TS18046: 'err' is of type 'unknown'.
+supabase/functions/stripe-webhook/index.ts(94,43): error TS18046: 'error' is of type 'unknown'.
+supabase/migrations/__tests__/rpc-integration.test.ts(6,44): error TS2307: Cannot find module 'jsr:@std/assert' or its corresponding type declarations.
+supabase/migrations/__tests__/rpc-integration.test.ts(9,11): error TS6196: 'MockSupabaseClient' is declared but never used.
+supabase/migrations/__tests__/rpc-integration.test.ts(72,42): error TS6133: 'userId' is declared but its value is never read.
+supabase/migrations/__tests__/rpc-integration.test.ts(125,43): error TS6133: 'userId' is declared but its value is never read.
+supabase/migrations/__tests__/rpc-integration.test.ts(127,17): error TS2367: This comparison appears to be unintentional because the types '"premium" | "free" | "delinquent" | "banned"' and '"over_quota"' have no overlap.
+supabase/migrations/__tests__/rpc-integration.test.ts(151,1): error TS2304: Cannot find name 'Deno'.
+supabase/migrations/__tests__/rpc-integration.test.ts(160,1): error TS2304: Cannot find name 'Deno'.
+supabase/migrations/__tests__/rpc-integration.test.ts(169,1): error TS2304: Cannot find name 'Deno'.
+supabase/migrations/__tests__/rpc-integration.test.ts(178,1): error TS2304: Cannot find name 'Deno'.
+supabase/migrations/__tests__/rpc-integration.test.ts(187,1): error TS2304: Cannot find name 'Deno'.
+supabase/migrations/__tests__/rpc-integration.test.ts(197,1): error TS2304: Cannot find name 'Deno'.
+supabase/migrations/__tests__/rpc-integration.test.ts(213,1): error TS2304: Cannot find name 'Deno'.
+supabase/migrations/__tests__/rpc-integration.test.ts(223,1): error TS2304: Cannot find name 'Deno'.
+supabase/migrations/__tests__/rpc-integration.test.ts(230,1): error TS2304: Cannot find name 'Deno'.
+supabase/migrations/__tests__/rpc-integration.test.ts(231,63): error TS2345: Argument of type '"over_quota"' is not assignable to parameter of type '"premium" | "free" | "delinquent" | "banned"'.
+supabase/migrations/__tests__/rpc-integration.test.ts(239,1): error TS2304: Cannot find name 'Deno'.
+supabase/migrations/__tests__/rpc-integration.test.ts(254,1): error TS2304: Cannot find name 'Deno'.
+utils/offlineStorage.ts(29,59): error TS6133: 'userId' is declared but its value is never read.
+utils/offlineStorage.ts(33,20): error TS2339: Property 'id' does not exist on type 'GeneratedRecipe'.
+utils/recipe/payload.ts(6,29): error TS2305: Module '"@types"' has no exported member 'GeneratedRecipe'.
+utils/recipe/payload.ts(7,35): error TS6133: 'coerceNumber' is declared but its value is never read.
+utils/recipe/payload.ts(33,5): error TS2322: Type 'unknown[]' is not assignable to type 'string[]'.
+  Type 'unknown' is not assignable to type 'string'.
+utils/recipe/payload.ts(41,5): error TS2322: Type 'unknown[]' is not assignable to type 'string[]'.
+  Type 'unknown' is not assignable to type 'string'.
+utils/recipe/transform.ts(10,64): error TS6133: 'context' is declared but its value is never read.
+utils/recipe/transform.ts(102,60): error TS2345: Argument of type 'undefined' is not assignable to parameter of type 'number'.

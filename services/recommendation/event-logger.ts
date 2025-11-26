@@ -4,7 +4,7 @@
  */
 
 import { supabase } from '../supabase';
-import { UUID, EngagementEventInsert } from '@types/database';
+import { UUID, EngagementEventInsert } from '@types';
 
 class EventLogger {
   private eventQueue: EngagementEventInsert[] = [];

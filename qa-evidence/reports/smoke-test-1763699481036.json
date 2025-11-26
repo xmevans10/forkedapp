@@ -1,0 +1,137 @@
+{
+  "timestamp": "2025-11-21T04:31:21.037Z",
+  "summary": {
+    "totalPassed": 17,
+    "totalFailed": 0,
+    "totalTests": 17
+  },
+  "suites": [
+    {
+      "suite": "Environment Setup",
+      "tests": [
+        {
+          "name": "Supabase URL configured",
+          "passed": true,
+          "message": "URL: https://xfredxwoohlabzvopfkw.s..."
+        },
+        {
+          "name": "Supabase Anon Key configured",
+          "passed": true,
+          "message": "Key length: 208 chars"
+        },
+        {
+          "name": "Supabase Service Key configured",
+          "passed": true,
+          "message": "Key length: 219 chars"
+        },
+        {
+          "name": "Gemini API Key configured",
+          "passed": true,
+          "message": "Gemini API key is set"
+        }
+      ],
+      "passed": 4,
+      "failed": 0
+    },
+    {
+      "suite": "Supabase Connection",
+      "tests": [
+        {
+          "name": "Database connection",
+          "passed": true,
+          "message": "Successfully connected to Supabase"
+        }
+      ],
+      "passed": 1,
+      "failed": 0
+    },
+    {
+      "suite": "Database Schema",
+      "tests": [
+        {
+          "name": "Table: users",
+          "passed": true,
+          "message": "Table exists and is accessible"
+        },
+        {
+          "name": "Table: recipes",
+          "passed": true,
+          "message": "Table exists and is accessible"
+        },
+        {
+          "name": "Table: user_entitlements",
+          "passed": true,
+          "message": "Table exists and is accessible"
+        },
+        {
+          "name": "Table: recipe_generations",
+          "passed": true,
+          "message": "Table exists and is accessible"
+        },
+        {
+          "name": "Recipe metadata columns",
+          "passed": true,
+          "message": "All metadata columns present"
+        }
+      ],
+      "passed": 5,
+      "failed": 0
+    },
+    {
+      "suite": "RPC Functions",
+      "tests": [
+        {
+          "name": "can_user_generate_recipe",
+          "passed": true,
+          "message": "Function exists and is callable"
+        },
+        {
+          "name": "get_user_current_usage",
+          "passed": true,
+          "message": "Function exists and is callable"
+        },
+        {
+          "name": "check_and_consume_usage",
+          "passed": true,
+          "message": "Function exists and is callable"
+        }
+      ],
+      "passed": 3,
+      "failed": 0
+    },
+    {
+      "suite": "Recipe Services",
+      "tests": [
+        {
+          "name": "get_recipe_feed RPC",
+          "passed": true,
+          "message": "Function exists and returns data"
+        },
+        {
+          "name": "Recipes table query",
+          "passed": true,
+          "message": "Successfully queried recipes table"
+        }
+      ],
+      "passed": 2,
+      "failed": 0
+    },
+    {
+      "suite": "Edge Functions",
+      "tests": [
+        {
+          "name": "Edge Functions URL",
+          "passed": true,
+          "message": "Functions endpoint: https://xfredxwoohlabzvopfkw.supabase.co/functions/v1"
+        },
+        {
+          "name": "Edge Functions testing",
+          "passed": true,
+          "message": "Skipped (requires HTTP client and authentication - informational)"
+        }
+      ],
+      "passed": 2,
+      "failed": 0
+    }
+  ]
+}

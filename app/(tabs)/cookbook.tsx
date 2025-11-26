@@ -1,24 +1,27 @@
 import { useState, useEffect } from 'react';
-import { Alert, ScrollView, RefreshControl } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { BannerNotification } from '@components/base';
 import { ForkModal, ResumeCookingBanner } from '@components/recipe';
 import { SearchModal } from '@components/search';
-import { CookbookHeader, CookbookTabs, DraftsSectionEnhanced, SavedSection } from '@components/cookbook';
+import { CookbookTabs, DraftsSectionEnhanced, SavedSection } from '@components/cookbook';
 import { useTheme } from '@contexts';
 import { useAuthStore, useRecipeStore } from '@stores';
 import { publishRecipe, deleteRecipe, bulkDeleteRecipes, bulkPublishRecipes, unsaveRecipe, bulkUnsaveRecipes } from '@services/recipes';
-import { useCookbookData, useNotification } from '@hooks';
+import { useDraftsData, useSavedData, useNotification } from '@hooks';
 import { useRouter } from 'expo-router';
 import type { Recipe } from '@types';
 
-type Tab = 'drafts' | 'cooking';
+type Tab = 'drafts' | 'saved' | 'cooking';
 
 const normalizeCookbookTab = (value?: string): Tab => {
-  if (value === 'cooking' || value === 'saved') {
+  if (value === 'cooking') {
     return 'cooking';
+  }
+  if (value === 'saved') {
+    return 'saved';
   }
   return 'drafts';
 };
@@ -43,8 +46,23 @@ export default function CookbookScreen() {
   // Notification hook for banners
   const { bannerVisible, bannerMessage, bannerType, showBanner, dismissBanner } = useNotification();
 
-  // Use unified cookbook data hook
-  const { savedRecipes, draftRecipes, counts, refetch } = useCookbookData(user?.id);
+  // Use paginated hooks for drafts and saved recipes
+  const {
+    drafts: draftRecipes,
+    isLoadingMore: isDraftsLoadingMore,
+    hasMore: hasDraftsMore,
+    loadMore: loadMoreDrafts,
+    refetch: refetchDrafts,
+  } = useDraftsData(user?.id);
+
+  const {
+    savedRecipes,
+    isLoadingMore: isSavedLoadingMore,
+    hasMore: hasSavedMore,
+    loadMore: loadMoreSaved,
+    refetch: refetchSaved,
+  } = useSavedData(user?.id);
+
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Store helpers for generation tracking
@@ -59,9 +77,9 @@ export default function CookbookScreen() {
       setWasGeneratingFork(false);
       // Switch to drafts tab and refresh
       setActiveTab('drafts');
-      refetch();
+      refetchDrafts();
     }
-  }, [isGenerating, currentRecipe, wasGeneratingFork, refetch]);
+  }, [isGenerating, currentRecipe, wasGeneratingFork, refetchDrafts]);
 
   const handlePublish = async (recipe: Recipe) => {
     Alert.alert(
@@ -75,7 +93,7 @@ export default function CookbookScreen() {
             const success = await publishRecipe(recipe.id);
             if (success) {
               showBanner('recipe published! 🎉', 'success');
-              await refetch();
+              await refetchDrafts();
             } else {
               showBanner('couldn\'t publish that recipe', 'error');
             }
@@ -98,7 +116,7 @@ export default function CookbookScreen() {
             const success = await deleteRecipe(recipe.id);
             if (success) {
               showBanner('recipe deleted ✨', 'info');
-              await refetch();
+              await refetchDrafts();
             } else {
               showBanner('couldn\'t delete that recipe', 'error');
             }
@@ -115,7 +133,7 @@ export default function CookbookScreen() {
       const success = await unsaveRecipe(recipe.id, user.id);
       if (success) {
         showBanner('removed from cooking list ✨', 'info');
-        await refetch();
+        await refetchSaved();
       } else {
         showBanner('couldn\'t update your cooking list', 'error');
       }
@@ -182,7 +200,11 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    await refetch();
+    if (activeTab === 'drafts') {
+      await refetchDrafts();
+    } else {
+      await refetchSaved();
+    }
     setIsRefreshing(false);
   };
 
@@ -190,7 +212,7 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
     const result = await bulkDeleteRecipes(recipeIds);
     if (result.success) {
       showBanner(`${result.deletedCount} recipe${result.deletedCount > 1 ? 's' : ''} deleted ✨`, 'info');
-      await refetch();
+      await refetchDrafts();
     } else {
       showBanner('couldn\'t delete some recipes', 'error');
     }
@@ -200,7 +222,7 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
     const result = await bulkPublishRecipes(recipeIds);
     if (result.success) {
       showBanner(`${result.publishedCount} recipe${result.publishedCount > 1 ? 's' : ''} published! 🎉`, 'success');
-      await refetch();
+      await refetchDrafts();
     } else {
       showBanner('couldn\'t publish some recipes', 'error');
     }
@@ -213,7 +235,7 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
       const result = await bulkUnsaveRecipes(user.id, recipeIds);
       if (result.success) {
         showBanner(`${result.unsavedCount} recipe${result.unsavedCount > 1 ? 's' : ''} removed from cooking list ✨`, 'info');
-        await refetch();
+        await refetchSaved();
       } else {
         showBanner('couldn\'t update your cooking list', 'error');
       }
@@ -221,10 +243,6 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
       console.error('Error bulk unsaving recipes:', error);
       showBanner('couldn\'t update your cooking list', 'error');
     }
-  };
-
-  const handleToggleSelectionMode = () => {
-    setSelectionMode(!selectionMode);
   };
 
   const handleSelectionModeChange = (isSelectionMode: boolean) => {
@@ -250,72 +268,10 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
     }
   }, [tab, activeTab]);
 
-  const currentRecipes = activeTab === 'cooking' ? savedRecipes : draftRecipes;
-
-  return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
-      {/* Header */}
-      <CookbookHeader
-        selectionMode={selectionMode}
-        onSelectPress={handleToggleSelectionMode}
-        onSearchPress={() => setIsSearchModalOpen(true)}
-      />
-
-      {/* Tab Bar */}
-      <CookbookTabs
-        activeTab={activeTab}
-        onTabChange={handleTabChange}
-        draftCount={counts.drafts + counts.localPending}
-        cookingCount={savedRecipes.length}
-      />
-
-      {/* Recipe List or Sections */}
-      {currentRecipes.length === 0 ? (
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ flexGrow: 1 }}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefreshing}
-              onRefresh={handleRefresh}
-              tintColor={colors.accentPrimary}
-              colors={[colors.accentPrimary]}
-            />
-          }
-          showsVerticalScrollIndicator={false}
-        >
-          {activeTab === 'drafts' ? (
-            <DraftsSectionEnhanced
-              recipes={[]}
-              onRecipePress={handleRecipePress}
-              onPublish={handlePublish}
-              onDelete={handleDelete}
-              onRemix={(recipe) => {
-                setRecipeToFork(recipe);
-                setIsForkModalOpen(true);
-              }}
-              onBulkDelete={handleBulkDelete}
-              onBulkPublish={handleBulkPublish}
-              externalSelectionMode={selectionMode}
-              onSelectionModeChange={handleSelectionModeChange}
-            />
-          ) : (
-            <SavedSection
-              recipes={[]}
-              onRecipePress={handleRecipePress}
-              onRemix={(recipe) => {
-                setRecipeToFork(recipe);
-                setIsForkModalOpen(true);
-              }}
-              onUnsave={handleUnsave}
-              onBulkUnsave={handleBulkUnsave}
-              externalSelectionMode={selectionMode}
-              onSelectionModeChange={handleSelectionModeChange}
-              header={<ResumeCookingBanner />}
-            />
-          )}
-        </ScrollView>
-      ) : activeTab === 'drafts' ? (
+  // Render appropriate section based on active tab
+  const renderContent = () => {
+    if (activeTab === 'drafts') {
+      return (
         <DraftsSectionEnhanced
           recipes={draftRecipes}
           onRecipePress={handleRecipePress}
@@ -331,8 +287,15 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
           refreshing={isRefreshing}
           externalSelectionMode={selectionMode}
           onSelectionModeChange={handleSelectionModeChange}
+          isLoadingMore={isDraftsLoadingMore}
+          hasMore={hasDraftsMore}
+          onLoadMore={loadMoreDrafts}
         />
-      ) : (
+      );
+    }
+
+    if (activeTab === 'saved') {
+      return (
         <SavedSection
           recipes={savedRecipes}
           onRecipePress={handleRecipePress}
@@ -346,9 +309,50 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
           refreshing={isRefreshing}
           externalSelectionMode={selectionMode}
           onSelectionModeChange={handleSelectionModeChange}
-          header={<ResumeCookingBanner />}
+          context="saved"
+          isLoadingMore={isSavedLoadingMore}
+          hasMore={hasSavedMore}
+          onLoadMore={loadMoreSaved}
         />
-      )}
+      );
+    }
+
+    // Cooking tab - uses saved recipes with different context
+    return (
+      <SavedSection
+        recipes={savedRecipes}
+        onRecipePress={handleRecipePress}
+        onRemix={(recipe) => {
+          setRecipeToFork(recipe);
+          setIsForkModalOpen(true);
+        }}
+        onUnsave={handleUnsave}
+        onBulkUnsave={handleBulkUnsave}
+        onRefresh={handleRefresh}
+        refreshing={isRefreshing}
+        externalSelectionMode={selectionMode}
+        onSelectionModeChange={handleSelectionModeChange}
+        header={<ResumeCookingBanner />}
+        context="cooking"
+        isLoadingMore={isSavedLoadingMore}
+        hasMore={hasSavedMore}
+        onLoadMore={loadMoreSaved}
+      />
+    );
+  };
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
+      {/* Tab Bar */}
+      <CookbookTabs
+        activeTab={activeTab}
+        onTabChange={handleTabChange}
+      />
+
+      {/* Content */}
+      <View style={{ flex: 1 }}>
+        {renderContent()}
+      </View>
 
       {/* Banner Notification */}
       <BannerNotification

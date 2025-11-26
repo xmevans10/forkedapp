@@ -4,25 +4,29 @@
 
 import type { UsageData } from '../UsageIndicator';
 
+const createUsageData = (overrides: Partial<UsageData> = {}): UsageData => ({
+  tier: 'free',
+  periodEnd: '2025-01-01T00:00:00.000Z',
+  recipes: {
+    remaining: 5,
+    limit: 10,
+    unlimited: false,
+  },
+  billingStatus: 'active',
+  isOverQuota: false,
+  overageCostEstimate: 0,
+  ...overrides,
+});
+
 describe('QuotaBanner Component Logic', () => {
-  const mockUsageData: UsageData = {
-    tier: 'premium',
-    recipesUsed: 50,
-    recipesLimit: 100,
-    imagesUsed: 25,
-    imagesLimit: 50,
-    billingStatus: 'active',
-    isOverQuota: false,
-    overageCostEstimate: 0,
-    periodStart: new Date(),
-    periodEnd: new Date(),
-    nextResetTime: new Date(),
-  };
+  const mockUsageData = createUsageData({ tier: 'premium' });
 
   describe('Banner Display Logic', () => {
     test('should not show banner when usage data is null', () => {
-      const usage = null;
-      const shouldShow = usage !== null && (usage.isOverQuota || usage.billingStatus === 'delinquent');
+      const usage = null as UsageData | null;
+      const shouldShow = Boolean(
+        (usage?.isOverQuota ?? false) || (usage?.billingStatus === 'delinquent')
+      );
 
       expect(shouldShow).toBe(false);
     });
@@ -35,36 +39,32 @@ describe('QuotaBanner Component Logic', () => {
     });
 
     test('should show banner for delinquent billing status', () => {
-      const usage: UsageData = {
-        ...mockUsageData,
+      const usage = createUsageData({
         billingStatus: 'delinquent',
         isOverQuota: true,
-      };
+      });
 
       const shouldShow = usage.isOverQuota || usage.billingStatus === 'delinquent';
       expect(shouldShow).toBe(true);
     });
 
     test('should show banner for over-quota usage', () => {
-      const usage: UsageData = {
-        ...mockUsageData,
-        recipesUsed: 110,
-        recipesLimit: 100,
+      const usage = createUsageData({
+        recipes: { remaining: -10, limit: 100, unlimited: false },
         isOverQuota: true,
         overageCostEstimate: 0.1,
-      };
+      });
 
       const shouldShow = usage.isOverQuota || usage.billingStatus === 'delinquent';
       expect(shouldShow).toBe(true);
     });
 
     test('should show banner for both delinquent and over-quota', () => {
-      const usage: UsageData = {
-        ...mockUsageData,
+      const usage = createUsageData({
         billingStatus: 'delinquent',
         isOverQuota: true,
         overageCostEstimate: 0.1,
-      };
+      });
 
       const shouldShow = usage.isOverQuota || usage.billingStatus === 'delinquent';
       expect(shouldShow).toBe(true);
@@ -73,11 +73,10 @@ describe('QuotaBanner Component Logic', () => {
 
   describe('Banner Content Logic', () => {
     test('should show billing issue message for delinquent users', () => {
-      const usage: UsageData = {
-        ...mockUsageData,
+      const usage = createUsageData({
         billingStatus: 'delinquent',
         isOverQuota: true,
-      };
+      });
 
       const isBillingIssue = usage.billingStatus === 'delinquent';
       const isQuotaIssue = usage.isOverQuota && usage.billingStatus !== 'delinquent';
@@ -87,13 +86,11 @@ describe('QuotaBanner Component Logic', () => {
     });
 
     test('should show quota exceeded message for over-quota users', () => {
-      const usage: UsageData = {
-        ...mockUsageData,
-        recipesUsed: 110,
-        recipesLimit: 100,
+      const usage = createUsageData({
+        recipes: { remaining: -10, limit: 100, unlimited: false },
         isOverQuota: true,
         overageCostEstimate: 0.1,
-      };
+      });
 
       const isBillingIssue = usage.billingStatus === 'delinquent';
       const isQuotaIssue = usage.isOverQuota && usage.billingStatus !== 'delinquent';
@@ -103,12 +100,11 @@ describe('QuotaBanner Component Logic', () => {
     });
 
     test('should prioritize billing issue over quota issue', () => {
-      const usage: UsageData = {
-        ...mockUsageData,
+      const usage = createUsageData({
         billingStatus: 'delinquent',
         isOverQuota: true,
         overageCostEstimate: 0.1,
-      };
+      });
 
       const isBillingIssue = usage.billingStatus === 'delinquent';
       const isQuotaIssue = usage.isOverQuota && usage.billingStatus !== 'delinquent';
@@ -120,11 +116,10 @@ describe('QuotaBanner Component Logic', () => {
 
   describe('Button Display Logic', () => {
     test('should show Update Payment button for billing issues', () => {
-      const usage: UsageData = {
-        ...mockUsageData,
+      const usage = createUsageData({
         billingStatus: 'delinquent',
         isOverQuota: true,
-      };
+      });
 
       const showUpdatePayment = usage.billingStatus === 'delinquent';
       const showUpgrade = usage.isOverQuota && usage.tier === 'free' && usage.billingStatus !== 'delinquent';
@@ -134,13 +129,11 @@ describe('QuotaBanner Component Logic', () => {
     });
 
     test('should show Upgrade button for free tier over-quota', () => {
-      const usage: UsageData = {
-        ...mockUsageData,
+      const usage = createUsageData({
         tier: 'free',
-        recipesUsed: 15,
-        recipesLimit: 10,
+        recipes: { remaining: -5, limit: 10, unlimited: false },
         isOverQuota: true,
-      };
+      });
 
       const showUpdatePayment = usage.billingStatus === 'delinquent';
       const showUpgrade = usage.isOverQuota && usage.tier === 'free' && usage.billingStatus !== 'delinquent';
@@ -150,13 +143,11 @@ describe('QuotaBanner Component Logic', () => {
     });
 
     test('should not show action buttons for premium tier over-quota', () => {
-      const usage: UsageData = {
-        ...mockUsageData,
+      const usage = createUsageData({
         tier: 'premium',
-        recipesUsed: 110,
-        recipesLimit: 100,
+        recipes: { remaining: -10, limit: 100, unlimited: false },
         isOverQuota: true,
-      };
+      });
 
       const showUpdatePayment = usage.billingStatus === 'delinquent';
       const showUpgrade = usage.isOverQuota && usage.tier === 'free' && usage.billingStatus !== 'delinquent';
@@ -182,46 +173,24 @@ describe('QuotaBanner Component Logic', () => {
     });
 
     test('should handle zero overage cost', () => {
-      const usage: UsageData = {
-        ...mockUsageData,
+      const usage = createUsageData({
         isOverQuota: true,
         overageCostEstimate: 0,
-      };
+      });
 
-      const formattedCost = `$${usage.overageCostEstimate.toFixed(2)}`;
+      const formattedCost = `$${(usage.overageCostEstimate ?? 0).toFixed(2)}`;
       expect(formattedCost).toBe('$0.00');
     });
 
     test('should handle fractional overage costs', () => {
-      const usage: UsageData = {
-        ...mockUsageData,
+      const usage = createUsageData({
         isOverQuota: true,
         overageCostEstimate: 0.123,
-      };
+      });
 
-      const formattedCost = `$${usage.overageCostEstimate.toFixed(2)}`;
+      const formattedCost = `$${(usage.overageCostEstimate ?? 0).toFixed(2)}`;
       expect(formattedCost).toBe('$0.12');
     });
   });
 
-  describe('Billing Status Validation', () => {
-    test('should recognize active billing statuses', () => {
-      const activeStatuses = ['active', 'pending'];
-      const inactiveStatuses = ['delinquent', 'canceled', 'past_due'];
-
-      activeStatuses.forEach(status => {
-        expect(['active', 'pending'].includes(status)).toBe(true);
-      });
-
-      inactiveStatuses.forEach(status => {
-        expect(['active', 'pending'].includes(status)).toBe(false);
-      });
-    });
-
-    test('should identify delinquent as problematic status', () => {
-      expect('delinquent' === 'delinquent').toBe(true);
-      expect('active' === 'delinquent').toBe(false);
-      expect('pending' === 'delinquent').toBe(false);
-    });
-  });
 });

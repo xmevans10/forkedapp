@@ -39,14 +39,13 @@ export {
   publishRecipe,
 } from './drafts';
 
-// Remixes
+// Forks / remixes
 export {
-  createRemix,
-  getRemixCount,
-  getRemixSource,
-  getRemixes,
-} from './remixes';
-
+  createFork,
+  getForkCount,
+  getForkSource,
+  getForks,
+} from './forks';
 
 
 

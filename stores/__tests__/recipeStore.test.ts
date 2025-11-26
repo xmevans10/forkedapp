@@ -30,6 +30,12 @@ jest.mock('@services/recipes', () => ({
   insertDraftRecipe: jest.fn(),
 }));
 
+// Mock convertToRecipeInsert
+jest.mock('@utils/recipe', () => ({
+  convertToRecipeInsert: jest.fn(),
+  deduplicateSavedRecipes: jest.fn(() => ({ cleaned: [], duplicatesRemoved: 0 })),
+}));
+
 // Import after mocks so the store uses mocked dependencies
 import { useRecipeStore } from '../recipe';
 
@@ -95,7 +101,7 @@ describe('useRecipeStore.generateRecipe', () => {
     await act(async () => {
       await useRecipeStore.getState().generateRecipe({
         prompt: 'Make pasta',
-        style: 'comfort',
+        imageStyle: 'comfort',
         dietaryTags: [],
       });
     });
@@ -132,15 +138,17 @@ describe('useRecipeStore.cookingMode.resumeSessionFromStorage', () => {
       recipeId: 'recipe-123',
       recipeName: 'Test Recipe',
       sessionStatus: 'active',
-      timers: {
-        'timer-1': {
-          id: 'timer-1',
-          label: 'Test Timer',
-          targetAt,
-          remainingMs: timerDurationMs,
-          lastTickedAt: mockNow - elapsedMs, // Timer was last ticked 1 minute ago
-          status: 'running',
-        },
+        timers: {
+          'timer-1': {
+            id: 'timer-1',
+            stepId: 'step-1',
+            label: 'Test Timer',
+            targetAt,
+            remainingMs: timerDurationMs,
+            initialDurationMs: timerDurationMs,
+            lastTickedAt: mockNow - elapsedMs, // Timer was last ticked 1 minute ago
+            status: 'running',
+          },
       },
     });
 
@@ -172,15 +180,17 @@ describe('useRecipeStore.cookingMode.resumeSessionFromStorage', () => {
       recipeId: 'recipe-123',
       recipeName: 'Test Recipe',
       sessionStatus: 'active',
-      timers: {
-        'timer-1': {
-          id: 'timer-1',
-          label: 'Test Timer',
-          targetAt,
-          remainingMs: 1000, // Timer should have 1 second left but has expired
-          lastTickedAt: mockNow - elapsedMs,
-          status: 'running',
-        },
+        timers: {
+          'timer-1': {
+            id: 'timer-1',
+            stepId: 'step-1',
+            label: 'Test Timer',
+            targetAt,
+            remainingMs: 1000, // Timer should have 1 second left but has expired
+            initialDurationMs: timerDurationMs,
+            lastTickedAt: mockNow - elapsedMs,
+            status: 'running',
+          },
       },
     });
 
@@ -209,15 +219,17 @@ describe('useRecipeStore.cookingMode.resumeSessionFromStorage', () => {
       recipeId: 'recipe-123',
       recipeName: 'Test Recipe',
       sessionStatus: 'completed', // Not active
-      timers: {
-        'timer-1': {
-          id: 'timer-1',
-          label: 'Test Timer',
-          targetAt: mockNow + 300000,
-          remainingMs: 300000,
-          lastTickedAt: mockNow - 60000,
-          status: 'running',
-        },
+        timers: {
+          'timer-1': {
+            id: 'timer-1',
+            stepId: 'step-1',
+            label: 'Test Timer',
+            targetAt: mockNow + 300000,
+            remainingMs: 300000,
+            initialDurationMs: 300000,
+            lastTickedAt: mockNow - 60000,
+            status: 'running',
+          },
       },
     });
 
@@ -232,5 +244,259 @@ describe('useRecipeStore.cookingMode.resumeSessionFromStorage', () => {
     expect(timer.remainingMs).toBe(300000);
     expect(timer.lastTickedAt).toBe(mockNow - 60000); // Not updated
     expect(state.lastPersistedAt).toBeNull(); // Not set
+  });
+});
+
+describe('Cookbook persistence', () => {
+  const mockInsertDraftRecipe = require('@services/recipes').insertDraftRecipe;
+  const mockConvertToRecipeInsert = require('@utils/recipe').convertToRecipeInsert;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resetStoreState();
+  });
+
+  describe('saveRecipeToCookbook', () => {
+    it('saves recipe with temp_id and pending sync state', () => {
+      const tempId = 'temp-123';
+      const recipe = { ...baseRecipe }; // Don't include id field
+
+      useRecipeStore.getState().saveRecipeToCookbook(recipe, tempId);
+
+      const state = useRecipeStore.getState();
+      expect(state.savedRecipes).toHaveLength(1);
+      expect(state.savedRecipes[0]).toMatchObject({
+        ...recipe,
+        temp_id: tempId,
+        sync_state: 'pending',
+      });
+      expect(state.savedRecipes[0].db_id).toBeUndefined();
+    });
+
+    it('saves recipe with db_id when provided', () => {
+      const recipe = { ...baseRecipe, id: 'db-recipe-456' };
+
+      useRecipeStore.getState().saveRecipeToCookbook(recipe);
+
+      const state = useRecipeStore.getState();
+      expect(state.savedRecipes).toHaveLength(1);
+      expect(state.savedRecipes[0]).toMatchObject({
+        ...recipe,
+        db_id: 'db-recipe-456',
+        sync_state: 'pending',
+      });
+    });
+
+    it('ignores duplicate recipes by temp_id', () => {
+      const tempId = 'temp-123';
+      const recipe = { ...baseRecipe };
+
+      useRecipeStore.getState().saveRecipeToCookbook(recipe, tempId);
+      useRecipeStore.getState().saveRecipeToCookbook(recipe, tempId); // Duplicate
+
+      const state = useRecipeStore.getState();
+      expect(state.savedRecipes).toHaveLength(1);
+    });
+
+    it('ignores duplicate recipes by db_id', () => {
+      const recipe1 = { ...baseRecipe, id: 'db-123' };
+      const recipe2 = { ...baseRecipe, id: 'db-123' }; // Same db_id
+
+      useRecipeStore.getState().saveRecipeToCookbook(recipe1);
+      useRecipeStore.getState().saveRecipeToCookbook(recipe2);
+
+      const state = useRecipeStore.getState();
+      expect(state.savedRecipes).toHaveLength(1);
+    });
+
+    it('allows saving different recipes', () => {
+      const recipe1 = { ...baseRecipe, title: 'Recipe 1' };
+      const recipe2 = { ...baseRecipe, title: 'Recipe 2' };
+
+      useRecipeStore.getState().saveRecipeToCookbook(recipe1, 'temp-1');
+      useRecipeStore.getState().saveRecipeToCookbook(recipe2, 'temp-2');
+
+      const state = useRecipeStore.getState();
+      expect(state.savedRecipes).toHaveLength(2);
+    });
+
+    it('ignores recipes without temp_id or db_id', () => {
+      const recipe = { ...baseRecipe };
+
+      useRecipeStore.getState().saveRecipeToCookbook(recipe);
+
+      const state = useRecipeStore.getState();
+      expect(state.savedRecipes).toHaveLength(0);
+    });
+  });
+
+  describe('isRecipeInCookbook', () => {
+    it('returns true for recipes saved by temp_id', () => {
+      const tempId = 'temp-123';
+      const recipe = { ...baseRecipe };
+
+      useRecipeStore.getState().saveRecipeToCookbook(recipe, tempId);
+
+      expect(useRecipeStore.getState().isRecipeInCookbook(tempId)).toBe(true);
+    });
+
+    it('returns true for recipes saved by db_id', () => {
+      const recipe = { ...baseRecipe, id: 'db-123' };
+
+      useRecipeStore.getState().saveRecipeToCookbook(recipe);
+
+      expect(useRecipeStore.getState().isRecipeInCookbook('db-123')).toBe(true);
+    });
+
+    it('returns false for unsaved recipes', () => {
+      expect(useRecipeStore.getState().isRecipeInCookbook('nonexistent')).toBe(false);
+    });
+  });
+
+  describe('removeRecipeFromCookbook', () => {
+    it('removes recipes by temp_id', () => {
+      const recipe = { ...baseRecipe };
+      useRecipeStore.getState().saveRecipeToCookbook(recipe, 'temp-1');
+      useRecipeStore.getState().saveRecipeToCookbook(recipe, 'temp-2');
+
+      useRecipeStore.getState().removeRecipeFromCookbook('temp-1');
+
+      const state = useRecipeStore.getState();
+      expect(state.savedRecipes).toHaveLength(1);
+      expect(state.savedRecipes[0].temp_id).toBe('temp-2');
+    });
+
+    it('removes recipes by db_id', () => {
+      const recipe1 = { ...baseRecipe, id: 'db-1' };
+      const recipe2 = { ...baseRecipe, id: 'db-2' };
+      useRecipeStore.getState().saveRecipeToCookbook(recipe1);
+      useRecipeStore.getState().saveRecipeToCookbook(recipe2);
+
+      useRecipeStore.getState().removeRecipeFromCookbook('db-1');
+
+      const state = useRecipeStore.getState();
+      expect(state.savedRecipes).toHaveLength(1);
+      expect(state.savedRecipes[0].db_id).toBe('db-2');
+    });
+  });
+
+  describe('Sync operations', () => {
+    it('saveDraftToDb succeeds and returns db id', async () => {
+      const dbId = 'db-456';
+      const recipe = { ...baseRecipe };
+      const tempId = 'temp-123';
+
+      mockConvertToRecipeInsert.mockReturnValue({ title: 'converted recipe' });
+      mockInsertDraftRecipe.mockResolvedValue({ id: dbId });
+
+      const result = await useRecipeStore.getState().saveDraftToDb(recipe, tempId);
+
+      expect(result).toBe(dbId);
+      expect(mockConvertToRecipeInsert).toHaveBeenCalledWith(recipe, mockUser.id);
+      expect(mockInsertDraftRecipe).toHaveBeenCalledWith(mockUser.id, { title: 'converted recipe' }, tempId);
+    });
+
+    it('saveDraftToDb returns null on failure', async () => {
+      const recipe = { ...baseRecipe };
+      const tempId = 'temp-123';
+
+      mockConvertToRecipeInsert.mockReturnValue({ title: 'converted recipe' });
+      mockInsertDraftRecipe.mockResolvedValue(null);
+
+      const result = await useRecipeStore.getState().saveDraftToDb(recipe, tempId);
+
+      expect(result).toBeNull();
+    });
+
+    it('markDraftSynced updates recipe metadata', () => {
+      const recipe = { ...baseRecipe };
+      const tempId = 'temp-123';
+      const dbId = 'db-456';
+
+      // Save recipe first
+      useRecipeStore.getState().saveRecipeToCookbook(recipe, tempId);
+
+      // Mark as synced
+      useRecipeStore.getState().markDraftSynced(tempId, dbId);
+
+      const state = useRecipeStore.getState();
+      expect(state.savedRecipes[0]).toMatchObject({
+        temp_id: tempId,
+        db_id: dbId,
+        sync_state: 'synced',
+      });
+    });
+
+    it('enqueues sync retry for failed saves', () => {
+      const recipe = { ...baseRecipe };
+      const tempId = 'temp-123';
+
+      useRecipeStore.getState().enqueueSyncRetry({
+        temp_id: tempId,
+        recipe,
+        user_id: mockUser.id,
+        retry_count: 0,
+        next_retry_at: Date.now(),
+      });
+
+      const state = useRecipeStore.getState();
+      expect(state.syncQueue).toHaveLength(1);
+      expect(state.syncQueue[0]).toMatchObject({
+        temp_id: tempId,
+        retry_count: 0,
+      });
+    });
+
+    it('deduplicates sync queue entries', () => {
+      const recipe = { ...baseRecipe };
+      const tempId = 'temp-123';
+
+      useRecipeStore.getState().enqueueSyncRetry({
+        temp_id: tempId,
+        recipe,
+        user_id: mockUser.id,
+        retry_count: 0,
+        next_retry_at: Date.now(),
+      });
+
+      useRecipeStore.getState().enqueueSyncRetry({
+        temp_id: tempId, // Same temp_id
+        recipe,
+        user_id: mockUser.id,
+        retry_count: 0,
+        next_retry_at: Date.now(),
+      });
+
+      const state = useRecipeStore.getState();
+      expect(state.syncQueue).toHaveLength(1);
+    });
+  });
+
+  describe('Persistence partialize', () => {
+    it('includes savedRecipes in persisted state', () => {
+      const recipe = { ...baseRecipe };
+      useRecipeStore.getState().saveRecipeToCookbook(recipe, 'temp-123');
+
+      // The persist config uses partialize to select what to persist
+      // We can verify this by checking that savedRecipes are included in the store state
+      const state = useRecipeStore.getState();
+      expect(state.savedRecipes).toHaveLength(1);
+      expect(state.savedRecipes[0].temp_id).toBe('temp-123');
+    });
+
+    it('persists sync queue for offline retry', () => {
+      const recipe = { ...baseRecipe };
+      useRecipeStore.getState().enqueueSyncRetry({
+        temp_id: 'temp-123',
+        recipe,
+        user_id: mockUser.id,
+        retry_count: 1,
+        next_retry_at: Date.now() + 1000,
+      });
+
+      const state = useRecipeStore.getState();
+      expect(state.syncQueue).toHaveLength(1);
+      expect(state.syncQueue[0].retry_count).toBe(1);
+    });
   });
 });

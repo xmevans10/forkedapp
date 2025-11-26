@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   View,
   ScrollView,
@@ -116,7 +116,8 @@ export function DiscoverSlide({ isVisible, onNext }: DiscoverSlideProps) {
       setHasAnimated(false);
       setShowContinueButton(false);
     }
-  }, [isVisible, hasAnimated, cardAnims]);
+    return undefined;
+  }, [isVisible, hasAnimated, cardAnims, onNext]);
 
   return (
     <View style={[styles.container, { width: SCREEN_WIDTH }]}>

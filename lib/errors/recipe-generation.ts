@@ -18,7 +18,10 @@ export type ErrorCategory =
   | 'timeout'
   | 'permission-denied'
   | 'generation-failed'
-  | 'invalid-input';
+  | 'invalid-input'
+  | 'billing-delinquent'
+  | 'user-banned'
+  | 'hard-cap-exceeded';
 
 /**
  * Create a standardized recipe generation error
@@ -121,6 +124,12 @@ export function getUserFriendlyMessage(category: ErrorCategory, originalMessage?
       return 'Request timed out. Please try again.';
     case 'permission-denied':
       return 'You don\'t have permission to perform this action.';
+    case 'billing-delinquent':
+      return 'Your billing information needs attention before you can continue.';
+    case 'user-banned':
+      return 'Your account is currently suspended. Please contact support.';
+    case 'hard-cap-exceeded':
+      return 'You have reached the maximum generation limit for your plan.';
     case 'invalid-input':
       return originalMessage || 'Invalid input provided. Please check your request.';
     case 'generation-failed':
@@ -182,4 +191,3 @@ export function extractRetryAfterSeconds(error: unknown): number | undefined {
 
   return undefined;
 }
-

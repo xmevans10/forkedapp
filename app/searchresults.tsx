@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, TouchableOpacity, RefreshControl, Share, ScrollView, Platform } from 'react-native';
+import { useState, useEffect, useCallback } from 'react';
+import { View, TouchableOpacity, RefreshControl, Share, Platform } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -11,7 +11,6 @@ import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores/authStore';
 import { useRecipeStore } from '@stores';
 import { searchRecipes, searchLocalRecipes } from '@services/search';
-import { GeneratedRecipe } from '@services/recipeGeneration';
 import { likeRecipe, unlikeRecipe, saveRecipe, unsaveRecipe } from '@services/recipes';
 
 export default function SearchResultsScreen() {
@@ -27,7 +26,6 @@ export default function SearchResultsScreen() {
     removeRecipeFromCookbook,
     isGenerating,
     currentRecipe,
-    generationProgress
   } = useRecipeStore();
   
   const { query, type } = useLocalSearchParams<{ query: string; type: 'feed' | 'cookbook' }>();
@@ -270,7 +268,7 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
     try {
       await generateRecipeWithImage({
         prompt: forkPrompt,
-        style: recipeToFork.style || 'comfort',
+        imageStyle: recipeToFork.style || 'comfort',
         dietaryTags: recipeToFork.dietary_tags || recipeToFork.dietaryTags || [],
         servings: recipeToFork.servings || 4,
         originalRecipeId: recipeToFork.id,
@@ -297,13 +295,13 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
         imageUrl: item.imageUrl,
         authorName: user?.display_name || user?.username || 'You',
         author: user?.username || 'you',
-        authorAvatarUrl: user?.avatar_url,
+        authorAvatarUrl: user?.avatar_url ?? undefined,
         prepTime: item.prepTime,
         cookTime: item.cookTime,
         timeMinutes: (item.prepTime || 0) + (item.cookTime || 0),
         servings: item.servings,
-        difficulty: 'Medium' as const,
-        dietaryTags: item.dietaryTags,
+        difficulty: 'medium' as const,
+        dietaryTags: item.dietaryTags || [],
         style: item.style,
       };
 
@@ -329,13 +327,13 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
         imageUrl: item.image_url,
         authorName: item.author_display_name || item.author_username,
         author: item.author_username,
-        authorAvatarUrl: item.author_avatar_url,
+        authorAvatarUrl: item.author_avatar_url ?? undefined,
         prepTime: item.prep_time,
         cookTime: item.cook_time,
         timeMinutes: (item.prep_time || 0) + (item.cook_time || 0),
         servings: item.servings,
-        difficulty: 'Medium' as const,
-        dietaryTags: item.dietary_tags,
+        difficulty: (item.difficulty ?? 'medium') as 'easy' | 'medium' | 'hard' | undefined,
+        dietaryTags: item.dietary_tags || [],
         style: item.style,
       };
 
@@ -371,9 +369,9 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
       return (
         <ErrorState
           title="search failed"
-          description={error}
-          actionLabel="try again"
-          onAction={handleRefresh}
+          message={error}
+          retryLabel="try again"
+          onRetry={handleRefresh}
         />
       );
     }
@@ -419,7 +417,6 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
       {searchResults.length > 0 ? (
         <FlashList
           data={searchResults}
-          estimatedItemSize={400}
           renderItem={({ item, index }) => (
             <View style={{ marginBottom: 16 }}>
               {renderRecipeItem({ item, index })}

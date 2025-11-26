@@ -1,4 +1,4 @@
-import { View, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
@@ -144,7 +144,6 @@ export default function TermsScreen() {
     </SafeAreaView>
   );
 }
-
 
 
 

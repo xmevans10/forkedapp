@@ -49,6 +49,7 @@ export const useRecipeStore = create<RecipeStore>()(
         // Cooking mode - persist essential state fields directly at top level for proper hydration
         sessionId: state.sessionId,
         recipeId: state.recipeId,
+        recipeDbId: state.recipeDbId,
         recipeName: state.recipeName,
         servings: state.servings,
         startedAt: state.startedAt,
@@ -67,7 +68,6 @@ export const useRecipeStore = create<RecipeStore>()(
 
 // Export types for external use
 export type { GeneratedRecipe, RecipeGenerationOptions } from '@services/recipeGeneration';
-export type { RecipeStore };
 
 // Boot-time utilities
 export function resumeCookingSessionIfNeeded(): void {
@@ -76,7 +76,5 @@ export function resumeCookingSessionIfNeeded(): void {
     store.resumeSessionFromStorage();
   }
 }
-
-
 
 

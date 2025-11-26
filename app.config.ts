@@ -25,6 +25,7 @@ export default () => ({
     bundleIdentifier: 'com.forked.app',
     usesAppleSignIn: true,
     infoPlist: {
+      ITSAppUsesNonExemptEncryption: false,
       CFBundleURLTypes: [
         {
           CFBundleURLName: 'App URL',
@@ -83,12 +84,6 @@ export default () => ({
       },
     ],
     [
-      '@stripe/stripe-react-native',
-      {
-        merchantIdentifier: 'merchant.com.forked.app',
-      },
-    ],
-    [
       '@sentry/react-native/expo',
       {
         organization: 'forked-app',
@@ -103,13 +98,15 @@ export default () => ({
     SUPABASE_ANON_KEY: readEnv('EXPO_PUBLIC_SUPABASE_ANON_KEY'),
     // OAuth Configuration
     APPLE_SERVICES_ID: readEnv('EXPO_PUBLIC_APPLE_SERVICES_ID', 'com.forked.app.auth'),
+    // Sentry Configuration
+    SENTRY_DSN: readEnv('EXPO_PUBLIC_SENTRY_DSN', ''),
+    // EAS Configuration
+    eas: {
+      projectId: 'aac3cb07-2def-4d70-b8b7-37ca140c8efb',
+    },
     // Superwall Configuration
     superwall: {
       publicApiKey: readEnv('EXPO_PUBLIC_SUPERWALL_API_KEY', ''),
-    },
-    // Stripe Configuration
-    stripe: {
-      publishableKey: readEnv('EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY', ''),
     },
   },
 });

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { ReactNode, useState, useRef, useEffect, forwardRef } from 'react';
 import {
   TextInput,
   TextInputProps,
@@ -26,24 +26,30 @@ export interface TextAreaProps extends Omit<TextInputProps, 'style' | 'multiline
   accessibilityLabel?: string;
   /** Accessibility hint */
   accessibilityHint?: string;
+  /** Custom styles for the TextInput */
+  inputStyle?: TextInputProps['style'];
   /** Children to render inside the text area */
-  children?: React.ReactNode;
+  children?: ReactNode;
 }
 
-export const TextArea = ({
-  label,
-  error,
-  disabled = false,
-  maxLength,
-  showCounter = true,
-  className = '',
-  value = '',
-  placeholder,
-  accessibilityLabel,
-  accessibilityHint,
-  children,
-  ...props
-}: TextAreaProps) => {
+export const TextArea = forwardRef<TextInput, TextAreaProps>(function TextArea(
+  {
+    label,
+    error,
+    disabled = false,
+    maxLength,
+    showCounter = true,
+    className = '',
+    value = '',
+    placeholder,
+    accessibilityLabel,
+    accessibilityHint,
+    inputStyle,
+    children,
+    ...props
+  },
+  ref,
+) {
   const { colors } = useTheme();
   const [isFocused, setIsFocused] = useState(false);
   const shakeAnim = useRef(new Animated.Value(0)).current;
@@ -52,7 +58,6 @@ export const TextArea = ({
   const hasError = !!error;
   const characterCount = value?.length || 0;
   const showCounterDisplay = showCounter && maxLength;
-  const isNearLimit = maxLength && characterCount >= maxLength * 0.9;
   const isAtLimit = maxLength && characterCount >= maxLength;
 
   // Shake animation when at limit
@@ -84,13 +89,6 @@ export const TextArea = ({
   }, [characterCount, isAtLimit, maxLength]);
 
 
-  // Determine border color with animation
-  const getBorderColor = () => {
-    if (hasError) return colors.error;
-    if (isFocused) return colors.focusBorder;
-    return colors.border;
-  };
-
   // Determine background color
   const getBackgroundColor = () => {
     if (disabled) return colors.backgroundSecondary;
@@ -98,7 +96,7 @@ export const TextArea = ({
   };
 
   const hasChildren = !!children;
-  const inputStyle = [
+  const combinedInputStyle = [
     styles.textArea,
     {
       backgroundColor: getBackgroundColor(),
@@ -125,14 +123,15 @@ export const TextArea = ({
       {/* TextArea Container with nested content */}
       <View style={styles.textAreaContainer}>
         <TextInput
+          ref={ref}
           {...props}
           value={value}
           placeholder={placeholder}
           placeholderTextColor={colors.textTertiary}
           style={[
-            inputStyle,
+            combinedInputStyle,
             { fontStyle: 'italic' },
-            props.style
+            inputStyle,
           ]}
           editable={!disabled}
           multiline
@@ -195,7 +194,7 @@ export const TextArea = ({
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   textAreaContainer: {
@@ -228,4 +227,3 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
 });
-

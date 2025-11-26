@@ -1,4 +1,3 @@
-import React from 'react';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -23,7 +22,16 @@ export const ResumeCookingBanner: React.FC = () => {
   }
 
   const handlePress = () => {
-    router.push(`/recipe/${recipeId}`);
+    // Additional guard in case state changes between render and tap
+    if (!recipeId) {
+      console.error('[ResumeCookingBanner] Cannot navigate: recipeId is undefined');
+      return;
+    }
+    try {
+      router.push(`/recipe/${recipeId}`);
+    } catch (error) {
+      console.error('[ResumeCookingBanner] Navigation failed:', error);
+    }
   };
 
   return (

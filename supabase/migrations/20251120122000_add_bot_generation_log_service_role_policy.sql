@@ -6,3 +6,9 @@ CREATE POLICY "Service role full access to bot_generation_log"
   ON public.bot_generation_log
   FOR ALL
   USING (auth.jwt()->>'role' = 'service_role');
+
+
+
+
+
+

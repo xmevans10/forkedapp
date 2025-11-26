@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, TouchableOpacity, StyleSheet, TextInput as RNTextInput, ScrollView } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, TextInput as RNTextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
 import { useTheme } from '@contexts';

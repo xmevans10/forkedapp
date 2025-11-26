@@ -1,7 +1,4 @@
-import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import { Text } from '@components/base';
-import { useTheme } from '@contexts';
 import { recipeTokens } from '@constants/recipeTokens';
 import { RecipeDifficulty, RECIPE_DIFFICULTY_LEVELS, DIFFICULTY_LABELS } from '@types';
 
@@ -18,8 +15,6 @@ export const DifficultyDots: React.FC<DifficultyDotsProps> = ({
   color,
   inactiveColor,
 }) => {
-  const { colors } = useTheme();
-  
   const activeColor = color || recipeTokens.color.primary;
   const inactiveColorValue = inactiveColor || '#DDE3DD';
 

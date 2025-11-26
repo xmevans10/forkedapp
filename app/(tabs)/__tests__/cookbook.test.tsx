@@ -22,8 +22,7 @@ jest.mock('expo-auth-session', () => ({
   AuthSession: jest.fn(),
 }));
 
-import React from 'react';
-import { render, waitFor } from '@testing-library/react-native';
+import { render } from '@testing-library/react-native';
 import CookbookScreen from '../cookbook';
 
 // Mock contexts
@@ -395,4 +394,3 @@ describe('CookbookScreen - Hook Order & useCookbookData Tests', () => {
     });
   });
 });
-

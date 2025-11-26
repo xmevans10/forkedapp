@@ -6,7 +6,7 @@ import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { CommentList } from './CommentList';
 import { CommentInput } from './CommentInput';
-import type { CommentWithAuthor } from '@types/database';
+import type { CommentWithAuthor } from '@types';
 
 interface CommentsModalProps {
   visible: boolean;
@@ -18,7 +18,6 @@ interface CommentsModalProps {
   userDisplayName?: string | null;
   onDelete: (commentId: string) => Promise<void>;
   onCreate: (text: string, parentCommentId?: string) => Promise<void>;
-  onRefresh: () => void;
 }
 
 export const CommentsModal: React.FC<CommentsModalProps> = ({
@@ -31,7 +30,6 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
   userDisplayName,
   onDelete,
   onCreate,
-  onRefresh,
 }) => {
   const { colors } = useTheme();
   const [replyingTo, setReplyingTo] = useState<{
@@ -50,8 +48,6 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
   const handleCreateComment = async (text: string) => {
     await onCreate(text, replyingTo?.commentId);
     setReplyingTo(null);
-    // Reload comments to show the new reply
-    await onRefresh();
   };
 
   return (
@@ -86,7 +82,6 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
               onDelete={onDelete}
               onReply={handleReply}
               isLoading={isLoading}
-              onRefresh={onRefresh}
               onMentionPress={onClose}
             />
           </View>

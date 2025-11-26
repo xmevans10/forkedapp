@@ -60,7 +60,7 @@ export function StickyCTA({ onGenerate, onSurpriseMe, isGenerating, canGenerate 
               </Text>
             </View>
           ) : (
-            <Text size="xs" style={{ color: 'white', fontWeight: '600' }}>
+            <Text size="sm" style={{ color: 'white', fontWeight: 'bold' }}>
               Generate recipe
             </Text>
           )}

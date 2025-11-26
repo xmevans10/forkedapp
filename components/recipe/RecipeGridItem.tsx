@@ -1,9 +1,9 @@
-import React from 'react';
-import { TouchableOpacity, View, StyleSheet, Text } from 'react-native';
+import { TouchableOpacity, View, StyleSheet } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@contexts';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Text } from '@components/base';
 
 interface RecipeGridItemProps {
   recipe: {
@@ -16,7 +16,6 @@ interface RecipeGridItemProps {
     likes_count?: number;
   };
   onPress: () => void;
-  showDeleteIndicator?: boolean;
   showOverlay?: boolean;
   size?: number;
 }
@@ -24,7 +23,6 @@ interface RecipeGridItemProps {
 export const RecipeGridItem: React.FC<RecipeGridItemProps> = ({
   recipe,
   onPress,
-  showDeleteIndicator = false,
   showOverlay = false,
   size = 120,
 }) => {

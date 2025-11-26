@@ -6,9 +6,9 @@
 import type { GeneratedRecipe } from '@services/recipeGeneration';
 import { insertDraftRecipe } from '@services/recipes';
 import { useAuthStore } from '@stores/authStore';
-import { convertToRecipeInsert, deduplicateSavedRecipes } from '@utils/recipe';
+import { convertToRecipeInsert } from '@utils/recipe';
 import { logTelemetry } from '@utils/telemetry';
-import { validateRecipe, sanitizeRecipe, safeArray } from '@utils';
+import { validateRecipe } from '@utils';
 
 interface PendingSyncItem {
   temp_id: string;
@@ -81,10 +81,11 @@ export function createSyncSlice(
 
     markDraftSynced: (tempId: string, dbId: string) => {
       const { savedRecipes } = get();
-      const updated = savedRecipes.map((r) =>
-        r.temp_id === tempId
-          ? { ...r, db_id: dbId, sync_state: 'synced' as const }
-          : r
+      const updated = savedRecipes.map(
+        (r: GeneratedRecipe & { temp_id?: string; sync_state?: string; db_id?: string }) =>
+          r.temp_id === tempId
+            ? { ...r, db_id: dbId, sync_state: 'synced' as const }
+            : r
       );
       set({ savedRecipes: updated });
     },
@@ -92,7 +93,7 @@ export function createSyncSlice(
     enqueueSyncRetry: (item: PendingSyncItem) => {
       const { syncQueue } = get();
       // Dedupe: only add if not already in queue
-      if (!syncQueue.some((i) => i.temp_id === item.temp_id)) {
+      if (!syncQueue.some((i: PendingSyncItem) => i.temp_id === item.temp_id)) {
         set({ syncQueue: [...syncQueue, item] });
       }
     },
@@ -112,12 +113,12 @@ export function createSyncSlice(
           // Success - remove from queue
           get().markDraftSynced(item.temp_id, dbId);
           set({
-            syncQueue: syncQueue.filter((i) => i.temp_id !== item.temp_id),
+            syncQueue: syncQueue.filter((i: PendingSyncItem) => i.temp_id !== item.temp_id),
           });
         } else {
           // Failed - update retry schedule
           const backoff = Math.pow(2, item.retry_count) * 1000; // 1s, 2s, 4s, 8s, 16s
-          const updated = syncQueue.map((i) =>
+          const updated = syncQueue.map((i: PendingSyncItem) =>
             i.temp_id === item.temp_id
               ? { ...i, retry_count: i.retry_count + 1, next_retry_at: now + backoff }
               : i
@@ -175,14 +176,7 @@ export function createSyncSlice(
           // Validate (includes sanitization)
           const validation = validateRecipe(recipe);
 
-          // Debug: log sanitized prompt
-          logTelemetry('migration_recipe_post_sanitize', {
-            title: recipe.title,
-            has_prompt: !!recipe.prompt,
-            prompt_length: recipe.prompt?.length || 0,
-          });
-
-          if (!validation.isValid) {
+          if (!validation.valid || !validation.recipe) {
             failed++;
             // Quarantine invalid recipe
             set({
@@ -203,20 +197,29 @@ export function createSyncSlice(
             continue;
           }
 
+          const sanitizedRecipe = validation.recipe;
+
+          // Debug: log sanitized prompt
+          logTelemetry('migration_recipe_post_sanitize', {
+            title: sanitizedRecipe.title,
+            has_prompt: !!sanitizedRecipe.prompt,
+            prompt_length: sanitizedRecipe.prompt?.length || 0,
+          });
+
           // Check if sanitization occurred
           if (
-            JSON.stringify(originalIngredients) !== JSON.stringify(recipe.ingredients) ||
-            JSON.stringify(originalSteps) !== JSON.stringify(recipe.steps)
+            JSON.stringify(originalIngredients) !== JSON.stringify(sanitizedRecipe.ingredients) ||
+            JSON.stringify(originalSteps) !== JSON.stringify(sanitizedRecipe.steps)
           ) {
             sanitized++;
             logTelemetry('migration_recipe_sanitized', {
               temp_id: tempId,
-              title: recipe.title,
+              title: sanitizedRecipe.title,
             });
           }
 
           // Attempt migration
-          const dbId = await saveDraftToDb(recipe, tempId);
+          const dbId = await saveDraftToDb(sanitizedRecipe as GeneratedRecipe, tempId);
 
           if (dbId) {
             migrated++;
@@ -251,7 +254,3 @@ export function createSyncSlice(
     },
   };
 }
-
-
-
-

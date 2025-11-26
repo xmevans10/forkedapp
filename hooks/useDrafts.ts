@@ -1,8 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useRecipeStore } from '@stores/recipeStore';
+import { useRecipeStore } from '@stores';
 import { getDraftRecipes } from '@services/recipes';
-import type { Recipe } from '@types/database';
-import type { GeneratedRecipe } from '@services/recipeGeneration';
+import type { Recipe } from '@types';
 
 /**
  * Hook to merge DB drafts with local pending drafts
@@ -40,8 +39,6 @@ export function useDrafts(userId: string | undefined) {
       r.sync_state === 'pending' && !r.db_id
     );
     
-    // Get DB IDs that are already synced
-    const dbIds = new Set(dbDrafts.map(d => d.id));
     const syncedLocalIds = savedRecipes
       .filter((r: any) => r.db_id)
       .map((r: any) => r.db_id);
@@ -70,7 +67,8 @@ function convertLocalToRecipe(local: any): Recipe {
     title: local.title,
     prompt: local.prompt || local.title || '',
     description: local.description || null,
-    image_url: local.imageUrl || null,
+    caption: local.caption || null,
+    image_url: local.imageUrl || local.image_url || null,
     ingredients: local.ingredients.map((i: any) => ({
       name: i.item || i.name,
       amount: i.amount,
@@ -92,9 +90,12 @@ function convertLocalToRecipe(local: any): Recipe {
     prep_time: local.prepTime || local.prep_time || null,
     cook_time: local.cookTime || local.cook_time || null,
     servings: local.servings || null,
+    meal_type: local.mealType || local.meal_type || null,
+    spice_level: local.spiceLevel || local.spice_level || null,
+    course_type: local.courseType || local.course_type || null,
+    custom_tags: local.customTags || local.custom_tags || [],
     is_public: false,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };
 }
-

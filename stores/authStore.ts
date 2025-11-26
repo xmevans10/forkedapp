@@ -55,6 +55,20 @@ const persistSessionSecurely = async (session: Session) => {
   await SecureStore.setItemAsync(SESSION_KEY, sessionStr);
 };
 
+const getInitialState = () => ({
+  user: null as User | null,
+  session: null as Session | null,
+  isLoading: true,
+  isAuthenticated: false,
+  isInitialized: false,
+  schemaHealthError: null as string | null,
+  hasCompletedOnboarding: false,
+  isPro: false,
+  isTrial: false,
+  subscriptionExpiry: null as Date | null,
+  lastSubscriptionSyncAt: null as number | null,
+});
+
 interface AuthState {
   // State
   user: User | null;
@@ -75,7 +89,7 @@ interface AuthState {
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signInWithGoogle: () => Promise<{ error: Error | null }>;
   signInWithApple: () => Promise<{ error: Error | null }>;
-  signOut: () => Promise<void>;
+  signOut: () => Promise<{ error: Error | null }>;
   updateUser: (updates: Partial<User>) => Promise<{ error: Error | null }>;
   completeOnboarding: () => Promise<{ error: Error | null }>;
   setUser: (user: User | null) => void;
@@ -84,21 +98,12 @@ interface AuthState {
   setHasCompletedOnboarding: (completed: boolean) => void;
   setProStatus: (isPro: boolean, expiry?: Date | null, isTrial?: boolean) => void;
   updateSubscriptionStatus: (isPro: boolean, expiry?: Date | null, isTrial?: boolean) => Promise<void>;
+  reset: () => void;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   // Initial state
-  user: null,
-  session: null,
-  isLoading: true,
-  isAuthenticated: false,
-  isInitialized: false,
-  schemaHealthError: null,
-  hasCompletedOnboarding: false,
-  isPro: false,
-  isTrial: false,
-  subscriptionExpiry: null,
-  lastSubscriptionSyncAt: null,
+  ...getInitialState(),
 
   // Initialize: Load session and set up auth listener
   initialize: async () => {
@@ -239,7 +244,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
 
       // 7. Set up auth state listener
-      supabase.auth.onAuthStateChange(async (event, session) => {
+      supabase.auth.onAuthStateChange(async (event: string, session: Session | null) => {
         console.log('🔔 [AuthStore] Auth state change event:', event, {
           hasSession: !!session,
           hasUser: !!session?.user,
@@ -254,142 +259,164 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             userId: session?.user?.id,
             email: session?.user?.email,
           });
-          
-          // IMMEDIATELY set authenticated state using session data
-          // Don't wait for database query - do that in background
+
           if (session.user) {
-            console.log('⚡ [AuthStore] Immediately setting authenticated state from session');
-            const immediateUser = {
-              id: session.user.id,
-              email: session.user.email || '',
-              username: session.user.user_metadata?.username || session.user.email?.split('@')[0] || '',
-              display_name: session.user.user_metadata?.full_name || session.user.user_metadata?.display_name || '',
-              avatar_url: session.user.user_metadata?.avatar_url || null,
-              has_completed_onboarding: session.user.user_metadata?.has_completed_onboarding ?? false,
-            } as User;
-            
-            // Set state immediately - navigation will happen right away
-            set({ 
-              session, 
-              user: immediateUser, 
-              isAuthenticated: true, 
-              isLoading: false,
-              hasCompletedOnboarding: immediateUser.has_completed_onboarding,
+            // First attempt to fetch full user profile to get correct onboarding status
+            // Use a short timeout (1.5 seconds) to avoid blocking the UI
+            console.log('🔍 [AuthStore] Fetching user profile before setting authenticated state');
+            const getUserPromise = authService.getCurrentUser();
+            const timeoutPromise = new Promise<{ user: any; error: any }>((resolve) => {
+              setTimeout(() => {
+                console.warn('⚠️ [AuthStore] getCurrentUser timeout after 1.5s, falling back to session user');
+                resolve({
+                  user: null,
+                  error: new Error('getCurrentUser timeout')
+                });
+              }, 1500); // 1.5 second timeout for onboarding status
             });
-            console.log('✅ [AuthStore] Authenticated state set immediately, user:', immediateUser.id);
-            
-            setSentryUser(immediateUser.id, session.user.email, immediateUser.username);
-            
+
+            const { user: fetchedUser, error: fetchError } = await Promise.race([getUserPromise, timeoutPromise]);
+
+            let userToUse;
+            if (fetchedUser && !fetchError) {
+              console.log('✅ [AuthStore] Using fetched user profile for authenticated state');
+              userToUse = fetchedUser;
+            } else {
+              console.log('⚡ [AuthStore] Falling back to session user for authenticated state');
+              userToUse = buildUserFromSession(session.user);
+              logTelemetry('auth_signin_fallback_to_session', {
+                user_id: session.user.id,
+                reason: fetchError?.message || 'timeout',
+                timeout_ms: 1500
+              });
+            }
+
+            // Set authenticated state with correct user data (including onboarding status)
+            set({
+              session,
+              user: userToUse,
+              isAuthenticated: true,
+              isLoading: false,
+              hasCompletedOnboarding: userToUse.has_completed_onboarding ?? false,
+            });
+            console.log('✅ [AuthStore] Authenticated state set with user:', userToUse.id);
+
+            setSentryUser(userToUse.id, session.user.email, userToUse.username);
+
             // Persist session (trimmed to fit SecureStore 2KB limit) - don't await
             persistSessionSecurely(session).catch((err) => {
               console.error('[AuthStore] Error persisting session:', err);
             });
-            
-            // Now fetch full user profile in background and update when ready
-            // Use a shorter timeout (2 seconds) since we already have session data
-            const getUserPromise = authService.getCurrentUser();
-            const timeoutPromise = new Promise<{ user: any; error: any }>((resolve) => {
-              setTimeout(() => {
-                console.warn('⚠️ [AuthStore] getCurrentUser timeout after 2s, keeping session user');
-                resolve({ 
-                  user: immediateUser, 
-                  error: new Error('getCurrentUser timeout') 
-                });
-              }, 2000); // Reduced from 10s to 2s
-            });
-            
-            // Fetch user profile in background (non-blocking)
-            Promise.race([getUserPromise, timeoutPromise]).then(({ user, error }) => {
-              if (!error && user) {
-                console.log('✅ [AuthStore] Background user fetch completed, updating state');
-                
-                // Check if user completed onboarding locally but not in database
-                AsyncStorage.getItem('hasCompletedOnboarding').then((localOnboarding) => {
-                  const shouldSyncOnboarding = localOnboarding === 'true' && !user.has_completed_onboarding;
-                  
-                  if (shouldSyncOnboarding) {
-                    // Sync local onboarding completion to database
-                    userService.completeOnboarding(user.id, {
-                      has_completed_onboarding: true,
-                    }).then(({ data: updatedUser }) => {
-                      if (updatedUser) {
-                        set({ 
-                          session, 
-                          user: updatedUser, 
-                          isAuthenticated: true, 
-                          isLoading: false,
-                          hasCompletedOnboarding: true,
-                        });
-                        // Clear local storage since it's now in database
-                        AsyncStorage.removeItem('hasCompletedOnboarding');
-                        
-                        // Sync subscription status after onboarding sync
-                        try {
-                          const { syncSubscriptionStatus } = require('@services/subscriptionState');
-                          syncSubscriptionStatus(updatedUser.id).catch((err: any) => {
-                            console.error('[Auth Store] Error syncing subscription status:', err);
+
+            // If we used fallback user, continue background sync to update with full profile
+            if (!fetchedUser || fetchError) {
+              console.log('🔄 [AuthStore] Starting background profile sync after fallback');
+              const backgroundPromise = authService.getCurrentUser();
+              const backgroundTimeout = new Promise<{ user: any; error: any }>((resolve) => {
+                setTimeout(() => {
+                  console.warn('⚠️ [AuthStore] Background getCurrentUser timeout after 2s');
+                  resolve({
+                    user: userToUse,
+                    error: new Error('Background getCurrentUser timeout')
+                  });
+                }, 2000);
+              });
+
+              // Fetch user profile in background (non-blocking)
+              Promise.race([backgroundPromise, backgroundTimeout]).then(({ user, error }) => {
+                if (!error && user) {
+                  console.log('✅ [AuthStore] Background user fetch completed, updating state');
+
+                  // Check if user completed onboarding locally but not in database
+                  AsyncStorage.getItem('hasCompletedOnboarding').then((localOnboarding) => {
+                    const shouldSyncOnboarding = localOnboarding === 'true' && !user.has_completed_onboarding;
+
+                    if (shouldSyncOnboarding) {
+                      // Sync local onboarding completion to database
+                      userService.completeOnboarding(user.id, {
+                        has_completed_onboarding: true,
+                      }).then(({ data: updatedUser }) => {
+                        if (updatedUser) {
+                          set({
+                            session,
+                            user: updatedUser,
+                            isAuthenticated: true,
+                            isLoading: false,
+                            hasCompletedOnboarding: true,
                           });
-                        } catch (error) {
-                          // Ignore import errors
+                          // Clear local storage since it's now in database
+                          AsyncStorage.removeItem('hasCompletedOnboarding');
+
+                          // Sync subscription status after onboarding sync
+                          try {
+                            const { syncSubscriptionStatus } = require('@services/subscriptionState');
+                            syncSubscriptionStatus(updatedUser.id).catch((err: any) => {
+                              console.error('[Auth Store] Error syncing subscription status:', err);
+                            });
+                          } catch (error) {
+                            // Ignore import errors
+                          }
+                        } else {
+                          // Update with fetched user even if onboarding sync fails
+                          set({
+                            session,
+                            user,
+                            isAuthenticated: true,
+                            isLoading: false,
+                            hasCompletedOnboarding: user.has_completed_onboarding ?? false,
+                          });
                         }
-                      } else {
-                        // Update with fetched user even if onboarding sync fails
-                        set({ 
-                          session, 
-                          user, 
-                          isAuthenticated: true, 
+                      }).catch((syncError) => {
+                        console.error('Error syncing onboarding to database:', syncError);
+                        // Update with fetched user even if sync fails
+                        set({
+                          session,
+                          user,
+                          isAuthenticated: true,
                           isLoading: false,
                           hasCompletedOnboarding: user.has_completed_onboarding ?? false,
                         });
-                      }
-                    }).catch((syncError) => {
-                      console.error('Error syncing onboarding to database:', syncError);
-                      // Update with fetched user even if sync fails
-                      set({ 
-                        session, 
-                        user, 
-                        isAuthenticated: true, 
+                      });
+                    } else {
+                      // Update with full user profile
+                      set({
+                        session,
+                        user,
+                        isAuthenticated: true,
                         isLoading: false,
                         hasCompletedOnboarding: user.has_completed_onboarding ?? false,
                       });
-                    });
-                  } else {
-                    // Update with full user profile
-                    set({ 
-                      session, 
-                      user, 
-                      isAuthenticated: true, 
+
+                      // Sync subscription status in background
+                      try {
+                        const { syncSubscriptionStatus } = require('@services/subscriptionState');
+                        syncSubscriptionStatus(user.id).catch((err: any) => {
+                          console.error('[Auth Store] Error syncing subscription status:', err);
+                        });
+                      } catch (error) {
+                        // Ignore import errors
+                      }
+                    }
+                  }).catch((err) => {
+                    console.error('[AuthStore] Error checking local onboarding:', err);
+                    // Update with fetched user anyway
+                    set({
+                      session,
+                      user,
+                      isAuthenticated: true,
                       isLoading: false,
                       hasCompletedOnboarding: user.has_completed_onboarding ?? false,
                     });
-                    
-                    // Sync subscription status in background
-                    try {
-                      const { syncSubscriptionStatus } = require('@services/subscriptionState');
-                      syncSubscriptionStatus(user.id).catch((err: any) => {
-                        console.error('[Auth Store] Error syncing subscription status:', err);
-                      });
-                    } catch (error) {
-                      // Ignore import errors
-                    }
-                  }
-                }).catch((err) => {
-                  console.error('[AuthStore] Error checking local onboarding:', err);
-                  // Update with fetched user anyway
-                  set({ 
-                    session, 
-                    user, 
-                    isAuthenticated: true, 
-                    isLoading: false,
-                    hasCompletedOnboarding: user.has_completed_onboarding ?? false,
                   });
-                });
-              } else {
-                console.log('⚠️ [AuthStore] Background user fetch failed, keeping session user');
-              }
-            }).catch((err) => {
-              console.error('[AuthStore] Background user fetch error:', err);
-            });
+                } else {
+                  console.log('⚠️ [AuthStore] Background user fetch failed, keeping session user');
+                }
+              }).catch((err) => {
+                console.error('[AuthStore] Background user fetch error:', err);
+              });
+            }
+
+            return; // Exit early - state is already set
             
             return; // Exit early - state is already set
           }
@@ -562,6 +589,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       if (error) {
         console.error('Sign out error:', error);
+        return { error };
       }
 
       // Unsubscribe from realtime channels
@@ -586,9 +614,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // Clear persisted session
       await clearSessionStorage();
       await SecureStore.deleteItemAsync(SESSION_KEY);
+      return { error: null };
     } catch (error) {
       console.error('Sign out error:', error);
       set({ isLoading: false });
+      return { error: error as Error };
     }
   },
 
@@ -627,28 +657,47 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   completeOnboarding: async () => {
     try {
       const { user } = get();
-      if (!user) {
-        return { error: new Error('No user logged in') };
-      }
-
-      const { data: updatedUser, error } = await userService.completeOnboarding(user.id, {
-        has_completed_onboarding: true,
-      });
-
-      if (error) {
-        console.error('Complete onboarding error:', error);
-        return { error };
-      }
-
-      if (updatedUser) {
-        set({ 
-          user: updatedUser, 
-          hasCompletedOnboarding: true 
+      
+      if (user) {
+        // Authenticated user: update database
+        const { data: updatedUser, error } = await userService.completeOnboarding(user.id, {
+          has_completed_onboarding: true,
         });
-        logTelemetry('onboarding_completed', { user_id: user.id });
-      }
 
-      return { error: null };
+        if (error) {
+          console.error('Complete onboarding error:', error);
+          return { error };
+        }
+
+        if (updatedUser) {
+          set({ 
+            user: updatedUser, 
+            hasCompletedOnboarding: true 
+          });
+          logTelemetry('onboarding_completed', { user_id: user.id });
+        }
+
+        return { error: null };
+      } else {
+        // Unauthenticated user: save to AsyncStorage and update store state
+        try {
+          await AsyncStorage.setItem('hasCompletedOnboarding', 'true');
+          set({ hasCompletedOnboarding: true });
+          logTelemetry('onboarding_completed', { user_id: null, unauthenticated: true });
+          return { error: null };
+        } catch (storageError) {
+          console.error('Error saving onboarding completion to AsyncStorage:', storageError);
+          // Still update store state even if AsyncStorage fails
+          set({ hasCompletedOnboarding: true });
+          logTelemetry('onboarding_completed', { 
+            user_id: null, 
+            unauthenticated: true,
+            storage_error: storageError instanceof Error ? storageError.message : String(storageError)
+          });
+          // Return success even if storage fails - navigation should still work
+          return { error: null };
+        }
+      }
     } catch (error) {
       console.error('Complete onboarding error:', error);
       return { error: error as Error };
@@ -676,12 +725,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!userId) return;
 
     try {
-      const wasPro = get().isPro;
-      set({ 
-        isPro, 
+      const currentState = get();
+      const wasPro = currentState.isPro;
+      const wasTrial = currentState.isTrial;
+      const wasExpiry = currentState.subscriptionExpiry;
+
+      // Check if any values actually changed
+      const hasChanges =
+        wasPro !== isPro ||
+        wasTrial !== isTrial ||
+        wasExpiry?.getTime() !== expiry?.getTime();
+
+      set({
+        isPro,
         isTrial,
-        subscriptionExpiry: expiry ?? null, 
-        lastSubscriptionSyncAt: Date.now() 
+        subscriptionExpiry: expiry ?? null,
+        lastSubscriptionSyncAt: Date.now()
       });
 
       // Unlock premium quota if user just became Pro (including trial users)
@@ -699,13 +758,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
       }
 
-      logTelemetry('subscription_status_updated', {
-        isPro,
-        isTrial,
-        expiry: expiry?.toISOString(),
-        user_id: userId,
-        was_pro: wasPro,
-      });
+      // Only log if there were actual changes
+      if (hasChanges) {
+        logTelemetry('subscription_status_updated', {
+          isPro,
+          isTrial,
+          expiry: expiry?.toISOString(),
+          user_id: userId,
+          was_pro: wasPro,
+        });
+      }
     } catch (error) {
       console.error('[AuthStore] Error updating subscription status:', error);
       logTelemetry('subscription_status_update_error', {
@@ -717,4 +779,42 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
     }
   },
+
+  reset: () => {
+    set({ ...getInitialState() });
+    (get as any).__subscriptionChannel = null;
+  },
 }));
+
+function buildUserFromSession(sessionUser: Session['user']): User {
+  const metadata = sessionUser.user_metadata || {};
+  const nowIso = new Date().toISOString();
+
+  return {
+    id: sessionUser.id,
+    username:
+      metadata.username ||
+      sessionUser.email?.split('@')[0] ||
+      sessionUser.id,
+    display_name:
+      metadata.full_name ||
+      metadata.display_name ||
+      sessionUser.email ||
+      sessionUser.id,
+    avatar_url: metadata.avatar_url ?? null,
+    cover_url: metadata.cover_url ?? null,
+    bio: metadata.bio ?? null,
+    has_completed_onboarding: metadata.has_completed_onboarding ?? false,
+    dietary_preferences: metadata.dietary_preferences ?? [],
+    interests: metadata.interests ?? [],
+    allergens: metadata.allergens ?? [],
+    skill_level: metadata.skill_level ?? 'intermediate',
+    price_sensitivity: metadata.price_sensitivity ?? 'moderate',
+    home_locale: metadata.home_locale ?? null,
+    preferred_time_of_day: metadata.preferred_time_of_day ?? [],
+    portion_size_preference: metadata.portion_size_preference ?? null,
+    last_username_change_at: metadata.last_username_change_at ?? null,
+    created_at: metadata.created_at ?? nowIso,
+    updated_at: metadata.updated_at ?? nowIso,
+  };
+}

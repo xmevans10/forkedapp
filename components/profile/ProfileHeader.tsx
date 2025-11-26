@@ -1,11 +1,11 @@
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Text, Button } from '@components/base';
+import { Text } from '@components/base';
 import { useTheme } from '@contexts';
-import type { UserProfile } from '@stores/authStore';
+import type { User } from '@types';
 
 interface ProfileHeaderProps {
-  user: UserProfile | null;
+  user: Pick<User, 'username'> | null;
   onSettingsPress: () => void;
   onSetUsernamePress: () => void;
 }
@@ -19,6 +19,20 @@ export function ProfileHeader({
 
   return (
     <View>
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 8 }}>
+        <TouchableOpacity
+          onPress={onSettingsPress}
+          accessibilityRole="button"
+          accessibilityLabel="Open settings"
+          style={{
+            padding: 8,
+            borderRadius: 999,
+            backgroundColor: colors.backgroundSecondary,
+          }}
+        >
+          <Ionicons name="settings-outline" size={20} color={colors.text} />
+        </TouchableOpacity>
+      </View>
       {/* Username prompt banner */}
       {(!user?.username || user?.username.startsWith('cook-')) && (
         <View
@@ -50,5 +64,4 @@ export function ProfileHeader({
     </View>
   );
 }
-
 

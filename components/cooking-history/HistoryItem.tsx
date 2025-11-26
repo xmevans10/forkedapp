@@ -33,7 +33,7 @@ export function HistoryItem({ item, recipeInfo }: HistoryItemProps) {
     });
   };
 
-  const recipeTitle = recipeInfo?.title || 'Unknown Recipe';
+  const recipeTitle = recipeInfo?.title || item.recipeName || 'Unknown Recipe';
   const review = recipeInfo?.review;
 
   const renderStars = (rating: number) => {
@@ -192,5 +192,4 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(128, 128, 128, 0.1)',
   },
 });
-
 

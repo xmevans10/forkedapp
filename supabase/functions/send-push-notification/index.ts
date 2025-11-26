@@ -1,9 +1,11 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
+// Restrict CORS to trusted origins only - prevents unauthorized cross-origin calls
 const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Origin': Deno.env.get('ALLOWED_ORIGIN') || 'https://app.forked.io',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
 interface PushNotificationPayload {
@@ -26,6 +28,10 @@ serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
   }
+
+  // SECURITY: This function requires authenticated users and enforces that
+  // callers can only send notifications to themselves (user.id === userId).
+  // This prevents spam attacks where authenticated users target other users.
 
   try {
     // Create Supabase client
@@ -62,6 +68,18 @@ serve(async (req) => {
         JSON.stringify({ error: 'Missing required fields: userId, title, body' }),
         {
           status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        }
+      )
+    }
+
+    // Ensure the caller can only send notifications to themselves
+    // This prevents spam attacks where authenticated users target other users
+    if (user.id !== userId) {
+      return new Response(
+        JSON.stringify({ error: 'Forbidden - cannot send notifications to other users' }),
+        {
+          status: 403,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         }
       )

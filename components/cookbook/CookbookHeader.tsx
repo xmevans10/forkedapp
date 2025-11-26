@@ -1,5 +1,6 @@
 import { View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 
 interface CookbookHeaderProps {
@@ -23,21 +24,40 @@ export function CookbookHeader({ selectionMode = false, onSelectPress, onSearchP
         position: 'relative',
       }}
     >
+      {/* Left: Select/Cancel Button */}
       <TouchableOpacity
-        onPress={selectionMode ? onSelectPress : onSearchPress}
+        onPress={onSelectPress}
         style={{
           padding: 8,
           position: 'absolute',
-          right: 12,
+          left: 12,
         }}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       >
-        <Ionicons
-          name={selectionMode ? 'close' : 'search'}
-          size={24}
-          color={colors.text}
-        />
+        <Text size="base" weight="medium" style={{ color: colors.text }}>
+          {selectionMode ? 'cancel' : 'select'}
+        </Text>
       </TouchableOpacity>
+
+      {/* Center: Title */}
+      <Text size="lg" weight="semibold" style={{ color: colors.text }}>
+        cookbook
+      </Text>
+
+      {/* Right: Search Button */}
+      {onSearchPress && (
+        <TouchableOpacity
+          onPress={onSearchPress}
+          style={{
+            padding: 8,
+            position: 'absolute',
+            right: 12,
+          }}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="search" size={24} color={colors.text} />
+        </TouchableOpacity>
+      )}
     </View>
   );
 }

@@ -1,5 +1,5 @@
 // app/components/RecipeCard.tsx
-import React, { useMemo } from 'react';
+import React, { useMemo, useCallback } from 'react';
 import { Pressable, View, Text as RNText, Animated, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,7 +8,7 @@ import { recipeTokens } from '@constants/recipeTokens';
 import { formatLikeCount } from '@utils/formatting';
 import { useFadeInUp, usePressFeedback } from '@hooks/useRecipeAnimations';
 import { RecipeDifficulty } from '@types';
-import { useRecipeStore } from '@stores/recipeStore';
+import { useRecipeStore } from '@stores';
 
 export type MealType = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' | undefined;
 
@@ -55,11 +55,12 @@ export interface RecipeCardProps {
   commentCount?: number; // Number of comments on this recipe
   likeCount?: number; // Number of likes for formatting
   index?: number; // For stagger animation
+  noHorizontalMargin?: boolean; // Disable built-in horizontal margins for custom parent padding
 }
 
 
 
-export const RecipeCard: React.FC<RecipeCardProps> = ({
+const RecipeCardComponent: React.FC<RecipeCardProps> = ({
   recipe,
   onPress,
   onLike,
@@ -72,6 +73,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
   commentCount,
   likeCount,
   index = 0,
+  noHorizontalMargin = false,
 }) => {
   const router = useRouter();
 
@@ -85,6 +87,7 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
   // Use optimistic like count from store, fallback to prop
   const optimisticLikeCount = (likeCounts?.[recipe.id]) ?? likeCount;
 
+  // Memoize derived values
   const heroAspect = useMemo(() => {
     switch (variant) {
       case 'grid':
@@ -98,13 +101,17 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
     }
   }, [variant]);
 
-  // Calculate total time if not provided
-  const totalTime = recipe.timeMinutes ?? ((recipe.prepTime ?? 0) + (recipe.cookTime ?? 0));
+  const totalTime = useMemo(() =>
+    recipe.timeMinutes ?? ((recipe.prepTime ?? 0) + (recipe.cookTime ?? 0)),
+    [recipe.timeMinutes, recipe.prepTime, recipe.cookTime]
+  );
 
+  const metaA11y = useMemo(() =>
+    `${recipe.title}. ${recipe.description ?? ''} By ${recipe.authorName}. ${totalTime} minutes. ${recipe.servings ?? ''} servings. ${recipe.difficulty ?? ''} difficulty.`,
+    [recipe.title, recipe.description, recipe.authorName, totalTime, recipe.servings, recipe.difficulty]
+  );
 
-  const metaA11y = `${recipe.title}. ${recipe.description ?? ''} By ${recipe.authorName}. ${totalTime} minutes. ${recipe.servings ?? ''} servings. ${recipe.difficulty ?? ''} difficulty.`;
-
-  const Title = ({ children }: { children: React.ReactNode }) => (
+  const Title = useMemo(() => ({ children }: { children: React.ReactNode }) => (
     <RNText
       numberOfLines={variant === 'trending' ? 3 : 2}
       ellipsizeMode="tail"
@@ -120,9 +127,9 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
     >
       {children}
     </RNText>
-  );
+  ), [variant]);
 
-  const Tagline = ({ children }: { children: React.ReactNode }) => (
+  const Tagline = useMemo(() => ({ children }: { children: React.ReactNode }) => (
     <RNText
       numberOfLines={1}
       ellipsizeMode="tail"
@@ -135,9 +142,9 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
     >
       {children}
     </RNText>
-  );
+  ), []);
 
-  const Small = ({ children, bold }: { children: React.ReactNode; bold?: boolean }) => (
+  const Small = useMemo(() => ({ children, bold }: { children: React.ReactNode; bold?: boolean }) => (
     <RNText
       numberOfLines={1}
       style={{
@@ -149,10 +156,10 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
     >
       {children}
     </RNText>
-  );
+  ), [variant]);
 
   // Combined Action Bar and Recipe Details
-  const RecipeActionsAndDetails = () => (
+  const RecipeActionsAndDetails = useMemo(() => () => (
     <View style={{
       flexDirection: 'row',
       alignItems: 'center',
@@ -279,27 +286,27 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
         )}
       </View>
     </View>
-  );
+  ), [totalTime, variant, recipe.servings, onLike, optimisticLikeCount, commentCount, isLiked, onRemix, onSave, isSaved, onShare, recipe.id]);
 
-  const CuisineBadge = () => (
+  const CuisineBadge = useMemo(() => () => (
     recipe.cuisine ? (
       <View style={{ position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20 }}>
         <RNText style={{ fontSize: 11, fontWeight: '500', color: '#FFFFFF' }} numberOfLines={1}>{recipe.cuisine}</RNText>
       </View>
     ) : null
-  );
+  ), [recipe.cuisine]);
 
-  const ForkBadge = () => (
+  const ForkBadge = useMemo(() => () => (
     recipe.remixedFromId ? (
       <View style={{ position: 'absolute', top: recipe.cuisine ? 40 : 8, right: 8, backgroundColor: 'rgba(168, 197, 168, 0.9)', paddingHorizontal: 8, paddingVertical: 6, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         <Ionicons name="git-branch" size={12} color="#FFFFFF" />
         <RNText style={{ fontSize: 11, fontWeight: '500', color: '#FFFFFF' }} numberOfLines={1}>fork</RNText>
       </View>
     ) : null
-  );
+  ), [recipe.remixedFromId, recipe.cuisine]);
 
 
-  const CustomTagsRow = () => {
+  const CustomTagsRow = useMemo(() => () => {
     const tags = recipe.customTags ?? [];
     if (!tags.length) return null;
     const visible = tags.slice(0, 2);
@@ -318,13 +325,13 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
         )}
       </View>
     );
-  };
+  }, [recipe.customTags]);
 
 
 
-  const handleChefPress = () => {
+  const handleChefPress = useCallback(() => {
     router.push(`/user/${recipe.author}`);
-  };
+  }, [router, recipe.author]);
 
 
 
@@ -379,7 +386,10 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
       accessibilityRole="button"
       accessibilityHint="Double tap to view recipe details"
       accessibilityLabel={metaA11y}
-      style={variant === 'trending' ? {} : { marginHorizontal: recipeTokens.spacing.md, marginVertical: recipeTokens.spacing.md }}
+      style={variant === 'trending' ? {} : {
+        marginHorizontal: noHorizontalMargin ? 0 : recipeTokens.spacing.md,
+        marginVertical: recipeTokens.spacing.md
+      }}
     >
       <CardOuter>
         {/* HERO IMAGE */}
@@ -528,3 +538,22 @@ export const RecipeCard: React.FC<RecipeCardProps> = ({
     </Pressable>
   );
 };
+
+// Custom equality function for React.memo
+const areEqual = (
+  prevProps: RecipeCardProps,
+  nextProps: RecipeCardProps
+): boolean => {
+  // Shallow compare key props that affect rendering
+  return (
+    prevProps.recipe.id === nextProps.recipe.id &&
+    prevProps.isLiked === nextProps.isLiked &&
+    prevProps.isSaved === nextProps.isSaved &&
+    prevProps.likeCount === nextProps.likeCount &&
+    prevProps.commentCount === nextProps.commentCount &&
+    prevProps.variant === nextProps.variant &&
+    prevProps.noHorizontalMargin === nextProps.noHorizontalMargin
+  );
+};
+
+export const RecipeCard = React.memo(RecipeCardComponent, areEqual);

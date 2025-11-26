@@ -47,7 +47,7 @@ BEGIN
     VALUES (
       p_user_id,
       'free',
-      10,
+      3,
       3,
       date_trunc('month', NOW()),
       date_trunc('month', NOW()) + INTERVAL '1 month'
@@ -148,7 +148,7 @@ BEGIN
       (date_trunc('month', NOW()) + INTERVAL '1 month')::TIMESTAMPTZ,
       0::INT,
       0::INT,
-      10::INT, -- 3 per rolling 24h, but show 10 for UI
+      3::INT, -- 3 per calendar day
       3::INT,
       (date_trunc('month', NOW()) + INTERVAL '1 month')::TIMESTAMPTZ,
       0::DECIMAL,

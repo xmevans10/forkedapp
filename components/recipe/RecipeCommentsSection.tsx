@@ -1,4 +1,3 @@
-import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { CommentList } from './CommentList';
 import { CommentInput } from './CommentInput';
@@ -12,7 +11,6 @@ interface RecipeCommentsSectionProps {
   userAvatarUrl?: string | null;
   onCreate: (text: string) => Promise<void>;
   onDelete: (commentId: string) => Promise<void>;
-  onRefresh: () => void;
 }
 
 export function RecipeCommentsSection({
@@ -23,7 +21,6 @@ export function RecipeCommentsSection({
   userAvatarUrl,
   onCreate,
   onDelete,
-  onRefresh,
 }: RecipeCommentsSectionProps) {
   if (!recipeId) {
     return null;
@@ -36,7 +33,6 @@ export function RecipeCommentsSection({
         currentUserId={currentUserId}
         onDelete={onDelete}
         isLoading={isLoading}
-        onRefresh={onRefresh}
       />
       {currentUserId && (
         <View style={{ marginTop: 16 }}>
@@ -56,7 +52,6 @@ const styles = StyleSheet.create({
     paddingTop: 16,
   },
 });
-
 
 
 

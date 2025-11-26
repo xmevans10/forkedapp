@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useSuperwall } from 'expo-superwall';
 import { useAuthStore } from '@stores/authStore';
 import { syncSubscriptionStatus } from '@services/subscriptionState';
+import { unlockPremiumQuota, revertToFreeQuota } from '@services/userQuota';
 import { logTelemetry } from '@utils/telemetry';
 
 /**
@@ -10,8 +11,15 @@ import { logTelemetry } from '@utils/telemetry';
  * Should be placed inside SuperwallProvider
  */
 export function SuperwallIdentityBridge() {
-  const { identify, reset } = useSuperwall();
-  const { user, isAuthenticated, isPro } = useAuthStore();
+  const { identify, reset, subscriptionStatus } = useSuperwall(state => ({
+    identify: state.identify,
+    reset: state.reset,
+    subscriptionStatus: state.subscriptionStatus,
+  }));
+  const { user, isAuthenticated } = useAuthStore();
+
+  // Track last subscription state we applied to Supabase/app state
+  const lastAppliedStatusRef = useRef<string | null>(null);
 
   // Identify user with Superwall after login
   useEffect(() => {
@@ -29,17 +37,56 @@ export function SuperwallIdentityBridge() {
     }
   }, [isAuthenticated, user, reset]);
 
-  // Sync subscription status when isPro changes
+  // Apply Superwall subscription state to client + Supabase entitlements
   useEffect(() => {
-    if (isAuthenticated && user?.id) {
-      syncSubscriptionStatus(user.id).catch(error => {
-        console.error('[SuperwallIdentityBridge] Error syncing subscription status:', error);
-      });
+    if (!isAuthenticated || !user?.id) {
+      return;
     }
-  }, [isPro, isAuthenticated, user?.id]);
+
+    const status = subscriptionStatus?.status;
+    if (!status || status === 'UNKNOWN') {
+      return;
+    }
+
+    // Avoid re-applying the exact same state
+    if (lastAppliedStatusRef.current === status) {
+      return;
+    }
+
+    const grantPro = status === 'ACTIVE' && Array.isArray(subscriptionStatus?.entitlements)
+      ? subscriptionStatus.entitlements.some(entitlement => entitlement.id === 'pro')
+      : false;
+
+    const applyStatus = async () => {
+      try {
+        await useAuthStore.getState().updateSubscriptionStatus(grantPro, undefined, false);
+
+        if (grantPro) {
+          await unlockPremiumQuota(user.id);
+        } else if (status === 'INACTIVE') {
+          await revertToFreeQuota(user.id);
+        }
+
+        await syncSubscriptionStatus(user.id);
+        lastAppliedStatusRef.current = status;
+
+        logTelemetry('superwall_subscription_status_applied', {
+          user_id: user.id,
+          status,
+          grant_pro: grantPro,
+        });
+      } catch (error) {
+        console.error('[SuperwallIdentityBridge] Failed to apply subscription status:', error);
+        logTelemetry('superwall_subscription_status_error', {
+          user_id: user.id,
+          status,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    };
+
+    applyStatus();
+  }, [subscriptionStatus, isAuthenticated, user?.id]);
 
   return null;
 }
-
-
-

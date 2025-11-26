@@ -3,11 +3,10 @@
  * Tests comment display, editing, and interaction flows
  */
 
-import React from 'react';
-import { render, fireEvent, waitFor, act, cleanup } from '@testing-library/react-native';
+import { render, fireEvent, waitFor, cleanup } from '@testing-library/react-native';
 import { CommentList } from '../CommentList';
 import { updateComment } from '@services/comments';
-import type { CommentWithAuthor } from '@types/database';
+import type { CommentWithAuthor } from '@types';
 
 // Mock dependencies
 jest.mock('@services/comments', () => ({
@@ -47,7 +46,6 @@ describe('CommentList', () => {
     user_id: mockCurrentUserId,
     comment_text: 'This is a test comment',
     created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
     author_username: 'testuser',
     author_display_name: 'Test User',
     author_avatar_url: null,
@@ -61,12 +59,7 @@ describe('CommentList', () => {
     currentUserId: mockCurrentUserId,
     onDelete: jest.fn(),
     onReply: jest.fn(),
-    onLoadMore: jest.fn(),
-    hasMore: false,
     isLoading: false,
-    isLoadingMore: false,
-    onRefresh: jest.fn(),
-    isRefreshing: false,
     onMentionPress: jest.fn(),
   });
 

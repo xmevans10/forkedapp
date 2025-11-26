@@ -16,12 +16,6 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-// Bot IDs from constants/botConfig.ts
-const BOTS = [
-    'facbfa0d-60b0-43c2-8fb2-28d8192f5670', // Forked Bot
-    // We'll fetch others dynamically if needed, or just use this one and maybe some others if we can find them
-];
-
 async function main() {
     const username = process.argv[2] || 'xmevans10';
     console.log(`🚀 Sending test likes to user: ${username}`);

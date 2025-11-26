@@ -109,11 +109,10 @@ export function createRecipeSelector(recipeId: string) {
       recipe,
       isInCookbook: !!recipe,
       isLiked: state.isRecipeLiked(recipeId),
-      isSyncing: state.syncQueue.some((item) => item.recipe.id === recipeId),
+      isSyncing: state.syncQueue.some((item) => item.temp_id === recipeId),
     };
   };
 }
-
 
 
 

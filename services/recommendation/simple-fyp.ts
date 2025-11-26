@@ -61,7 +61,7 @@ export function getMealTypeBoost(currentHour: number): Map<string, number> {
 /**
  * Infer meal type from recipe title and tags
  */
-function inferMealType(recipe: any): string[] {
+export function inferMealType(recipe: any): string[] {
     const mealTypes: string[] = [];
     const titleLower = (recipe.title || '').toLowerCase();
     const tags = recipe.dietary_tags || [];
@@ -150,7 +150,7 @@ function scoreRecency(recipe: any): number {
 /**
  * Score meal type match based on time of day
  */
-function scoreMealMatch(recipe: any, mealBoosts: Map<string, number>): number {
+export function scoreMealMatch(recipe: any, mealBoosts: Map<string, number>): number {
     const mealTypes = inferMealType(recipe);
 
     let maxBoost = 1.0; // Default (no boost)

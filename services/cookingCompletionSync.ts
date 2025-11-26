@@ -7,13 +7,15 @@ import { log } from '@lib/logger';
 import { supabase } from '@services/supabase';
 import { useAuthStore } from '@stores/authStore';
 import type { CompletionHistoryItem, CookingModeSlice, CookingModeState } from '@stores/recipe/slices/cookingModeSlice';
+import { isValidUUID } from '@utils';
 
 /**
  * Sync a completion event to Supabase
  */
 async function syncCompletionToSupabase(
   item: CompletionHistoryItem,
-  userId: string
+  userId: string,
+  recipeId: string
 ): Promise<boolean> {
   try {
     if (!userId) {
@@ -24,7 +26,7 @@ async function syncCompletionToSupabase(
       .from('recipe_completion_events')
       .upsert({
         user_id: userId,
-        recipe_id: item.recipeId,
+        recipe_id: recipeId,
         completed_at: new Date(item.completedAt).toISOString(),
         duration_ms: item.durationMs,
         source: item.source,
@@ -47,7 +49,7 @@ async function syncCompletionToSupabase(
     
     log.error('[CookingCompletionSync] Sync failed', {
       historyId: item.historyId,
-      recipeId: item.recipeId,
+      recipeId,
       retryCount: item.retryCount || 0,
       error: errorMessage,
     });
@@ -101,11 +103,22 @@ export async function processCompletionSyncQueue(helpers: {
 
     const currentRetryCount = currentItem.retryCount || 0;
 
+    const recipeIdForSync = currentItem.recipeDbId ?? (isValidUUID(currentItem.recipeId) ? currentItem.recipeId : null);
+
+    if (!recipeIdForSync) {
+      log.info('[CookingCompletionSync] Skipping sync for local-only recipe', {
+        historyId: item.historyId,
+        recipeId: currentItem.recipeId,
+      });
+      recordCompletionSyncResult(item.historyId, 'synced');
+      continue;
+    }
+
     // Mark as syncing
     recordCompletionSyncResult(item.historyId, 'syncing');
 
     // Attempt sync
-    const success = await syncCompletionToSupabase(item, userId);
+    const success = await syncCompletionToSupabase(item, userId, recipeIdForSync);
 
     if (success) {
       // Success - mark as synced

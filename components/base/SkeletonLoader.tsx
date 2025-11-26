@@ -1,10 +1,11 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, View, ViewStyle } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, View } from 'react-native';
+import type { ViewStyle, DimensionValue } from 'react-native';
 import { useTheme } from '@contexts';
 
 interface SkeletonLoaderProps {
-  width?: number | string;
-  height?: number | string;
+  width?: DimensionValue;
+  height?: DimensionValue;
   borderRadius?: number;
   style?: ViewStyle;
   animationDuration?: number;
@@ -38,7 +39,7 @@ export function SkeletonLoader({
     shimmer.start();
 
     return () => shimmer.stop();
-  }, [animationDuration]);
+  }, [animationDuration, shimmerAnimation]);
 
   const shimmerStyle = {
     opacity: shimmerAnimation.interpolate({
@@ -149,8 +150,6 @@ interface GeneratingSkeletonProps {
 }
 
 export function GeneratingSkeleton({ style }: GeneratingSkeletonProps) {
-  const { colors } = useTheme();
-
   return (
     <View style={[{ flex: 1, padding: 24 }, style]}>
       {/* Header skeleton */}

@@ -51,10 +51,10 @@ function extractTextFromGemini(result: any): string {
 function mapFunctionError(error: any): RecipeGenerationError {
   const status = error?.context?.response?.status ?? error?.status ?? 500;
   const originalError = error instanceof Error ? error : new Error(String(error));
-  
+
   const category = categorizeError(originalError);
   const message = originalError.message || 'Generation failed';
-  
+
   return createRecipeGenerationError(message, category, {
     status,
     cause: originalError,
@@ -151,7 +151,7 @@ export async function generateTextViaEdge(
       log.error('[Gemini] Text generation failed', {
         category: (error as RecipeGenerationError).code,
         status: (error as RecipeGenerationError).status,
-        message: (error as Error).message,
+        message: error instanceof Error ? error.message : 'Unknown error',
       });
       throw error;
     }
@@ -170,6 +170,207 @@ export async function generateTextViaEdge(
     });
 
     throw standardizedError;
+  }
+}
+
+/**
+ * Job status type
+ */
+export interface GenerationJob {
+  job_id: string;
+  status: 'pending' | 'processing' | 'completed' | 'failed';
+  job_type: 'text' | 'image';
+  result?: any;
+  error?: string;
+  retry_count?: number;
+  created_at?: string;
+  updated_at?: string;
+  completed_at?: string;
+}
+
+/**
+ * Enqueue a generation job for async processing
+ * Returns job ID immediately for polling
+ */
+export async function enqueueGenerationJob(
+  prompt: string,
+  feature: string = 'recipe_package',
+  cost: number = 1,
+  options: Record<string, any> = {}
+): Promise<string> {
+  if (!prompt || prompt.trim().length === 0) {
+    throw createRecipeGenerationError(
+      'Prompt cannot be empty',
+      'invalid-input'
+    );
+  }
+
+  try {
+    log.info('[Gemini] Enqueuing generation job', {
+      feature,
+      cost,
+      promptLength: prompt.length,
+    });
+
+    const { data, error } = await supabase.functions.invoke('enqueue-generation-job', {
+      body: {
+        job_type: 'text',
+        prompt: prompt.trim(),
+        options,
+        feature,
+        cost,
+      },
+    });
+
+    if (error) {
+      log.error('[Gemini] Failed to enqueue job', { error });
+      throw mapFunctionError(error);
+    }
+
+    if (!data || !data.job_id) {
+      throw createRecipeGenerationError(
+        'No job ID returned from enqueue',
+        'generation-failed'
+      );
+    }
+
+    log.info('[Gemini] Job enqueued successfully', { jobId: data.job_id });
+    return data.job_id;
+
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error) {
+      throw error;
+    }
+
+    const e = error instanceof Error ? error : new Error(String(error));
+    const category = categorizeError(e);
+    throw createRecipeGenerationError(e.message, category, { cause: e });
+  }
+}
+
+/**
+ * Poll job status until completion or timeout
+ * Returns the job result or throws an error
+ */
+export async function pollJobStatus(
+  jobId: string,
+  maxPollDurationMs: number = 60000,
+  pollIntervalMs: number = 2000
+): Promise<any> {
+  const startTime = Date.now();
+  let attempts = 0;
+
+  log.info('[Gemini] Starting job polling', { jobId, maxPollDurationMs, pollIntervalMs });
+
+  while (Date.now() - startTime < maxPollDurationMs) {
+    attempts++;
+
+    try {
+      const { data, error } = await supabase.functions.invoke('get-generation-job-status', {
+        body: { job_id: jobId },
+      });
+
+      if (error) {
+        log.error('[Gemini] Failed to fetch job status', { error, jobId });
+        throw mapFunctionError(error);
+      }
+
+      const job = data as GenerationJob;
+      log.info('[Gemini] Job status poll', {
+        jobId,
+        status: job.status,
+        attempt: attempts,
+        elapsedMs: Date.now() - startTime,
+      });
+
+      if (job.status === 'completed') {
+        log.info('[Gemini] Job completed successfully', { jobId });
+        return job.result;
+      }
+
+      if (job.status === 'failed') {
+        log.error('[Gemini] Job failed', { jobId, error: job.error });
+        throw createRecipeGenerationError(
+          job.error || 'Job failed without error message',
+          'generation-failed'
+        );
+      }
+
+      // Job is still pending or processing - wait and poll again
+      await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
+
+    } catch (error) {
+      // If it's a RecipeGenerationError, throw it
+      if (error && typeof error === 'object' && 'code' in error) {
+        throw error;
+      }
+
+      // Otherwise, log and continue polling (might be transient network error)
+      log.warn('[Gemini] Poll attempt failed, will retry', {
+        jobId,
+        attempt: attempts,
+        error: error instanceof Error ? error.message : String(error),
+      });
+
+      await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
+    }
+  }
+
+  // Timeout reached
+  log.error('[Gemini] Job polling timeout', { jobId, attempts, maxPollDurationMs });
+  throw createRecipeGenerationError(
+    'Job is taking longer than expected. Please check back in a moment.',
+    'timeout',
+    { retryable: true }
+  );
+}
+
+/**
+ * Generate text via job queue (enqueue + poll)
+ * Provides resilient generation with automatic retries
+ * Falls back to direct generation if enqueue fails
+ */
+export async function generateTextViaJob(
+  prompt: string,
+  feature: string = 'recipe_package',
+  cost: number = 1,
+  options: Record<string, any> = {},
+  maxPollDurationMs: number = 60000
+): Promise<string> {
+  try {
+    // Try to enqueue job
+    const jobId = await enqueueGenerationJob(prompt, feature, cost, options);
+
+    // Poll for result
+    const result = await pollJobStatus(jobId, maxPollDurationMs);
+
+    // Extract text from result
+    const text = extractTextFromGemini(result);
+    if (!text) {
+      throw createRecipeGenerationError(
+        'No text generated from job result',
+        'generation-failed'
+      );
+    }
+
+    return text;
+
+  } catch (error) {
+    // If enqueue failed with quota/rate limit error, throw it
+    if (error && typeof error === 'object' && 'code' in error) {
+      const err = error as RecipeGenerationError;
+      if (err.code === 'quota-exceeded' || err.code === 'rate-limited' ||
+        err.code === 'billing-delinquent' || err.code === 'user-banned') {
+        throw error;
+      }
+    }
+
+    // For other errors, fall back to direct generation
+    log.warn('[Gemini] Job-based generation failed, falling back to direct generation', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+
+    return generateTextViaEdge(prompt, feature, cost);
   }
 }
 
@@ -203,4 +404,9 @@ export const textModelFallback2 = geminiTextModel;
 export const geminiImageModel = {};
 export const imageModelFallback = {};
 
-export default { generateTextViaEdge };
+export default {
+  generateTextViaEdge,
+  generateTextViaJob,
+  enqueueGenerationJob,
+  pollJobStatus,
+};

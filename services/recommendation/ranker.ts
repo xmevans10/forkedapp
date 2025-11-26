@@ -3,7 +3,7 @@
  * Scores candidates and applies business logic re-ranking
  */
 
-import { UUID } from '@types/database';
+import { UUID } from '@types';
 import {
   getUserFeatures,
   getRecipeFeatures,
@@ -36,7 +36,6 @@ export interface RankingScore {
 export function computeRankingScore(
   userFeatures: UserFeatureVector,
   recipeFeatures: RecipeFeatureVector,
-  sessionIndex: number = 0,
   diversityBonus: number = 0
 ): RankingScore {
   // Weights (tunable via experiments)
@@ -170,8 +169,16 @@ export async function reRankForDiversity(
 
     if (!recipeData) return recipeIds.slice(0, sessionSize);
 
+    type RecipeOwner = { id: UUID; user_id: UUID };
+    const typedRecipeData: RecipeOwner[] = Array.isArray(recipeData)
+      ? recipeData.map(recipe => ({
+          id: recipe.id as UUID,
+          user_id: recipe.user_id as UUID,
+        }))
+      : [];
+
     // Map scores to recipe data
-    const recipeMap = new Map(recipeData.map(r => [r.id, r]));
+    const recipeMap = new Map<UUID, RecipeOwner>(typedRecipeData.map(r => [r.id, r]));
 
     // Re-ranking rules based on diversity mode
     let reRanked = rankedRecipes;
@@ -200,10 +207,10 @@ export async function reRankForDiversity(
     // Apply creator diversity: max 2 consecutive from same creator
     const recipeDataArray = reRanked
       .map(r => recipeMap.get(r.recipeId))
-      .filter((r): r is (typeof recipeData)[0] => !!r);
+      .filter((r): r is RecipeOwner => !!r);
 
     const diverseIds = applyCreatorDiversityFilter(
-      recipeDataArray.map(r => ({ id: r.id as UUID, user_id: r.user_id as UUID })),
+      recipeDataArray.map(r => ({ id: r.id, user_id: r.user_id })),
       2
     );
 
@@ -244,7 +251,7 @@ export function sequenceForSession(
 
   const result: RankingScore[] = [];
   const explorationCount = Math.ceil(sessionSize * explorationRatio);
-  const familiarCount = sessionSize - explorationCount;
+  let explorationsAdded = 0;
 
   // Split into familiar (high score) and exploration (lower score)
   const familiar = rankedRecipes.slice(0, Math.ceil(rankedRecipes.length * 0.6));
@@ -258,8 +265,13 @@ export function sequenceForSession(
   for (let i = 0; i < sessionSize; i++) {
     const positionInPattern = i % (interleavePattern + 1);
 
-    if (positionInPattern === interleavePattern && explorationIdx < exploration.length) {
+    if (
+      positionInPattern === interleavePattern &&
+      explorationIdx < exploration.length &&
+      explorationsAdded < explorationCount
+    ) {
       result.push(exploration[explorationIdx++]);
+      explorationsAdded++;
     } else if (familiarIdx < familiar.length) {
       result.push(familiar[familiarIdx++]);
     } else if (explorationIdx < exploration.length) {
@@ -307,6 +319,3 @@ export async function scoreAndRankCandidates(
     return candidateIds.slice(0, sessionSize);
   }
 }
-
-
-

@@ -66,38 +66,39 @@ describe('Sentry Service', () => {
     });
 
     it('should initialize Sentry successfully when DSN is provided', () => {
-      jest.isolateModules(() => {
-        // Set DSN before requiring the module so it's read at load time
-        setMockExtra({ SENTRY_DSN: 'https://example@sentry.io/123' });
-        const { initSentry } = require('../sentry');
+      const mockSentry = require('@sentry/react-native');
+      const { initSentry, __testSetSentryDSN, __testResetSentryDSN } = require('../sentry');
 
-        // Capture console.log to verify success message
-        const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
+      // Set DSN using the test helper
+      __testSetSentryDSN('https://example@sentry.io/123');
 
-        // Should not throw when DSN is available
-        expect(() => initSentry()).not.toThrow();
+      // Capture console.log to verify success message
+      const consoleSpy = jest.spyOn(console, 'log').mockImplementation();
 
-        // Should have called Sentry.init with correct config
-        expect(mockSentry.init).toHaveBeenCalledWith({
-          dsn: 'https://example@sentry.io/123',
-          enableAutoSessionTracking: true,
-          sessionTrackingIntervalMillis: 10000,
-          tracesSampleRate: 1,
-          sampleRate: 1,
-          enableNative: true,
-          enableAppHangTracking: true,
-          debug: true,
-          environment: 'development',
-          release: '1.0.0',
-          dist: '1',
-          beforeSend: expect.any(Function),
-        });
+      // Call initSentry - should not throw when DSN is available
+      initSentry();
 
-        // Should log success message
-        expect(consoleSpy).toHaveBeenCalledWith('✅ Sentry initialized successfully');
-
-        consoleSpy.mockRestore();
+      // Should have called Sentry.init with correct config
+      expect(mockSentry.init).toHaveBeenCalledWith({
+        dsn: 'https://example@sentry.io/123',
+        enableAutoSessionTracking: true,
+        sessionTrackingIntervalMillis: 10000,
+        tracesSampleRate: 1,
+        sampleRate: 1,
+        enableNative: true,
+        enableAppHangTracking: true,
+        debug: true,
+        environment: 'development',
+        release: '1.0.0',
+        dist: '1',
+        beforeSend: expect.any(Function),
       });
+
+      // Should log success message
+      expect(consoleSpy).toHaveBeenCalledWith('✅ Sentry initialized successfully');
+
+      consoleSpy.mockRestore();
+      __testResetSentryDSN();
     });
 
     it('should warn and skip initialization in development when DSN is missing', () => {
@@ -108,26 +109,39 @@ describe('Sentry Service', () => {
         const { initSentry } = require('../sentry');
         initSentry();
 
-        expect(consoleSpy).toHaveBeenCalledWith('⚠️ Sentry DSN not configured. Error monitoring disabled.');
+        expect(consoleSpy).toHaveBeenCalledWith(
+          '⚠️ Sentry DSN not configured. Error monitoring disabled. ' +
+          'Set EXPO_PUBLIC_SENTRY_DSN in your environment variables. ' +
+          'See docs/setup/ENVIRONMENT_SETUP.md for configuration instructions.'
+        );
         expect(mockSentry.init).not.toHaveBeenCalled();
 
         consoleSpy.mockRestore();
       });
     });
 
-    it('should throw error in production when DSN is missing', () => {
+    it('should warn and skip initialization in production when DSN is missing', () => {
       // Mock production environment
       (global as any).__DEV__ = false;
       setMockExtra({ SENTRY_DSN: '' });
 
       jest.isolateModules(() => {
+        const consoleSpy = jest.spyOn(console, 'warn').mockImplementation();
         const { initSentry } = require('../sentry');
 
-        expect(() => initSentry()).toThrow(
-          '❌ SENTRY_DSN is required for production builds. Set EXPO_PUBLIC_SENTRY_DSN in your environment variables. See docs/setup/ENVIRONMENT_SETUP.md for configuration instructions.'
+        // Should not throw, just warn
+        expect(() => initSentry()).not.toThrow();
+
+        // Should have warned about missing DSN
+        expect(consoleSpy).toHaveBeenCalledWith(
+          '⚠️ Sentry DSN not configured. Error monitoring disabled. ' +
+          'Set EXPO_PUBLIC_SENTRY_DSN in your environment variables. ' +
+          'See docs/setup/ENVIRONMENT_SETUP.md for configuration instructions.'
         );
 
         expect(mockSentry.init).not.toHaveBeenCalled();
+
+        consoleSpy.mockRestore();
       });
     });
   });

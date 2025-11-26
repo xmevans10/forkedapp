@@ -4,7 +4,7 @@
  */
 
 import { supabase } from '../supabase';
-import type { Recipe, RecipeInsert, RecipeUpdate } from '@types/database';
+import type { Recipe, RecipeInsert, RecipeUpdate } from '@types';
 import { isValidUUID } from '@utils/index';
 
 const throwIfMetadataColumnsMissing = (error: any) => {

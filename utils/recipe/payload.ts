@@ -3,8 +3,9 @@
  * Shared helpers for converting and sanitizing recipes for database operations
  */
 
-import type { RecipeInsert, GeneratedRecipe } from '@types';
-import { ensureString, safeArray, coerceNumber, normalizeIngredient, normalizeStep } from './transform';
+import type { RecipeInsert } from '@types';
+import type { GeneratedRecipe } from '@services/recipeGeneration';
+import { ensureString, safeArray, normalizeIngredient, normalizeStep } from './transform';
 
 /**
  * Convert GeneratedRecipe to RecipeInsert for database insertion
@@ -30,7 +31,7 @@ export function convertToRecipeInsert(recipe: GeneratedRecipe, userId: string): 
     // Transform steps: string[] → {step, instruction, duration}
     steps: safeArray(recipe.steps).map((step, idx) => normalizeStep(step, idx)),
     style: recipe.style || null,
-    dietary_tags: safeArray(recipe.dietaryTags),
+    dietary_tags: safeArray<string>(recipe.dietaryTags),
     difficulty,
     prep_time: recipe.prepTime || null,
     cook_time: recipe.cookTime || null,
@@ -38,7 +39,7 @@ export function convertToRecipeInsert(recipe: GeneratedRecipe, userId: string): 
     meal_type: recipe.mealType || null,
     spice_level: recipe.spiceLevel || null,
     course_type: recipe.courseType || null,
-    custom_tags: safeArray(recipe.customTags),
+    custom_tags: safeArray<string>(recipe.customTags),
     is_public: false, // Save as draft by default - user can publish later
   };
 }
@@ -89,7 +90,6 @@ export function sanitizeForInsert(recipe: any): {
     steps: sanitizedSteps,
   };
 }
-
 
 
 

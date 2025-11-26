@@ -18,6 +18,7 @@ interface SelectableRecipeCardProps {
   onDelete: (recipe: Recipe) => void;
   onRemix: (recipe: Recipe) => void;
   selectionMode: boolean;
+  context?: 'drafts' | 'saved' | 'cooking'; // Controls which actions are shown
 }
 
 export function SelectableRecipeCard({
@@ -30,6 +31,7 @@ export function SelectableRecipeCard({
   onDelete,
   onRemix,
   selectionMode,
+  context = 'saved', // Default to saved context
 }: SelectableRecipeCardProps) {
   const { colors } = useTheme();
   const { user } = useAuthStore();
@@ -42,7 +44,7 @@ export function SelectableRecipeCard({
     imageUrl: recipe.image_url || undefined,
     authorName: user?.display_name || user?.username || 'You',
     author: user?.username || 'you',
-    authorAvatarUrl: user?.avatar_url,
+    authorAvatarUrl: user?.avatar_url ?? undefined,
     prepTime: recipe.prep_time || 0,
     cookTime: recipe.cook_time || 0,
     timeMinutes: (recipe.prep_time || 0) + (recipe.cook_time || 0),
@@ -117,8 +119,8 @@ export function SelectableRecipeCard({
         />
       </TouchableOpacity>
 
-      {/* Action Buttons (only in non-selection mode) */}
-      {!selectionMode && (
+      {/* Action Buttons (only in non-selection mode and drafts context) */}
+      {!selectionMode && context === 'drafts' && (
         <View style={styles.actionButtons}>
           <View style={{ flex: 1, marginRight: spacing.xs }}>
             <TouchableOpacity
@@ -193,4 +195,3 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
-

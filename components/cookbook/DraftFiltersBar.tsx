@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { View, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { useAnimatedStyle, withSpring } from 'react-native-reanimated';
@@ -21,7 +20,6 @@ interface DraftFiltersBarProps {
   filters: DraftFilters;
   onFiltersChange: (filters: DraftFilters) => void;
   isExpanded: boolean;
-  onToggleExpanded: () => void;
   totalCount: number;
   filteredCount: number;
   searchQuery?: string;
@@ -32,7 +30,6 @@ export function DraftFiltersBar({
   filters,
   onFiltersChange,
   isExpanded,
-  onToggleExpanded,
   totalCount,
   filteredCount,
   searchQuery,
@@ -294,4 +291,3 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
 });
-

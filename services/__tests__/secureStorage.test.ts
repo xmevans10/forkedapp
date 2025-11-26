@@ -236,6 +236,7 @@ describe('Secure Storage', () => {
       const result = await getSessionMetadata();
       // Should handle parse error gracefully
       expect(mockSecureStore.getItemAsync).toHaveBeenCalled();
+      expect(result).toBeNull();
     });
   });
 
@@ -285,4 +286,3 @@ describe('Secure Storage', () => {
     });
   });
 });
-

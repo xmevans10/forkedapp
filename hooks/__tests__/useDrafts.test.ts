@@ -57,9 +57,9 @@ describe('useDrafts Hook - Guarded Fetch & Merge Tests', () => {
 
   describe('Hook Execution', () => {
     it('should initialize without throwing', () => {
-      const { result } = renderHook(() => useDrafts('user-123'));
+      const hook = renderHook(() => useDrafts('user-123'));
 
-      expect(result.current).toBeDefined();
+      expect(hook.result.current).toBeDefined();
     });
 
     it('should handle undefined userId gracefully', () => {
@@ -79,7 +79,7 @@ describe('useDrafts Hook - Guarded Fetch & Merge Tests', () => {
 
   describe('Guarded Data Fetches', () => {
     it('should not fetch when userId is undefined', async () => {
-      const { result } = renderHook(() => useDrafts(undefined));
+      renderHook(() => useDrafts(undefined));
 
       await waitFor(() => {
         expect(getDraftRecipes).not.toHaveBeenCalled();
@@ -87,7 +87,7 @@ describe('useDrafts Hook - Guarded Fetch & Merge Tests', () => {
     });
 
     it('should fetch when userId is provided', async () => {
-      const { result } = renderHook(() => useDrafts('user-123'));
+      renderHook(() => useDrafts('user-123'));
 
       await waitFor(() => {
         expect(getDraftRecipes).toHaveBeenCalledWith('user-123');
@@ -95,7 +95,7 @@ describe('useDrafts Hook - Guarded Fetch & Merge Tests', () => {
     });
 
     it('should refetch when userId changes', async () => {
-      const { result, rerender } = renderHook(
+      const { rerender } = renderHook(
         ({ userId }) => useDrafts(userId),
         { initialProps: { userId: 'user-123' } }
       );
@@ -158,7 +158,7 @@ describe('useDrafts Hook - Guarded Fetch & Merge Tests', () => {
         processSyncQueue: mockProcessSyncQueue,
       });
 
-      const { result } = renderHook(() => useDrafts('user-123'));
+      renderHook(() => useDrafts('user-123'));
 
       await waitFor(() => {
         expect(mockProcessSyncQueue).toHaveBeenCalled();
@@ -188,10 +188,10 @@ describe('useDrafts Hook - Guarded Fetch & Merge Tests', () => {
     });
 
     it('should update loading state when fetched', async () => {
-      const { result } = renderHook(() => useDrafts('user-123'));
+      const hook = renderHook(() => useDrafts('user-123'));
 
       await waitFor(() => {
-        expect(result.current.drafts).toBeDefined();
+        expect(hook.result.current.drafts).toBeDefined();
       });
     });
   });
@@ -253,7 +253,3 @@ describe('useDrafts Hook - Guarded Fetch & Merge Tests', () => {
     });
   });
 });
-
-
-
-

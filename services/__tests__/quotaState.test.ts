@@ -212,7 +212,7 @@ describe('QuotaState', () => {
   describe('AsyncStorage integration', () => {
     test('should save state to AsyncStorage', async () => {
       await recordImageFailure();
-      
+
       expect(mockAsyncStorage.setItem).toHaveBeenCalledWith(
         'gemini-quota-state',
         expect.stringContaining('"consecutiveFailures":1')
@@ -237,6 +237,94 @@ describe('QuotaState', () => {
       const sanitized = sanitizeState(mockState);
       expect(sanitized.imageGeneration.consecutiveFailures).toBe(2);
       expect(sanitized.textGeneration.consecutiveFailures).toBe(1);
+    });
+
+    test('should handle AsyncStorage load failure gracefully', async () => {
+      // Mock AsyncStorage.getItem to reject
+      mockAsyncStorage.getItem.mockRejectedValueOnce(new Error('Storage failure'));
+
+      // Clear cache to force load
+      (require('../quotaState') as any).cachedState = null;
+
+      // Should not throw and return default state
+      const state = await getQuotaState();
+      expect(state.imageGeneration.consecutiveFailures).toBe(0);
+      expect(state.imageGeneration.autoDisabled).toBe(false);
+      expect(state.textGeneration.consecutiveFailures).toBe(0);
+    });
+
+    test('should handle AsyncStorage save failure gracefully', async () => {
+      // Mock AsyncStorage.setItem to reject
+      mockAsyncStorage.setItem.mockRejectedValueOnce(new Error('Storage failure'));
+
+      // Should not throw, state should still be cached locally
+      await expect(recordImageFailure()).resolves.not.toThrow();
+
+      // State should be updated in memory despite storage failure
+      const state = await getQuotaState();
+      expect(state.imageGeneration.consecutiveFailures).toBe(1);
+    });
+  });
+
+  describe('syncQuotaFromEntitlements', () => {
+    const { syncQuotaFromEntitlements } = require('../quotaState');
+    const { logTelemetry } = require('@utils/telemetry');
+
+    test('should reset auto-disabled state when syncing from billing', async () => {
+      // Trigger auto-disable first
+      await recordImageFailure();
+      await recordImageFailure();
+      await recordImageFailure();
+
+      // Verify it's disabled
+      let result = await isImageGenerationAllowed();
+      expect(result.allowed).toBe(false);
+
+      // Sync from billing
+      await syncQuotaFromEntitlements('billing');
+
+      // Should be enabled now
+      result = await isImageGenerationAllowed();
+      expect(result.allowed).toBe(true);
+
+      const state = await getQuotaState();
+      expect(state.imageGeneration.autoDisabled).toBe(false);
+      expect(state.imageGeneration.consecutiveFailures).toBe(0);
+      expect(state.imageGeneration.lastFailureTimestamp).toBeNull();
+    });
+
+    test('should reset state when syncing from diagnostics', async () => {
+      // Set up some failures
+      await recordImageFailure();
+      await recordImageFailure();
+
+      // Sync from diagnostics
+      await syncQuotaFromEntitlements('diagnostics');
+
+      const state = await getQuotaState();
+      expect(state.imageGeneration.autoDisabled).toBe(false);
+      expect(state.imageGeneration.consecutiveFailures).toBe(0);
+      expect(state.imageGeneration.lastFailureTimestamp).toBeNull();
+    });
+
+    test('should log telemetry when syncing', async () => {
+      await syncQuotaFromEntitlements('billing');
+
+      expect(logTelemetry).toHaveBeenCalledWith('gemini_quota_synced', {
+        source: 'billing',
+        timestamp: expect.any(Number),
+      });
+    });
+
+    test('should handle sync when state is already clean', async () => {
+      await resetQuotaState();
+      
+      // Should not throw
+      await expect(syncQuotaFromEntitlements('billing')).resolves.not.toThrow();
+
+      const state = await getQuotaState();
+      expect(state.imageGeneration.autoDisabled).toBe(false);
+      expect(state.imageGeneration.consecutiveFailures).toBe(0);
     });
   });
 });

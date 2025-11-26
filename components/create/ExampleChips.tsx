@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { View, ScrollView, TouchableOpacity, StyleSheet, Animated } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { ScrollView, TouchableOpacity, StyleSheet, Animated } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { motion } from '@constants';
@@ -17,7 +17,7 @@ const EXAMPLE_PROMPTS = [
   'Midnight snack sandwich',
 ];
 
-const Chip: React.FC<{ prompt: string; onPress: () => void; colors: any }> = ({ prompt, onPress, colors }) => {
+function Chip({ prompt, onPress, colors }: { prompt: string; onPress: () => void; colors: any }) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -60,9 +60,9 @@ const Chip: React.FC<{ prompt: string; onPress: () => void; colors: any }> = ({ 
       </TouchableOpacity>
     </Animated.View>
   );
-};
+}
 
-export const ExampleChips: React.FC<ExampleChipsProps> = ({ onSelectExample, visible }) => {
+export function ExampleChips({ onSelectExample, visible }: ExampleChipsProps) {
   const { colors } = useTheme();
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -95,7 +95,7 @@ export const ExampleChips: React.FC<ExampleChipsProps> = ({ onSelectExample, vis
       </ScrollView>
     </Animated.View>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
@@ -109,4 +109,3 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
 });
-

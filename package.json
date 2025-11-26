@@ -19,10 +19,12 @@
     "lint:unused": "ts-prune --ignoreTests --ignore 'scripts/.*' --ignore 'e2e/.*' && depcheck || true",
     "precommit": "npm test && npm run check:imports && npm run lint",
     "check:imports": "ts-node scripts/check-forbidden-imports.ts",
+    "smoke-test": "ts-node scripts/smoke-test-runner.ts",
     "bot:post": "ts-node scripts/bot-recipe-generator.ts",
     "bot:post-v2": "ts-node scripts/bot-recipe-generator-v2.ts",
     "bot:server": "ts-node scripts/bot-api-server.ts",
-    "deploy:bot-function": "supabase functions deploy bot-recipe-poster --no-verify-jwt"
+    "deploy:bot-function": "supabase functions deploy bot-recipe-poster --no-verify-jwt",
+    "generate:recipe-card": "ts-node scripts/generate-recipe-card-image.ts"
   },
   "dependencies": {
     "@expo-google-fonts/dm-sans": "^0.4.2",
@@ -32,7 +34,6 @@
     "@sentry/react-native": "~7.2.0",
     "@shopify/flash-list": "2.0.2",
     "@shopify/react-native-skia": "2.2.12",
-    "@stripe/stripe-react-native": "0.50.3",
     "@supabase/supabase-js": "^2.75.0",
     "@types/expo__vector-icons": "^9.0.1",
     "axios": "^1.12.2",
@@ -94,6 +95,7 @@
     "eslint-plugin-react-native": "^5.0.0",
     "jest": "^29.7.0",
     "jest-expo": "~54.0.13",
+    "puppeteer": "^23.10.4",
     "react-test-renderer": "19.1.0",
     "sharp": "^0.34.5",
     "ts-node": "^10.9.2",

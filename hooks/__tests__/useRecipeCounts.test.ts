@@ -44,14 +44,6 @@ const { useRecipeStore } = require('@stores');
 const { getDraftRecipes, getUserRecipes } = require('@services/recipes');
 
 describe('useRecipeCounts Hook - Guarded Fetch & Counts Tests', () => {
-  const mockCounts = {
-    total: 5,
-    published: 3,
-    drafts: 2,
-    localPending: 0,
-    breakdown: 'Published: 3, Drafts: 2, Local Pending: 0',
-  };
-
   beforeEach(() => {
     jest.clearAllMocks();
 
@@ -96,7 +88,7 @@ describe('useRecipeCounts Hook - Guarded Fetch & Counts Tests', () => {
 
   describe('Guarded Data Fetches', () => {
     it('should not fetch when userId is undefined', async () => {
-      const { result } = renderHook(() => useRecipeCounts(undefined));
+      renderHook(() => useRecipeCounts(undefined));
 
       await waitFor(() => {
         expect(getDraftRecipes).not.toHaveBeenCalled();
@@ -105,7 +97,7 @@ describe('useRecipeCounts Hook - Guarded Fetch & Counts Tests', () => {
     });
 
     it('should fetch when userId is provided', async () => {
-      const { result } = renderHook(() => useRecipeCounts('user-123'));
+      renderHook(() => useRecipeCounts('user-123'));
 
       await waitFor(() => {
         expect(getDraftRecipes).toHaveBeenCalledWith('user-123');
@@ -114,7 +106,7 @@ describe('useRecipeCounts Hook - Guarded Fetch & Counts Tests', () => {
     });
 
     it('should refetch when userId changes', async () => {
-      const { result, rerender } = renderHook(
+      const { rerender } = renderHook(
         ({ userId }) => useRecipeCounts(userId),
         { initialProps: { userId: 'user-123' } }
       );
@@ -201,7 +193,10 @@ describe('useRecipeCounts Hook - Guarded Fetch & Counts Tests', () => {
     });
 
     it('should maintain previous counts on error', async () => {
-      const { result, rerender } = renderHook(() => useRecipeCounts('user-123'));
+      const { result, rerender } = renderHook(
+        ({ userId }) => useRecipeCounts(userId),
+        { initialProps: { userId: 'user-123' } }
+      );
 
       // First successful fetch
       await waitFor(() => {
@@ -211,7 +206,7 @@ describe('useRecipeCounts Hook - Guarded Fetch & Counts Tests', () => {
       // Error on refetch
       getDraftRecipes.mockRejectedValue(new Error('Network error'));
 
-      rerender();
+      rerender({ userId: 'user-123' });
 
       await waitFor(() => {
         // Should keep previous counts
@@ -247,7 +242,10 @@ describe('useRecipeCounts Hook - Guarded Fetch & Counts Tests', () => {
 
   describe('Store Integration', () => {
     it('should track changes in recipe store', async () => {
-      const { result, rerender } = renderHook(() => useRecipeCounts('user-123'));
+      const { result, rerender } = renderHook(
+        ({ userId }) => useRecipeCounts(userId),
+        { initialProps: { userId: 'user-123' } }
+      );
 
       await waitFor(() => {
         expect(result.current.counts).toBeDefined();
@@ -260,7 +258,7 @@ describe('useRecipeCounts Hook - Guarded Fetch & Counts Tests', () => {
         ],
       });
 
-      rerender();
+      rerender({ userId: 'user-123' });
 
       expect(result.current).toBeDefined();
     });
@@ -297,7 +295,4 @@ describe('useRecipeCounts Hook - Guarded Fetch & Counts Tests', () => {
     });
   });
 });
-
-
-
 

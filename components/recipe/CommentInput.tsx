@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { View, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, Avatar } from '@components/base';
@@ -38,7 +38,6 @@ export const CommentInput = ({
   const [commentText, setCommentText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showMentionAutocomplete, setShowMentionAutocomplete] = useState(false);
-  const [mentionQuery, setMentionQuery] = useState('');
 
   // Extract mention query from text
   const getMentionQuery = (text: string): string => {
@@ -72,12 +71,7 @@ export const CommentInput = ({
 
     // Check if we should show mention autocomplete
     const query = getMentionQuery(text);
-    if (query !== undefined) {
-      setMentionQuery(query);
-      setShowMentionAutocomplete(query.length > 0);
-    } else {
-      setShowMentionAutocomplete(false);
-    }
+    setShowMentionAutocomplete(query.length > 0);
   };
 
   const handleSubmit = async () => {

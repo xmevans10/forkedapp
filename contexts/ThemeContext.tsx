@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
 import { Appearance } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { colors, ThemeMode, ColorScheme } from '../constants/colors';
@@ -118,4 +118,3 @@ export const useTheme = () => {
   }
   return context;
 };
-

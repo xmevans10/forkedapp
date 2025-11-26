@@ -1,7 +1,7 @@
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
-import { Text, Button } from '@components/base';
+import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { spacing } from '@constants';
 
@@ -11,7 +11,7 @@ interface BulkActionsBarProps {
   onSelectAll: () => void;
   onDeselectAll: () => void;
   onBulkDelete: () => void;
-  onBulkPublish: () => void;
+  onBulkPublish?: () => void;
   isAllSelected: boolean;
 }
 
@@ -38,7 +38,7 @@ export function BulkActionsBar({
         styles.container,
         {
           backgroundColor: colors.accentPrimary,
-          shadowColor: colors.shadow,
+          shadowColor: colors.cardShadow,
         },
       ]}
     >
@@ -77,16 +77,18 @@ export function BulkActionsBar({
             </TouchableOpacity>
           )}
           
-          <TouchableOpacity
-            onPress={onBulkPublish}
-            style={[styles.actionButton, styles.publishButton, { backgroundColor: colors.background }]}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="cloud-upload-outline" size={20} color={colors.accentPrimary} />
-            <Text size="xs" weight="bold" style={{ color: colors.accentPrimary, marginLeft: 4 }}>
-              Publish
-            </Text>
-          </TouchableOpacity>
+          {onBulkPublish && (
+            <TouchableOpacity
+              onPress={onBulkPublish}
+              style={[styles.actionButton, styles.publishButton, { backgroundColor: colors.background }]}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="cloud-upload-outline" size={20} color={colors.accentPrimary} />
+              <Text size="xs" weight="bold" style={{ color: colors.accentPrimary, marginLeft: 4 }}>
+                Publish
+              </Text>
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity
             onPress={onBulkDelete}
@@ -162,4 +164,3 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
 });
-

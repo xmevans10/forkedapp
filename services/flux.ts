@@ -22,20 +22,6 @@ interface FluxRequest {
   webhook_secret?: string;
 }
 
-interface FluxResponse {
-  success: boolean;
-  imageUrl?: string;
-  error?: string;
-}
-
-interface FluxResult {
-  status: 'Ready' | 'Error' | 'Failed' | 'Processing';
-  result?: {
-    sample: string; // Signed URL
-  };
-  error?: string;
-}
-
 /**
  * Download and store image from temporary BFL URL to Supabase Storage
  * @param signedUrl Temporary signed URL from BFL
@@ -134,9 +120,7 @@ function mapFunctionError(error: any): Error & { status?: number } {
  */
 export async function generateFluxImage(
   prompt: string,
-  options: Partial<FluxRequest> = {},
-  userId?: string,
-  recipeId?: string
+  options: Partial<FluxRequest> = {}
 ): Promise<{ success: boolean; imageUrl?: string; error?: string }> {
   try {
     const sanitizedPrompt = sanitizeInput(prompt, 600);
@@ -203,23 +187,6 @@ export async function generateFluxImage(
   }
 }
 
-/**
- * Legacy polling function (deprecated)
- * @deprecated Polling now handled server-side by Edge Function
- */
-async function pollForFluxResult(
-  pollingUrl: string,
-  requestId: string,
-  userId?: string,
-  recipeId?: string
-): Promise<{ success: boolean; imageUrl?: string; error?: string }> {
-  redactingLog.warn('[Flux] Legacy pollForFluxResult called - should use Edge Function instead');
-  return {
-    success: false,
-    error: 'Legacy polling deprecated - use Edge Function',
-  };
-}
-
 // NOTE: generateArtDirectorPrompt has been moved to services/flux/prompts.ts
 // Import generateStyleBasedImagePrompt from there instead
 
@@ -254,6 +221,8 @@ export async function generateRecipeImage(
     height: 1024,
     prompt_upsampling: true,
     output_format: 'jpeg',
+    userId,
+    recipeId,
   });
   
   const result = await generateFluxImage(enhancedPrompt, {
@@ -261,7 +230,7 @@ export async function generateRecipeImage(
     height: 1024,
     prompt_upsampling: true, // Enhance prompt for better results
     output_format: 'jpeg',
-  }, userId, recipeId);
+  });
 
   // NOTE: Usage logging moved to high-level callers (generateRecipeImageWithQuotaCheck, regenerateRecipeImage)
   // to avoid duplicate billing when this function is called from multiple code paths

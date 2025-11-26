@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback } from 'react';
+import { useEffect, useCallback } from 'react';
 import { View, TouchableOpacity, RefreshControl, Alert } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { Text, EmptyState, ErrorState } from '@components/base';
 import { NotificationItem } from '@components/notifications';
 import { useTheme } from '@contexts';
 import { useNotificationStore } from '@stores/notificationStore';
+import { type Notification as AppNotification } from '@services/notifications';
 import { useAuthStore } from '@stores/authStore';
 
 // Icon component for EmptyState
@@ -25,6 +26,7 @@ export default function NotificationsScreen() {
     error,
     fetchNotifications,
     markAllAsRead,
+    clearNotifications,
     refreshUnreadCount,
     clearError,
   } = useNotificationStore();
@@ -51,7 +53,7 @@ export default function NotificationsScreen() {
 
   const handleMarkAllAsRead = async () => {
     if (unreadCount === 0) return;
-    
+
     try {
       await markAllAsRead();
       Alert.alert('all caught up!', 'all notifications marked as read ✨');
@@ -60,7 +62,34 @@ export default function NotificationsScreen() {
     }
   };
 
-  const renderNotificationItem = ({ item }: { item: any }) => (
+  const handleClearNotifications = async () => {
+    if (notifications.length === 0) return;
+
+    Alert.alert(
+      'clear all notifications?',
+      'this will permanently delete all your notifications. this action cannot be undone.',
+      [
+        {
+          text: 'cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'clear all',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await clearNotifications();
+              Alert.alert('all clear!', 'all notifications have been deleted ✨');
+            } catch (error) {
+              Alert.alert('oops!', 'couldn\'t clear notifications');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const renderNotificationItem = ({ item }: { item: AppNotification }) => (
     <NotificationItem notification={item} />
   );
 
@@ -75,9 +104,9 @@ export default function NotificationsScreen() {
   const renderErrorState = () => (
     <ErrorState
       title="couldn't load notifications"
-      description={error || 'something went wrong'}
-      actionLabel="try again"
-      onAction={() => {
+      message={error || 'something went wrong'}
+      retryLabel="try again"
+      onRetry={() => {
         clearError();
         handleRefresh();
       }}
@@ -96,38 +125,9 @@ export default function NotificationsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
-      {/* Header */}
-      <View
-        style={{
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          paddingHorizontal: 16,
-          paddingVertical: 12,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
-        }}
-      >
-        <Text size="lg" weight="bold" style={{ color: colors.text }}>
-          notifications
-        </Text>
-        {unreadCount > 0 && (
-          <TouchableOpacity
-            onPress={handleMarkAllAsRead}
-            activeOpacity={0.7}
-            style={{ paddingVertical: 4, paddingHorizontal: 8 }}
-          >
-            <Text size="sm" weight="medium" style={{ color: colors.accentPrimary }}>
-              mark all read
-            </Text>
-          </TouchableOpacity>
-        )}
-      </View>
-
       {/* Notifications List */}
-      <FlashList
-        data={notifications}
-        estimatedItemSize={80}
+      <FlashList<AppNotification>
+        data={notifications as AppNotification[]}
         renderItem={renderNotificationItem}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ flexGrow: 1, paddingBottom: 8 }}

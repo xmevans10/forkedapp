@@ -1,18 +1,21 @@
-import { View } from 'react-native';
+import { View, TouchableOpacity } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 
 interface CookingStatsCardProps {
   totalCookedRecipes: number;
   currentStreak: number;
+  onViewHistory?: () => void;
 }
 
 export function CookingStatsCard({
   totalCookedRecipes,
   currentStreak,
+  onViewHistory,
 }: CookingStatsCardProps) {
   const { colors } = useTheme();
 
+  const showHistoryButton = typeof onViewHistory === 'function';
 
   return (
     <View
@@ -32,6 +35,30 @@ export function CookingStatsCard({
         elevation: 2,
       }}
     >
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <Text size="sm" weight="semibold" style={{ color: colors.text }}>
+          Cooking Activity
+        </Text>
+        {showHistoryButton && (
+          <TouchableOpacity
+            onPress={onViewHistory}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: colors.border,
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="View cooking history"
+          >
+            <Text size="xs" weight="semibold" style={{ color: colors.accentPrimary }}>
+              History
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
       {/* Stats Grid */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
         {/* Total Recipes */}
@@ -57,4 +84,3 @@ export function CookingStatsCard({
     </View>
   );
 }
-

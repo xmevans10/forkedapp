@@ -1,5 +1,4 @@
 import { Image } from 'react-native';
-import { useColorScheme } from 'nativewind';
 
 interface LogoProps {
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'xxl';

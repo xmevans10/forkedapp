@@ -25,10 +25,6 @@ jest.mock('../../lib/logger', () => ({
   },
 }));
 
-import { supabase } from '../supabase';
-
-const mockSupabase = supabase as jest.Mocked<typeof supabase>;
-
 describe('userQuota Service - Enhanced Billing & Quota Logic', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -174,8 +170,9 @@ describe('userQuota Service - Enhanced Billing & Quota Logic', () => {
     });
 
     test('should identify delinquent as blocking status', () => {
-      expect('delinquent' !== 'active').toBe(true);
-      expect('delinquent' === 'delinquent').toBe(true);
+      const status: string = 'delinquent';
+      expect(status !== 'active').toBe(true);
+      expect(status === 'delinquent').toBe(true);
     });
 
     test('should handle unknown billing statuses', () => {
