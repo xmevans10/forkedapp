@@ -3,7 +3,9 @@ import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Badge } from '@components/base';
 import { useNotificationStore } from '@stores/notificationStore';
-import { memo } from 'react';
+import { useAuthStore } from '@stores/authStore';
+import { memo, useEffect } from 'react';
+import { supabase } from '@services/supabase';
 
 // Component for notifications tab with badge
 // Memoized to prevent infinite re-renders when used in tabBarIcon
@@ -26,6 +28,67 @@ const NotificationsTabIcon = memo(({ color, focused }: { color: string; focused:
 NotificationsTabIcon.displayName = 'NotificationsTabIcon';
 
 export default function TabLayout() {
+  const { user } = useAuthStore();
+
+  // Initialize notification count when tabs layout mounts
+  useEffect(() => {
+    if (user) {
+      useNotificationStore.getState().refreshUnreadCount();
+    }
+  }, [user?.id]);
+
+  // Set up realtime listener for notifications to update badge live
+  useEffect(() => {
+    if (!user?.id) return;
+
+    const channel = supabase
+      .channel(`notifications:${user.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${user.id}`,
+        },
+        () => {
+          // Refresh unread count when a new notification is inserted
+          useNotificationStore.getState().refreshUnreadCount();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${user.id}`,
+        },
+        () => {
+          // Refresh unread count when a notification is updated (e.g., marked as read)
+          useNotificationStore.getState().refreshUnreadCount();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'DELETE',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${user.id}`,
+        },
+        () => {
+          // Refresh unread count when a notification is deleted
+          useNotificationStore.getState().refreshUnreadCount();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
+
   return (
     <Tabs
       screenOptions={{

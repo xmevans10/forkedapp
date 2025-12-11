@@ -21,3 +21,25 @@ export const logger: Logger = {
   },
 };
 
+export function hashUserId(userId: string): string {
+  let hash = 0;
+  for (let i = 0; i < userId.length; i++) {
+    const char = userId.charCodeAt(i);
+    hash = ((hash << 5) - hash) + char;
+    hash = hash & hash;
+  }
+  return "uid_" + Math.abs(hash).toString(36).substring(0, 8);
+}
+
+export function structuredLog(event: string, data: Record<string, any>): void {
+  console.info(JSON.stringify({
+    ev: event,
+    ...data,
+    timestamp: new Date().toISOString(),
+  }));
+}
+
+export function structuredLogWithUser(event: string, userId: string, data: Record<string, any>): void {
+  structuredLog(event, { uid: hashUserId(userId), ...data });
+}
+

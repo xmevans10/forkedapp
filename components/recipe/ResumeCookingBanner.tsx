@@ -28,7 +28,7 @@ export const ResumeCookingBanner: React.FC = () => {
       return;
     }
     try {
-      router.push(`/recipe/${recipeId}`);
+      router.push(`/recipe/${recipeId}?openStepper=true`);
     } catch (error) {
       console.error('[ResumeCookingBanner] Navigation failed:', error);
     }

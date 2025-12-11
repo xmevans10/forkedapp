@@ -671,8 +671,14 @@ export async function getFollowingFeed(
           display_name,
           avatar_url
         ),
-        likes!left (id),
-        saves!left (id)
+        likes!left (
+          id,
+          user_id
+        ),
+        saves!left (
+          id,
+          user_id
+        )
       `)
       .eq('is_public', true)
       .in('user_id', followingIds)
@@ -687,14 +693,19 @@ export async function getFollowingFeed(
     // Transform the data to match the expected format
     return (data || []).map((recipe: any) => {
       const userInfo = Array.isArray(recipe.users) ? recipe.users[0] : recipe.users;
+      const likesArray = Array.isArray(recipe.likes) ? recipe.likes : [];
+      const savesArray = Array.isArray(recipe.saves) ? recipe.saves : [];
+      const likedByViewer = likesArray.some((like: any) => like?.user_id === userId);
+      const savedByViewer = savesArray.some((save: any) => save?.user_id === userId);
+
       return {
         ...recipe,
         author_username: userInfo?.username,
         author_display_name: userInfo?.display_name,
         author_avatar_url: userInfo?.avatar_url,
-        likes_count: recipe.likes?.length || 0,
-        is_liked: false, // TODO: Check if current user liked this
-        is_saved: false, // TODO: Check if current user saved this
+        likes_count: likesArray.length,
+        is_liked: likedByViewer,
+        is_saved: savedByViewer,
       };
     });
   } catch (error) {

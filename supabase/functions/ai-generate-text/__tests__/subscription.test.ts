@@ -1,53 +1,68 @@
-/**
- * Unit tests for subscription validation utilities (text generation)
- */
+jest.mock('jsr:@supabase/supabase-js@2', () => ({
+  createClient: jest.fn(() => ({
+    from: jest.fn(() => ({
+      select: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
+      single: jest.fn().mockResolvedValue({ data: null, error: null }),
+    })),
+  })),
+}), { virtual: true });
 
-import { assertEquals } from "jsr:@std/assert";
-import { hasRequiredTier, canAccessPremiumFeatures, isUnlimited } from "../../_shared/subscriptions.ts";
+let hasRequiredTier: typeof import('../../_shared/subscriptions.ts').hasRequiredTier;
+let canAccessPremiumFeatures: typeof import('../../_shared/subscriptions.ts').canAccessPremiumFeatures;
+let isUnlimited: typeof import('../../_shared/subscriptions.ts').isUnlimited;
 
-Deno.test("hasRequiredTier - returns true for sufficient tier (text generation)", () => {
-  // Free user cannot access premium
-  assertEquals(hasRequiredTier('free', 'premium'), false);
+beforeAll(() => {
+  (globalThis as any).Deno = {
+    env: {
+      get: () => '',
+    },
+  };
 
-  // Premium user can access premium
-  assertEquals(hasRequiredTier('premium', 'premium'), true);
-
-  // Unlimited user can access premium
-  assertEquals(hasRequiredTier('unlimited', 'premium'), true);
-
-  // Free user cannot access unlimited
-  assertEquals(hasRequiredTier('free', 'unlimited'), false);
-
-  // Premium user cannot access unlimited
-  assertEquals(hasRequiredTier('premium', 'unlimited'), false);
-
-  // Unlimited user can access unlimited
-  assertEquals(hasRequiredTier('unlimited', 'unlimited'), true);
+  const subscriptions = require('../../_shared/subscriptions.ts');
+  hasRequiredTier = subscriptions.hasRequiredTier;
+  canAccessPremiumFeatures = subscriptions.canAccessPremiumFeatures;
+  isUnlimited = subscriptions.isUnlimited;
 });
 
-Deno.test("canAccessPremiumFeatures - returns true for premium and unlimited tiers (text)", () => {
-  assertEquals(canAccessPremiumFeatures('free'), false);
-  assertEquals(canAccessPremiumFeatures('premium'), true);
-  assertEquals(canAccessPremiumFeatures('unlimited'), true);
+afterAll(() => {
+  delete (globalThis as any).Deno;
 });
 
-Deno.test("isUnlimited - returns true only for unlimited tier (text)", () => {
-  assertEquals(isUnlimited('free'), false);
-  assertEquals(isUnlimited('premium'), false);
-  assertEquals(isUnlimited('unlimited'), true);
-});
+describe('Text generation subscription utilities', () => {
+  describe('hasRequiredTier', () => {
+    it('returns correct results for pro requirement', () => {
+      expect(hasRequiredTier('free', 'pro')).toBe(false);
+      expect(hasRequiredTier('pro', 'pro')).toBe(true);
+    });
 
-Deno.test("Text generation subscription logic - tier validation", () => {
-  // Test that text generation requires premium tier
-  // Free users should be blocked
-  assertEquals(hasRequiredTier('free', 'premium'), false);
+    it('handles repeated pro requirement as unlimited equivalent', () => {
+      expect(hasRequiredTier('free', 'pro')).toBe(false);
+      expect(hasRequiredTier('pro', 'pro')).toBe(true);
+    });
+  });
 
-  // Premium and unlimited users should have access
-  assertEquals(hasRequiredTier('premium', 'premium'), true);
-  assertEquals(hasRequiredTier('unlimited', 'premium'), true);
+  describe('canAccessPremiumFeatures', () => {
+    it('allows only pro tier', () => {
+      expect(canAccessPremiumFeatures('free')).toBe(false);
+      expect(canAccessPremiumFeatures('pro')).toBe(true);
+    });
+  });
 
-  // Only unlimited tier should have unlimited access
-  assertEquals(isUnlimited('free'), false);
-  assertEquals(isUnlimited('premium'), false);
-  assertEquals(isUnlimited('unlimited'), true);
+  describe('isUnlimited', () => {
+    it('returns true only for pro tier', () => {
+      expect(isUnlimited('free')).toBe(false);
+      expect(isUnlimited('pro')).toBe(true);
+    });
+  });
+
+  describe('tier validation flow', () => {
+    it('enforces premium requirements for text generation', () => {
+      expect(hasRequiredTier('free', 'pro')).toBe(false);
+      expect(hasRequiredTier('pro', 'pro')).toBe(true);
+
+      expect(isUnlimited('free')).toBe(false);
+      expect(isUnlimited('pro')).toBe(true);
+    });
+  });
 });

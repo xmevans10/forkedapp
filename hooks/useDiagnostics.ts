@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
-import { testConnection, checkSchemaColumns, checkQuotaFunctions, checkSubscriptionsTable, type DetailedSchemaCheck, type QuotaFunctionsCheck } from '@services/supabase';
+import { supabase, testConnection, checkSchemaColumns, checkQuotaFunctions, checkSubscriptionsTable, type DetailedSchemaCheck, type QuotaFunctionsCheck } from '@services/supabase';
 import { normalizeLocalRecipes } from '@utils/migration';
 import { validateRecipe } from '@utils/validation';
 import { cleanupUserRecipes } from '@services/cleanup';
@@ -35,36 +35,27 @@ export function useDiagnostics({
   const expectedProjectRef = 'xfredxwoohlabzvopfkw';
   const projectRef = supabaseUrl.includes('://') ? supabaseUrl.split('://')[1]?.split('.')[0] ?? 'unknown' : 'unknown';
   const scheme = Constants.expoConfig?.scheme || 'forked';
-  const geminiKey = Constants.expoConfig?.extra?.GEMINI_API_KEY;
-  const geminiConfigured = Boolean(geminiKey);
-  const bflKey = Constants.expoConfig?.extra?.BFL_API_KEY;
-  const bflConfigured = Boolean(bflKey);
   const maskedAnon =
     supabaseAnon && supabaseAnon !== 'Not configured'
       ? `${supabaseAnon.slice(0, 6)}…${supabaseAnon.slice(-4)}`
       : 'Not configured';
-  const maskedGeminiKey = geminiConfigured ? `${geminiKey!.slice(0, 4)}…${geminiKey!.slice(-4)}` : 'Not configured';
 
-  // Environment warnings
-  const environmentWarnings: string[] = [];
-  if (supabaseUrl === 'Not configured') {
-    environmentWarnings.push('Set EXPO_PUBLIC_SUPABASE_URL in your env file to point at the shared project.');
-  } else if (projectRef !== expectedProjectRef) {
-    environmentWarnings.push(
-      `Connected to Supabase project "${projectRef}". Expected "${expectedProjectRef}". Update EXPO_PUBLIC_SUPABASE_URL and ANON key to avoid hitting the wrong database.`
-    );
-  }
-  if (!geminiConfigured) {
-    environmentWarnings.push('GEMINI_API_KEY missing. AI text generation will fail until it is set.');
-  }
-  if (!bflConfigured) {
-    environmentWarnings.push('BFL_API_KEY missing. Image generation will fail until it is set.');
-  }
-  if (scheme !== 'forked') {
-    environmentWarnings.push(`App scheme is "${scheme}". Deep links (OAuth, reset-password) require the "forked" scheme.`);
+  interface RemoteEnvStatus {
+    supabaseUrl: string;
+    projectRef: string | null;
+    secrets: {
+      gemini: boolean;
+      flux: boolean;
+      googleVision: boolean;
+      serviceRole: boolean;
+    };
+    timestamp: string;
   }
 
   // State
+  const [envStatus, setEnvStatus] = useState<RemoteEnvStatus | null>(null);
+  const [envStatusLoading, setEnvStatusLoading] = useState(false);
+  const [envStatusError, setEnvStatusError] = useState<string | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<{ success: boolean; message: string } | null>(null);
   const [connectionLoading, setConnectionLoading] = useState(false);
   const [schemaCheck, setSchemaCheck] = useState<DetailedSchemaCheck | null>(null);
@@ -174,6 +165,92 @@ export function useDiagnostics({
     };
     runSubscriptionsTableCheck();
   }, []);
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+
+    const fetchEnvStatus = async () => {
+      setEnvStatusLoading(true);
+      setEnvStatusError(null);
+      try {
+        const { data, error } = await supabase.functions.invoke<RemoteEnvStatus>('diagnostics-env-status');
+        if (cancelled) return;
+        if (error) {
+          setEnvStatus(null);
+          setEnvStatusError(error.message || 'Unknown diagnostics error');
+          return;
+        }
+        setEnvStatus(data);
+      } catch (error) {
+        if (cancelled) return;
+        setEnvStatus(null);
+        setEnvStatusError(error instanceof Error ? error.message : String(error));
+      } finally {
+        if (!cancelled) {
+          setEnvStatusLoading(false);
+        }
+      }
+    };
+
+    fetchEnvStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  const geminiConfigured = envStatus?.secrets?.gemini ?? null;
+  const bflConfigured = envStatus?.secrets?.flux ?? null;
+
+  const geminiStatusLabel = geminiConfigured === true
+    ? 'Configured via Edge Function'
+    : geminiConfigured === false
+      ? 'Not configured'
+      : envStatusLoading
+        ? 'Checking…'
+        : envStatusError
+          ? 'Unavailable'
+          : 'Unknown';
+
+  const bflStatusLabel = bflConfigured === true
+    ? 'Configured via Edge Function'
+    : bflConfigured === false
+      ? 'Not configured'
+      : envStatusLoading
+        ? 'Checking…'
+        : envStatusError
+          ? 'Unavailable'
+          : 'Unknown';
+
+  const environmentWarnings = useMemo(() => {
+    const warnings: string[] = [];
+
+    if (supabaseUrl === 'Not configured') {
+      warnings.push('Set EXPO_PUBLIC_SUPABASE_URL in your env file to point at the shared project.');
+    } else if (projectRef !== expectedProjectRef) {
+      warnings.push(
+        `Connected to Supabase project "${projectRef}". Expected "${expectedProjectRef}". Update EXPO_PUBLIC_SUPABASE_URL and ANON key to avoid hitting the wrong database.`
+      );
+    }
+
+    if (geminiConfigured === false) {
+      warnings.push('GEMINI_API_KEY missing on Edge Functions. AI text generation will fail until it is set via Supabase secrets.');
+    }
+
+    if (bflConfigured === false) {
+      warnings.push('BFL_API_KEY missing on Edge Functions. Image generation will fail until it is set via Supabase secrets.');
+    }
+
+    if (envStatusError) {
+      warnings.push(`Unable to verify server secrets: ${envStatusError}`);
+    }
+
+    if (scheme !== 'forked') {
+      warnings.push(`App scheme is "${scheme}". Deep links (OAuth, reset-password) require the "forked" scheme.`);
+    }
+
+    return warnings;
+  }, [supabaseUrl, projectRef, expectedProjectRef, geminiConfigured, bflConfigured, envStatusError, scheme]);
 
   useEffect(() => {
     const checkSessionSize = async () => {
@@ -399,9 +476,9 @@ export function useDiagnostics({
     expectedProjectRef,
     maskedAnon,
     geminiConfigured,
-    maskedGeminiKey,
+    geminiStatusLabel,
     bflConfigured,
-    bflKey,
+    bflStatusLabel,
     scheme,
     environmentWarnings,
     sessionSize,

@@ -13,15 +13,21 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
+const BFL_API_KEY = Deno.env.get("BFL_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
 if (!GEMINI_API_KEY) {
     throw new Error("GEMINI_API_KEY not configured");
 }
+if (!BFL_API_KEY) {
+    throw new Error("BFL_API_KEY not configured");
+}
 
 const MAX_JOBS_PER_RUN = 10; // Process up to 10 jobs per invocation
 const JOB_TIMEOUT_MS = 60000; // 60 seconds per job
+const BFL_API_BASE_URL = "https://api.bfl.ai/v1";
+const IMAGE_BUCKET = Deno.env.get("IMAGE_STORAGE_BUCKET") || "recipe-images";
 
 function hashUserId(userId: string): string {
     let hash = 0;
@@ -36,6 +42,51 @@ function hashUserId(userId: string): string {
 function calculateBackoff(retryCount: number): number {
     // Exponential backoff: 1s, 2s, 4s, 8s, etc.
     return Math.min(Math.pow(2, retryCount) * 1000, 60000); // Max 60 seconds
+}
+
+async function pollFluxResult(
+    pollingUrl: string,
+    bflKey: string,
+    jobId: string,
+    maxAttempts: number = 60
+): Promise<{ success: boolean; imageUrl?: string; error?: string }> {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000)); // Wait 1 second between polls
+
+        try {
+            const response = await fetch(pollingUrl, {
+                headers: {
+                    accept: "application/json",
+                    "x-key": bflKey,
+                },
+            });
+
+            const result = await response.json();
+            const { status, result: imageResult, error } = result;
+
+            if (status === "Ready" && imageResult?.sample) {
+                return {
+                    success: true,
+                    imageUrl: imageResult.sample,
+                };
+            } else if (status === "Error" || status === "Failed") {
+                return {
+                    success: false,
+                    error: error || "Image generation failed",
+                };
+            }
+
+            console.log(`[worker] Flux job ${jobId} status: ${status} (attempt ${attempt + 1}/${maxAttempts})`);
+        } catch (err: any) {
+            console.warn(`[worker] Poll attempt ${attempt + 1} failed for job ${jobId}:`, err.message);
+            // Continue polling on error
+        }
+    }
+
+    return {
+        success: false,
+        error: "Image generation timed out",
+    };
 }
 
 async function processTextJob(
@@ -127,21 +178,172 @@ async function processImageJob(
     try {
         console.log(`[worker] Processing image job ${job.id}`);
 
-        // TODO: Implement Flux API call for image generation
-        // For now, return placeholder
+        // Extract parameters from job
+        const prompt = job.prompt;
+        const options = job.options || {};
+        const provider = options.provider || job.metadata?.provider || 'flux';
 
-        return {
-            success: false,
-            error: 'Image generation not yet implemented',
-            shouldRetry: false,
-        };
+        // Handle legacy jobs without provider in options
+        if (!options.provider && job.metadata?.provider) {
+            console.log(`[worker] Legacy job ${job.id}: using provider from metadata: ${provider}`);
+        }
+
+        console.log(`[worker] Image job params: provider=${provider}, prompt_length=${prompt.length}`);
+
+        if (provider === 'flux') {
+            // Call Flux API
+            console.log(`[worker] Calling Flux API for job ${job.id}`);
+
+            const fluxPayload = {
+                prompt,
+                width: options.width || 1024,
+                height: options.height || 1024,
+                output_format: options.output_format || 'jpeg',
+                prompt_upsampling: options.prompt_upsampling !== false,
+                safety_tolerance: options.safety_tolerance || 2,
+            };
+
+            const response = await fetch(`${BFL_API_BASE_URL}/flux-pro-1.1`, {
+                method: "POST",
+                headers: {
+                    accept: "application/json",
+                    "x-key": BFL_API_KEY,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify(fluxPayload),
+            });
+
+            console.log(`[worker] Flux API response status: ${response.status}`);
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                console.error(`[worker] Flux API error for job ${job.id}:`, {
+                    status: response.status,
+                    statusText: response.statusText,
+                    errorText: errorText.substring(0, 500),
+                });
+
+                // Classify error for retry logic
+                const shouldRetry = response.status === 429 || response.status === 503 || response.status >= 500;
+
+                return {
+                    success: false,
+                    error: `Flux API error: ${response.status} ${response.statusText}`,
+                    shouldRetry,
+                };
+            }
+
+            const fluxData = await response.json();
+            const { polling_url } = fluxData;
+
+            if (!polling_url) {
+                return {
+                    success: false,
+                    error: 'No polling URL returned from Flux',
+                    shouldRetry: false,
+                };
+            }
+
+            console.log(`[worker] Flux job ${job.id} submitted, polling URL: ${polling_url}`);
+
+            // Poll for result
+            const pollResult = await pollFluxResult(polling_url, BFL_API_KEY, job.id);
+
+            if (!pollResult.success) {
+                return {
+                    success: false,
+                    error: pollResult.error || 'Image generation failed',
+                    shouldRetry: true, // Retry on polling failures
+                };
+            }
+
+            // Store image in Supabase Storage
+            const imageUrl = pollResult.imageUrl!;
+            console.log(`[worker] Flux job ${job.id} completed, storing image`);
+
+            // Download image and upload to storage
+            const imageResponse = await fetch(imageUrl);
+            if (!imageResponse.ok) {
+                return {
+                    success: false,
+                    error: `Failed to download image: ${imageResponse.status}`,
+                    shouldRetry: false,
+                };
+            }
+
+            const imageBlob = await imageResponse.blob();
+            const fileName = `flux-${job.id}-${Date.now()}.jpeg`;
+            const filePath = `generated/${job.user_id}/${fileName}`;
+
+            // Upload to Supabase Storage
+            const { data: uploadData, error: uploadError } = await supabase.storage
+                .from(IMAGE_BUCKET)
+                .upload(filePath, imageBlob, {
+                    contentType: 'image/jpeg',
+                    upsert: false,
+                });
+
+            if (uploadError) {
+                console.error(`[worker] Storage upload error for job ${job.id}:`, uploadError);
+                return {
+                    success: false,
+                    error: `Storage upload failed: ${uploadError.message}`,
+                    shouldRetry: false,
+                };
+            }
+
+            // Get public URL
+            const { data: publicUrlData } = supabase.storage
+                .from(IMAGE_BUCKET)
+                .getPublicUrl(filePath);
+
+            const publicUrl = publicUrlData.publicUrl;
+
+            // Consume quota AFTER successful generation
+            const feature = job.metadata?.feature || 'image_generate';
+            const cost = job.metadata?.cost || 1;
+
+            console.log(`[worker] Consuming quota for image job ${job.id}: feature=${feature}, cost=${cost}`);
+            const { error: quotaError } = await supabase.rpc('check_and_consume_usage', {
+                p_user_id: job.user_id,
+                p_feature: feature,
+                p_cost: cost,
+                p_return_extended: false,
+            });
+
+            if (quotaError) {
+                console.warn(`[worker] Quota consumption failed for job ${job.id} (non-blocking):`, quotaError);
+            }
+
+            return {
+                success: true,
+                result: {
+                    imageUrl: publicUrl,
+                    publicUrl,
+                },
+            };
+
+        } else if (provider === 'gemini') {
+            // TODO: Implement Gemini image generation if needed
+            return {
+                success: false,
+                error: `Gemini image provider not yet implemented`,
+                shouldRetry: false,
+            };
+        } else {
+            return {
+                success: false,
+                error: `Unknown image provider: ${provider}`,
+                shouldRetry: false,
+            };
+        }
 
     } catch (error: any) {
-        console.error(`[worker] Image job processing error:`, error);
+        console.error(`[worker] Image job processing error for job ${job.id}:`, error);
         return {
             success: false,
             error: error.message || 'Unknown error',
-            shouldRetry: true,
+            shouldRetry: true, // Default to retry on exceptions
         };
     }
 }
@@ -302,19 +504,11 @@ Deno.serve(async (req: Request) => {
 
         // Parse request body to check for specific job trigger
         let specificJobId: string | null = null;
-        let triggeredBy: string = 'cron'; // Default to cron
         try {
             const body = await req.json();
             if (body && body.job_id) {
                 specificJobId = body.job_id;
-                triggeredBy = body.triggered_by || 'unknown';
-                console.log(`[worker] Triggered for specific job: ${specificJobId} (via: ${triggeredBy})`);
-                console.info(JSON.stringify({
-                    ev: 'generation_job_trigger_received',
-                    job_id: specificJobId,
-                    triggered_by: triggeredBy,
-                    timestamp: new Date().toISOString(),
-                }));
+                console.log(`[worker] Triggered for specific job: ${specificJobId}`);
             }
         } catch (e) {
             // Ignore JSON parse errors (might be empty body from cron)
@@ -339,22 +533,11 @@ Deno.serve(async (req: Request) => {
                     headers: { 'Content-Type': 'application/json' },
                 });
             } else {
-                console.log(`[worker] Processing high-priority job ${specificJobId} (triggered by: ${triggeredBy})`);
+                console.log(`[worker] Processing high-priority job ${specificJobId}`);
                 await processJob(supabase, job);
-
-                // Log successful trigger processing
-                console.info(JSON.stringify({
-                    ev: 'generation_job_trigger_processed',
-                    job_id: specificJobId,
-                    triggered_by: triggeredBy,
-                    processing_time_ms: Date.now() - new Date(job.created_at).getTime(),
-                    timestamp: new Date().toISOString(),
-                }));
-
                 return new Response(JSON.stringify({
                     message: 'Specific job processed',
-                    job_id: specificJobId,
-                    triggered_by: triggeredBy
+                    job_id: specificJobId
                 }), {
                     status: 200,
                     headers: { 'Content-Type': 'application/json' },
@@ -410,11 +593,13 @@ Deno.serve(async (req: Request) => {
 
         console.log(`[worker] Found ${jobs.length} pending jobs`);
 
-        // Process jobs sequentially (to avoid overwhelming Gemini API)
+        // Process jobs with bounded concurrency to avoid overwhelming Gemini/Flux
         let processed = 0;
         let failed = 0;
 
-        for (const job of jobs) {
+        const inFlight: Promise<void>[] = [];
+
+        async function handleJob(job: any): Promise<void> {
             try {
                 await processJob(supabase, job);
                 processed++;
@@ -433,6 +618,27 @@ Deno.serve(async (req: Request) => {
                     .eq('id', job.id);
             }
         }
+
+        async function runWithConcurrency(): Promise<void> {
+            for (const job of jobs) {
+                const jobPromise = handleJob(job).finally(() => {
+                    const idx = inFlight.indexOf(jobPromise);
+                    if (idx !== -1) {
+                        inFlight.splice(idx, 1);
+                    }
+                });
+
+                inFlight.push(jobPromise);
+
+                if (inFlight.length >= MAX_JOBS_PER_RUN) {
+                    await Promise.race(inFlight);
+                }
+            }
+
+            await Promise.all(inFlight);
+        }
+
+        await runWithConcurrency();
 
         console.log(`[worker] Processed ${processed} jobs, ${failed} failed`);
 

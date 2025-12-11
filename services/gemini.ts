@@ -8,6 +8,7 @@
 
 import { supabase } from './supabase';
 import { log } from '../lib/logger';
+import { pollJobStatus } from './jobs';
 import {
   createRecipeGenerationError,
   categorizeError,
@@ -131,6 +132,51 @@ export async function generateTextViaEdge(
       responseSize: JSON.stringify(data).length
     });
 
+    // If the Edge Function responds with a job payload, poll until completion
+    if (data?.job_id) {
+      log.info('[Gemini] Received job response, polling for result', {
+        jobId: data.job_id,
+        status: data.status,
+      });
+
+      const intervalMs = Math.max(800, Math.min(1500, Math.floor(timeoutMs / 40)));
+      const jobResult = await pollJobStatus(data.job_id, timeoutMs, intervalMs);
+      const text = extractTextFromGemini(jobResult);
+
+      if (!text) {
+        log.error('[Gemini] No text extracted from job result', { jobId: data.job_id });
+        throw createRecipeGenerationError(
+          'No text generated from job result',
+          'generation-failed'
+        );
+      }
+
+      log.info('[Gemini] Text extracted successfully from job result', {
+        textLength: text.length
+      });
+
+      return text;
+    }
+
+    // If the response already includes a completed job result, use it directly
+    if (data?.status === 'completed' && data?.result) {
+      log.info('[Gemini] Using completed job result from response', {
+        status: data.status
+      });
+      const text = extractTextFromGemini(data.result);
+      if (!text) {
+        log.error('[Gemini] No text extracted from completed job result', { dataKeys: Object.keys(data) });
+        throw createRecipeGenerationError(
+          'No text generated from completed job result',
+          'generation-failed'
+        );
+      }
+      log.info('[Gemini] Text extracted successfully', {
+        textLength: text.length
+      });
+      return text;
+    }
+
     const text = extractTextFromGemini(data);
     if (!text) {
       log.error('[Gemini] No text extracted from response', { data });
@@ -248,82 +294,6 @@ export async function enqueueGenerationJob(
   }
 }
 
-/**
- * Poll job status until completion or timeout
- * Returns the job result or throws an error
- */
-export async function pollJobStatus(
-  jobId: string,
-  maxPollDurationMs: number = 60000,
-  pollIntervalMs: number = 2000
-): Promise<any> {
-  const startTime = Date.now();
-  let attempts = 0;
-
-  log.info('[Gemini] Starting job polling', { jobId, maxPollDurationMs, pollIntervalMs });
-
-  while (Date.now() - startTime < maxPollDurationMs) {
-    attempts++;
-
-    try {
-      const { data, error } = await supabase.functions.invoke('get-generation-job-status', {
-        body: { job_id: jobId },
-      });
-
-      if (error) {
-        log.error('[Gemini] Failed to fetch job status', { error, jobId });
-        throw mapFunctionError(error);
-      }
-
-      const job = data as GenerationJob;
-      log.info('[Gemini] Job status poll', {
-        jobId,
-        status: job.status,
-        attempt: attempts,
-        elapsedMs: Date.now() - startTime,
-      });
-
-      if (job.status === 'completed') {
-        log.info('[Gemini] Job completed successfully', { jobId });
-        return job.result;
-      }
-
-      if (job.status === 'failed') {
-        log.error('[Gemini] Job failed', { jobId, error: job.error });
-        throw createRecipeGenerationError(
-          job.error || 'Job failed without error message',
-          'generation-failed'
-        );
-      }
-
-      // Job is still pending or processing - wait and poll again
-      await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
-
-    } catch (error) {
-      // If it's a RecipeGenerationError, throw it
-      if (error && typeof error === 'object' && 'code' in error) {
-        throw error;
-      }
-
-      // Otherwise, log and continue polling (might be transient network error)
-      log.warn('[Gemini] Poll attempt failed, will retry', {
-        jobId,
-        attempt: attempts,
-        error: error instanceof Error ? error.message : String(error),
-      });
-
-      await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
-    }
-  }
-
-  // Timeout reached
-  log.error('[Gemini] Job polling timeout', { jobId, attempts, maxPollDurationMs });
-  throw createRecipeGenerationError(
-    'Job is taking longer than expected. Please check back in a moment.',
-    'timeout',
-    { retryable: true }
-  );
-}
 
 /**
  * Generate text via job queue (enqueue + poll)
@@ -342,7 +312,8 @@ export async function generateTextViaJob(
     const jobId = await enqueueGenerationJob(prompt, feature, cost, options);
 
     // Poll for result
-    const result = await pollJobStatus(jobId, maxPollDurationMs);
+    const intervalMs = Math.max(800, Math.min(1500, Math.floor(maxPollDurationMs / 40)));
+    const result = await pollJobStatus(jobId, maxPollDurationMs, intervalMs);
 
     // Extract text from result
     const text = extractTextFromGemini(result);

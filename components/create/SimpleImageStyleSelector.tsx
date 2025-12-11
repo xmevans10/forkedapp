@@ -1,6 +1,7 @@
 import { TouchableOpacity, StyleSheet, View } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
+import { useMemo } from 'react';
 
 interface SimpleImageStyleSelectorProps {
   selectedStyle: string;
@@ -8,10 +9,11 @@ interface SimpleImageStyleSelectorProps {
 }
 
 const IMAGE_STYLES = [
-  { id: 'professional', label: 'Pro' },
-  { id: 'disposable-camera', label: 'Disposable' },
+  { id: 'classic', label: 'Classic' },
   { id: 'cartoon', label: 'Cartoon' },
-  { id: 'sketchbook', label: 'Sketch' },
+  { id: 'magazine', label: 'Magazine' },
+  { id: 'oil-painting', label: 'Oil Painting' },
+  { id: 'minimalist', label: 'Minimalist' },
 ];
 
 export function SimpleImageStyleSelector({
@@ -19,6 +21,7 @@ export function SimpleImageStyleSelector({
   onStyleChange,
 }: SimpleImageStyleSelectorProps) {
   const { colors } = useTheme();
+  const imageStyles = useMemo(() => IMAGE_STYLES, []);
 
   return (
     <View style={styles.container}>
@@ -28,7 +31,7 @@ export function SimpleImageStyleSelector({
 
       {/* Simple Segmented Control */}
       <View style={[styles.segmentedControl, { borderColor: colors.border, backgroundColor: '#FFF' }]}>
-        {IMAGE_STYLES.map((style, index) => {
+        {imageStyles.map((style, index) => {
           const isSelected = selectedStyle === style.id;
 
           return (

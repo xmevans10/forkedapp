@@ -8,10 +8,10 @@ interface EnvironmentStatusCardProps {
   projectRef: string;
   expectedProjectRef: string;
   maskedAnon: string;
-  geminiConfigured: boolean;
-  maskedGeminiKey: string;
-  bflConfigured: boolean;
-  bflKey?: string;
+  geminiConfigured: boolean | null;
+  geminiStatusLabel: string;
+  bflConfigured: boolean | null;
+  bflStatusLabel: string;
   scheme: string;
   schemaHealthError?: string | null;
   environmentWarnings: string[];
@@ -34,9 +34,9 @@ export function EnvironmentStatusCard({
   expectedProjectRef,
   maskedAnon,
   geminiConfigured,
-  maskedGeminiKey,
+  geminiStatusLabel,
   bflConfigured,
-  bflKey,
+  bflStatusLabel,
   scheme,
   schemaHealthError,
   environmentWarnings,
@@ -76,14 +76,24 @@ export function EnvironmentStatusCard({
       </View>
       <View style={styles.statRow}>
         <Text size="xs" style={{ color: colors.textSecondary }}>Gemini API Key</Text>
-        <Text size="xs" style={{ color: geminiConfigured ? colors.text : colors.error }}>
-          {maskedGeminiKey}
+        <Text
+          size="xs"
+          style={{
+            color: geminiConfigured === false ? colors.error : geminiConfigured === true ? colors.text : colors.textSecondary,
+          }}
+        >
+          {geminiStatusLabel}
         </Text>
       </View>
       <View style={styles.statRow}>
         <Text size="xs" style={{ color: colors.textSecondary }}>BFL API Key</Text>
-        <Text size="xs" style={{ color: bflConfigured ? colors.text : colors.error }}>
-          {bflConfigured ? `${bflKey!.slice(0, 8)}…${bflKey!.slice(-4)}` : 'Not configured'}
+        <Text
+          size="xs"
+          style={{
+            color: bflConfigured === false ? colors.error : bflConfigured === true ? colors.text : colors.textSecondary,
+          }}
+        >
+          {bflStatusLabel}
         </Text>
       </View>
       <View style={styles.statRow}>
@@ -305,7 +315,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(244, 67, 54, 0.08)',
   },
 });
-
 
 
 

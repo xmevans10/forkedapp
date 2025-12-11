@@ -240,7 +240,7 @@ export const useRecipeStore = create<RecipeState>()(
         }
       },
 
-      generateRecipeWithImage: async (options: RecipeGenerationOptions & { originalRecipeId?: string }) => {
+      generateRecipeWithImage: async (options: RecipeGenerationOptions & { originalRecipeId?: string; userForkInput?: string }) => {
         console.log('[RecipeStore] generateRecipeWithImage called', { 
           prompt: options.prompt, 
           imageStyle: options.imageStyle,
@@ -381,6 +381,7 @@ export const useRecipeStore = create<RecipeState>()(
             generationStep: 'Recipe generated successfully!',
             isGenerating: false,
             originalRecipeId: null, // Clear after successful generation
+            userForkInput: null, // Clear after successful generation
             imageSkipped,
             imageSkipReason,
             imageRetryTime,
@@ -465,6 +466,10 @@ export const useRecipeStore = create<RecipeState>()(
             error: error instanceof Error ? error.message : 'Unknown error occurred',
             isGenerating: false,
             originalRecipeId: null, // Clear on error
+            userForkInput: null, // Clear on error
+            userForkInput: null, // Clear on error
+            userForkInput: null, // Clear on error
+            userForkInput: null, // Clear on error
             generationProgress: 0,
             generationStep: '',
           });
@@ -533,7 +538,7 @@ export const useRecipeStore = create<RecipeState>()(
       },
 
       clearCurrentRecipe: () => {
-        set({ currentRecipe: null, originalRecipeId: null });
+        set({ currentRecipe: null, originalRecipeId: null, userForkInput: null });
       },
 
       clearError: () => {

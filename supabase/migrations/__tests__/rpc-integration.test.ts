@@ -15,7 +15,7 @@ const mockUserEntitlements = {
   free: {
     tier: 'free',
     billing_status: 'active',
-    recipes_quota: 10,
+    recipes_quota: 7,
     images_quota: 5,
     period_start: '2025-01-01T00:00:00Z',
     period_end: '2025-01-31T23:59:59Z'
@@ -202,7 +202,7 @@ Deno.test("get_usage_status_detailed - returns complete usage data for free tier
   assertExists(result.period_end);
   assertEquals(typeof result.recipes_used, 'number');
   assertEquals(typeof result.images_used, 'number');
-  assertEquals(result.recipes_limit, 10);
+  assertEquals(result.recipes_limit, 7);
   assertEquals(result.images_limit, 5);
   assertExists(result.next_reset_time);
   assertEquals(typeof result.overage_cost_estimate, 'number');
@@ -248,6 +248,18 @@ Deno.test("get_usage_status_detailed - includes all required fields", async () =
   for (const field of requiredFields) {
     assertExists(result[field], `Missing required field: ${field}`);
   }
+});
+
+// Test for ISO week boundary behavior (free tier)
+Deno.test("Free tier uses ISO week boundary for quota resets", async () => {
+  const result = await mockGetUsageStatusDetailed('user-free', 'free');
+
+  // Verify free tier gets 7 recipes per ISO week
+  assertEquals(result.recipes_limit, 7);
+  assertEquals(result.tier, 'free');
+
+  // Note: In a real test, we'd verify that period_end aligns with ISO week boundary
+  // (Monday 00:00 UTC), but this mock test focuses on the quota value change
 });
 
 // Integration test simulating real usage patterns

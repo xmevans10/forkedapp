@@ -114,3 +114,12 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 COMMENT ON FUNCTION trigger_process_generation_job IS 'Triggers the process-generation-jobs Edge Function immediately when a job is inserted, with full audit logging';
 
 COMMENT ON TABLE trigger_audit_log IS 'Audit log for database trigger executions, enabling visibility into trigger failures and HTTP call attempts';
+
+
+
+
+
+
+
+
+

@@ -1,7 +1,9 @@
 import { generateTextViaEdge, generateTextViaJob, geminiTextModel } from './gemini';
-import { generateRecipeImage as generateFluxRecipeImage } from './flux';
+import { generateFluxImage } from './flux';
 import { GEMINI_MODELS } from '@constants/config';
 import { RECIPE_GENERATION_PROMPT } from '@constants/recipePrompts';
+import { RECIPE_IMAGE_ARCHETYPES, type RecipeImageArchetype } from '@constants/recipeImageArchetypes';
+import { buildImagePrompt, pickDefaultHero, type RecipeImageVariant } from '@utils/recipe/imageSelector';
 import {
   isImageGenerationAllowed,
   recordImageFailure,
@@ -23,6 +25,7 @@ import {
   calculateImageCost,
 } from './billing';
 import { sanitizeInput, containsPromptInjection, sanitizeRecipe, containsSensitiveModelOutput, isEmptyLikePrompt } from '@utils';
+import { ensureStepsCoverIngredients } from '@utils/recipe';
 import { log } from '../lib/logger';
 import {
   createRecipeGenerationError,
@@ -38,6 +41,55 @@ const USE_JOB_BASED_GENERATION = true;
 // Cached gruel image URL from the first gruel recipe in Supabase
 // Reused for all gruel recipes to avoid generating duplicate images
 const GRUEL_IMAGE_URL = 'https://bfldeliveryprodeu4.blob.core.windows.net/results/29/1009626c7e5a08/6c7e5a08c8ec44cfb9eb19d432064b48/sample.jpeg?se=2025-11-06T23%3A45%3A01Z&sp=r&sv=2024-11-04&sr=b&rsct=image/jpeg&sig=wzGOdmuZxRbforxE4Fz4qAVHJRdGfy8SfVhqbOn4scw%3D';
+
+const DRINK_KEYWORDS = [
+  'drink',
+  'cocktail',
+  'mocktail',
+  'juice',
+  'smoothie',
+  'spritzer',
+  'sparkler',
+  'punch',
+  'lemonade',
+  'tea',
+  'coffee',
+  'latte',
+  'mojito',
+  'cider',
+  'soda',
+  'seltzer',
+  'tonic',
+];
+
+const VIBE_OK_KEYWORDS = [
+  'holiday',
+  'christmas',
+  'christmassy',
+  'festive',
+  'winter',
+  'summer',
+  'fall',
+  'spring',
+  'celebration',
+  'party',
+  'gathering',
+  'cozy',
+  'comfort',
+  'refreshing',
+  'light',
+  'hearty',
+  'seasonal',
+  'occasion',
+  'family',
+  'friends',
+  'weeknight',
+  'game day',
+  'picnic',
+  'brunch',
+  'dinner',
+  'lunch',
+];
 
 // Types for recipe generation
 export interface RecipeStyle {
@@ -75,7 +127,9 @@ export interface GeneratedRecipe {
   spiceLevel?: string;
   courseType?: string;
   customTags?: string[];
-  localId?: string; // local-only identifier for offline recipes/cooking sessions
+  imageVariants?: RecipeImageVariant[];
+  heroImageUrl?: string;
+  heroArchetypeId?: RecipeImageArchetype['id'];
 }
 
 export interface RecipeGenerationOptions {
@@ -85,6 +139,7 @@ export interface RecipeGenerationOptions {
   servings?: number;
   timeTarget?: number;
   imageEnabled?: boolean;
+  userForkInput?: string;
 }
 
 // Dietary tags for filtering
@@ -106,22 +161,13 @@ export const RECIPE_STYLES: RecipeStyle[] = [
   { id: 'mediterranean', name: 'Mediterranean', description: 'Fresh, sun-kissed coastal fare.' },
   { id: 'asian', name: 'Pan-Asian', description: 'Balanced dishes inspired by Asian cuisines.' },
   { id: 'latin', name: 'Latin Flavor', description: 'Colorful meals with big Latin energy.' },
-  { id: 'italian', name: 'Italian', description: 'Rustic Italian favorites.' },
-  { id: 'french', name: 'French Bistro', description: 'Refined French technique and flair.' },
   { id: 'bbq', name: 'Smoke & BBQ', description: 'Charred, smoky outdoor cooking.' },
   { id: 'baked', name: 'Baked Goods', description: 'Cozy oven-baked treats.' },
-  { id: 'raw', name: 'Raw & Fresh', description: 'Bright uncooked preparations.' },
   { id: 'soup', name: 'Soup & Stew', description: 'Comforting bowls and broths.' },
-  { id: 'pasta', name: 'Pasta Night', description: 'Creamy, saucy noodle dishes.' },
   { id: 'one-pot', name: 'One-Pot', description: 'Easy cleanup all-in-one meals.' },
   { id: 'professional', name: 'Studio Pro', description: 'Polished food-photography styling.' },
-  { id: 'cartoon', name: 'Illustrated', description: 'Realistic illustrated presentation.' },
-  { id: 'disposable-camera', name: 'Disposable Camera', description: 'Grainy 90s snapshot aesthetic.' },
-  { id: 'sketchbook', name: 'Sketchbook', description: 'Hand-drawn pencil art style.' },
-  { id: 'polaroid', name: 'Polaroid', description: 'Instant film photo look.' },
-  { id: 'watercolor', name: 'Watercolor', description: 'Painterly watercolor artwork.' },
-  { id: 'vintage', name: 'Vintage', description: 'Warm, nostalgic 70s palette.' },
   { id: 'minimalist', name: 'Minimalist', description: 'Clean, studio-white simplicity.' },
+  { id: 'vintage', name: 'Vintage', description: 'Warm, nostalgic photo palette.' },
 ];
 
 /**
@@ -142,6 +188,11 @@ async function classifyPromptIntent(prompt: string): Promise<'food' | 'non-food'
 
   // Normalize prompt for cache key (trim, lowercase)
   const normalizedPrompt = prompt.trim().toLowerCase();
+
+  // Fast-pass: harmless vibe-only prompts are treated as food
+  if (VIBE_OK_KEYWORDS.some((keyword) => normalizedPrompt.includes(keyword))) {
+    return 'food';
+  }
 
   // Check cache first
   if (intentClassificationCache.has(normalizedPrompt)) {
@@ -519,10 +570,24 @@ export function removeStyleLanguageFromText(text: string, imageStyle?: string): 
 }
 
 /**
+ * Remove "Forked" prefix from recipe titles
+ * Similar to the SQL migration logic for cleaning up existing titles
+ * @param title The recipe title to clean
+ * @returns Title without "Forked " prefix
+ */
+function removeForkedPrefix(title: string): string {
+  if (!title || typeof title !== 'string') {
+    return title;
+  }
+  // Remove "Forked " prefix (case-insensitive)
+  return title.replace(/^Forked\s+/i, '').trim();
+}
+
+/**
  * Generate a complete recipe using Gemini with retry logic and fallback models
  */
 export async function generateRecipe(options: RecipeGenerationOptions): Promise<GeneratedRecipe> {
-  const { prompt, imageStyle, dietaryTags, servings = 4, timeTarget } = options;
+  const { prompt, imageStyle, dietaryTags, servings = 4, timeTarget, userForkInput } = options;
 
   const sanitizedPrompt = sanitizeInput(prompt, 600);
   if (!sanitizedPrompt) {
@@ -543,11 +608,24 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
   });
 
   if (intentClassification === 'non-food' || intentClassification === 'inappropriate') {
-    log.info('[RecipeGeneration] Detected non-food/inappropriate prompt, generating gruel recipe', {
+    // If clearly inappropriate, block with gruel. If benign vibe-only, fall through to food.
+    const hasVibeKeyword = VIBE_OK_KEYWORDS.some((keyword) => sanitizedPrompt.toLowerCase().includes(keyword));
+    if (intentClassification === 'inappropriate' || (!hasVibeKeyword && !isEmptyLikePrompt(prompt))) {
+      log.info('[RecipeGeneration] Detected non-food/inappropriate prompt, generating gruel recipe', {
+        classification: intentClassification,
+        hasVibeKeyword,
+      });
+      const sanitizedImageStyle = sanitizeInput(imageStyle ?? 'professional', 40) || 'professional';
+      return generateGruelRecipe(sanitizedPrompt, servings, sanitizedImageStyle);
+    }
+
+    log.info('[RecipeGeneration] Non-food classification but vibe-safe prompt; proceeding with normal generation', {
       classification: intentClassification,
     });
-    const sanitizedImageStyle = sanitizeInput(imageStyle ?? 'professional', 40) || 'professional';
-    return generateGruelRecipe(sanitizedPrompt, servings, sanitizedImageStyle);
+    logTelemetry('intent_vibe_fallback', {
+      classification: intentClassification,
+      prompt_length: sanitizedPrompt.length,
+    });
   }
 
   if (containsPromptInjection(prompt)) {
@@ -594,7 +672,7 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
 
     // Use job-based generation if feature flag is enabled
     const text = USE_JOB_BASED_GENERATION
-      ? await generateTextViaJob(fullPrompt, 'recipe_package', 1, {}, 60000)
+      ? await generateTextViaJob(fullPrompt, 'text_generate', 1, {}, 60000)
       : await generateTextViaEdge(fullPrompt, 'text_generate', 1, 60000);
 
     log.info('[RecipeGeneration] Got response from Edge Function', {
@@ -604,14 +682,23 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
     // Clean the response (remove markdown formatting if present)
     const cleanedText = text.replace(/```json\n?|\n?```/g, '').trim();
 
+    // Strip unescaped control characters that break JSON.parse (e.g. U+0000)
+    const sanitizedText = cleanedText.replace(/[\u0000-\u001F]/g, '');
+    const removedControlChars = cleanedText.length - sanitizedText.length;
+    if (removedControlChars > 0) {
+      log.warn('[RecipeGeneration] Stripped control characters from model output', {
+        removedControlChars
+      });
+    }
+
     // Parse the JSON response
     log.info('[RecipeGeneration] Parsing JSON response');
-    const parsedRecipe = JSON.parse(cleanedText) as GeneratedRecipe;
+    const parsedRecipe = JSON.parse(sanitizedText) as GeneratedRecipe;
     const sanitizedRecipe = sanitizeRecipe(parsedRecipe) as GeneratedRecipe;
 
-    sanitizedRecipe.prompt = sanitizedPrompt;
+    sanitizedRecipe.prompt = userForkInput || sanitizedPrompt;
     const rawTitle = sanitizeInput(sanitizedRecipe.title ?? '', 120) || 'Untitled Recipe';
-    sanitizedRecipe.title = removeStyleLanguageFromText(cleanTitleFromStyle(rawTitle), sanitizedImageStyle);
+    sanitizedRecipe.title = removeForkedPrefix(removeStyleLanguageFromText(cleanTitleFromStyle(rawTitle), sanitizedImageStyle));
     sanitizedRecipe.description = removeStyleLanguageFromText(
       sanitizeInput(sanitizedRecipe.description ?? '', 1600),
       sanitizedImageStyle
@@ -647,10 +734,13 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
         unit: ingredient?.unit ? sanitizeInput(String(ingredient.unit), 40) : undefined,
       }))
       .filter(ingredient => ingredient.name.length > 0);
-    sanitizedRecipe.steps = (sanitizedRecipe.steps || [])
-      .slice(0, 50)
-      .map(step => removeStyleLanguageFromText(sanitizeInput(step ?? '', 600), sanitizedImageStyle))
-      .filter(Boolean);
+    sanitizedRecipe.steps = ensureStepsCoverIngredients(
+      (sanitizedRecipe.steps || [])
+        .slice(0, 50)
+        .map(step => removeStyleLanguageFromText(sanitizeInput(step ?? '', 600), sanitizedImageStyle))
+        .filter(Boolean),
+      sanitizedRecipe.ingredients
+    );
 
     const suspiciousFields = findSensitiveRecipeFields(sanitizedRecipe);
     if (suspiciousFields.length > 0) {
@@ -894,6 +984,7 @@ function isFluxQuotaError(error: Error): boolean {
 export async function generateCompleteRecipe(options: RecipeGenerationOptions): Promise<{
   recipe: GeneratedRecipe;
   imageUrl?: string;
+  imageVariants?: RecipeImageVariant[];
   error?: string;
 }> {
   try {
@@ -904,9 +995,16 @@ export async function generateCompleteRecipe(options: RecipeGenerationOptions): 
     // Note: No recipeId available yet since recipe hasn't been saved to database
     const imageResult = await generateRecipeImageWithFlux(recipe);
 
+    if (imageResult.imageVariants?.length) {
+      recipe.imageVariants = imageResult.imageVariants;
+      recipe.heroImageUrl = imageResult.imageUrl ?? imageResult.imageVariants[0]?.url;
+      recipe.heroArchetypeId = imageResult.imageVariants[0]?.archetypeId;
+    }
+
     return {
       recipe,
       imageUrl: imageResult.imageUrl,
+      imageVariants: imageResult.imageVariants,
       error: imageResult.error
     };
   } catch (error) {
@@ -1026,12 +1124,17 @@ export async function generateRecipeImageWithFlux(
 ): Promise<{
   success: boolean;
   imageUrl?: string;
+  imageVariants?: RecipeImageVariant[];
   error?: string;
   skipped?: boolean;
   reason?: string;
   nextRetryTime?: number;
 }> {
   try {
+    // Parameters are kept for future storage/logging use; mark as used to satisfy lint.
+    void userId;
+    void recipeId;
+
     // Check if image generation is allowed (API quota state - separate from billing quota)
     const allowedCheck = await isImageGenerationAllowed();
     if (!allowedCheck.allowed) {
@@ -1050,8 +1153,18 @@ export async function generateRecipeImageWithFlux(
 
     // Use Flux for image generation
     const safeTitle = sanitizeInput(recipe.title ?? 'Recipe', 120) || 'Recipe';
-    const safeRecipeStyle = sanitizeInput(recipe.style ?? 'comfort', 40) || 'comfort';
-    const safeImageStyle = sanitizeInput(imageStyle, 40) || safeRecipeStyle || 'professional';
+    const safeImageStyle = sanitizeInput(imageStyle, 40) || sanitizeInput(recipe.style ?? 'comfort', 40) || 'professional';
+    const isDrink = (() => {
+      const haystack = [
+        safeTitle,
+        recipe.courseType ? sanitizeInput(String(recipe.courseType), 80) : undefined,
+        recipe.mealType ? sanitizeInput(String(recipe.mealType), 80) : undefined,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return DRINK_KEYWORDS.some((keyword) => haystack.includes(keyword));
+    })();
 
     // Detect empty recipes (no ingredients or steps) and use empty plate prompt
     const isEmptyRecipe = (recipe.ingredients?.length === 0 && recipe.steps?.length === 0) ||
@@ -1099,63 +1212,87 @@ export async function generateRecipeImageWithFlux(
       }
     }
 
-    // Use Gemini-generated imagePrompt if available (matches old direct API behavior)
-    // Otherwise fall back to generating prompt from title
-    let result;
-    if (recipe.imagePrompt && recipe.imagePrompt.trim().length > 0) {
-      log.info('[RecipeGeneration] Using Gemini-generated imagePrompt', {
-        promptLength: recipe.imagePrompt.length,
-        promptPreview: recipe.imagePrompt.substring(0, 100) + '...'
+    const safeCuisine = sanitizeInput(recipe.style ?? safeImageStyle, 60) || safeImageStyle;
+    const heroArchetype = pickDefaultHero(RECIPE_IMAGE_ARCHETYPES);
+    const ingredientNames = (recipe.ingredients ?? [])
+      .map((item) => sanitizeInput(item?.name, 80))
+      .filter(Boolean) as string[];
+    const archetypesToGenerate = (() => {
+      const map = Object.fromEntries(RECIPE_IMAGE_ARCHETYPES.map((item) => [item.id, item]));
+      if (isDrink && map['minimal-packshot']) return [map['minimal-packshot']];
+      return [heroArchetype];
+    })();
+
+    const imageVariants: RecipeImageVariant[] = [];
+
+    for (const archetype of archetypesToGenerate) {
+      const prompt = buildImagePrompt({
+        archetypeId: archetype.id,
+        servings: recipe.servings,
+        dishName: safeTitle,
+        cuisine: safeCuisine,
+        courseType: recipe.courseType,
+        mealType: recipe.mealType,
+        style: safeImageStyle,
+        description: recipe.description,
+        ingredients: ingredientNames,
+        additionalCues: [`primary style: ${safeImageStyle}`],
       });
 
-      // Use the Gemini-generated prompt directly (old app behavior - direct API call)
-      const { generateFluxImage } = await import('./flux');
-      result = await generateFluxImage(recipe.imagePrompt, {
+      log.info('[RecipeGeneration] Sending image generation request', {
+        recipeTitle: safeTitle,
+        imageStyle: safeImageStyle,
+        archetypeId: archetype.id,
+        promptLength: prompt.length,
+        promptPreview: prompt.substring(0, 200),
+      });
+
+      const result = await generateFluxImage(prompt, {
         width: 1024,
         height: 1024,
         prompt_upsampling: true,
         output_format: 'jpeg',
       });
-    } else {
-      log.info('[RecipeGeneration] No imagePrompt in recipe, generating from title', {
-        title: safeTitle,
-        style: safeImageStyle
-      });
-      // Fallback: generate prompt from title using style-based prompt generation
-      result = await generateFluxRecipeImage(safeTitle, safeRecipeStyle, userId, recipeId, safeImageStyle);
+
+      if (result.success && result.imageUrl) {
+        imageVariants.push({
+          archetypeId: archetype.id,
+          prompt,
+          url: result.imageUrl,
+        });
+
+        if (!recipe.heroImageUrl) {
+          recipe.heroImageUrl = result.imageUrl;
+          recipe.heroArchetypeId = archetype.id;
+        }
+      } else {
+        log.warn('[RecipeGeneration] Image generation failed for archetype', {
+          archetypeId: archetype.id,
+          error: result.error,
+        });
+      }
     }
 
-    if (result.success && result.imageUrl) {
+    if (imageVariants.length > 0) {
+      recipe.imageVariants = imageVariants;
+      recipe.imageUrl = recipe.heroImageUrl ?? imageVariants[0]?.url;
+
       await recordImageSuccess();
-
-      // Telemetry for cost is handled by wrapper functions to avoid duplication
-
       return {
         success: true,
-        imageUrl: result.imageUrl,
-      };
-    } else {
-      await recordImageFailure();
-
-      // Telemetry for cost is handled by wrapper functions to avoid duplication
-
-      // Check if it's a quota-related error
-      if (result.error && isFluxQuotaError(new Error(result.error))) {
-        return {
-          success: false,
-          skipped: true,
-          reason: 'flux-quota-error',
-          error: 'Flux image generation quota exceeded',
-        };
-      }
-
-      return {
-        success: false,
-        skipped: false,
-        reason: 'flux-api-error',
-        error: result.error || 'Flux image generation failed',
+        imageUrl: recipe.imageUrl,
+        imageVariants,
       };
     }
+
+    await recordImageFailure();
+
+    return {
+      success: false,
+      skipped: false,
+      reason: 'flux-api-error',
+      error: 'Flux image generation failed',
+    };
 
   } catch (error) {
     log.error('Flux recipe image generation error', { error });

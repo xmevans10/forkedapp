@@ -5,6 +5,7 @@
 
 import { supabase } from './supabase';
 import type { Review, ReviewInsert, ReviewWithAuthor, ReviewSummary } from '../types/database';
+import { isValidUUID } from '@utils/index';
 
 /**
  * Create a new review for a recipe
@@ -117,6 +118,11 @@ export async function getRecipeReviews(
   limit: number = 20,
   offset: number = 0
 ): Promise<{ data: ReviewWithAuthor[] | null; error: any }> {
+  if (!isValidUUID(recipeId)) {
+    console.warn('[ReviewService] Skipping review fetch - invalid recipe ID provided', { recipeId });
+    return { data: [], error: null };
+  }
+
   try {
     const { data, error } = await supabase.rpc('get_recipe_reviews', {
       p_recipe_id: recipeId,
@@ -142,6 +148,14 @@ export async function getRecipeReviews(
 export async function getRecipeReviewsSummary(
   recipeId: string
 ): Promise<{ data: ReviewSummary | null; error: any }> {
+  if (!isValidUUID(recipeId)) {
+    console.warn('[ReviewService] Skipping review summary fetch - invalid recipe ID provided', { recipeId });
+    return {
+      data: { total_reviews: 0, average_rating: 0 },
+      error: null,
+    };
+  }
+
   try {
     const { data, error } = await supabase.rpc('get_recipe_reviews_summary', {
       p_recipe_id: recipeId,
@@ -303,5 +317,4 @@ export async function getUserRecipeReviews(
     return { data: null, error };
   }
 }
-
 

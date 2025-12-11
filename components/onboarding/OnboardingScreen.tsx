@@ -53,7 +53,11 @@ const SLIDES = [
   },
 ];
 
-export function OnboardingScreen() {
+interface OnboardingScreenProps {
+  initialSlideIndex?: number;
+}
+
+export function OnboardingScreen({ initialSlideIndex = 0 }: OnboardingScreenProps = {}) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -61,7 +65,12 @@ export function OnboardingScreen() {
 
   const { isAuthenticated, completeOnboarding } = useAuthStore();
 
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const clampedInitialIndex = Math.min(
+    Math.max(Number.isFinite(initialSlideIndex) ? Math.trunc(initialSlideIndex) : 0, 0),
+    SLIDES.length - 1
+  );
+
+  const [currentIndex, setCurrentIndex] = useState(clampedInitialIndex);
 
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: ViewToken[] }) => {
@@ -188,7 +197,7 @@ export function OnboardingScreen() {
             offset: SCREEN_WIDTH * index,
             index,
           })}
-          initialScrollIndex={0}
+          initialScrollIndex={clampedInitialIndex}
         />
 
         <View style={[styles.dotsContainer, { bottom: insets.bottom + 20 }]}>

@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS public.user_entitlements (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE UNIQUE,
   tier TEXT NOT NULL DEFAULT 'free', -- 'free', 'pro'
-  recipes_quota INT NOT NULL DEFAULT 3,
+  recipes_quota INT NOT NULL DEFAULT 7,
   images_quota INT NOT NULL DEFAULT 3,
   unlimited_images BOOLEAN NOT NULL DEFAULT false,
   subscription_id TEXT, -- Stripe subscription ID

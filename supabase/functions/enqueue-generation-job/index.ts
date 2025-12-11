@@ -7,19 +7,11 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { structuredLog, hashUserId } from "../_shared/logger.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-
-// In-memory entitlement cache (5-minute TTL)
-interface CachedContext {
-    data: any;
-    expiresAt: number;
-}
-
-const contextCache = new Map<string, CachedContext>();
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 function hashUserId(userId: string): string {
     let hash = 0;
@@ -37,18 +29,6 @@ async function getGenerationContext(
     feature: string,
     cost: number
 ): Promise<any> {
-    // Cache key includes hour to invalidate cache more frequently (reduces stale data)
-    const currentHour = Math.floor(Date.now() / (60 * 60 * 1000));
-    const cacheKey = `${userId}:${feature}:${cost}:${currentHour}`;
-    const now = Date.now();
-
-    // Check cache
-    const cached = contextCache.get(cacheKey);
-    if (cached && cached.expiresAt > now) {
-        console.log(`[enqueue] Using cached context for user ${hashUserId(userId)}`);
-        return cached.data;
-    }
-
     // Create service-role client for RPC call
     const supabaseService = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
@@ -85,12 +65,22 @@ async function getGenerationContext(
         };
     }
 
-    // Call unified RPC
+    // Call unified RPC with latency logging
     console.log(`[enqueue] Fetching fresh context for user ${hashUserId(userId)}`);
+    const startTime = Date.now();
     const { data, error } = await supabaseService.rpc('get_user_generation_context', {
         p_user_id: userId,
         p_feature: feature,
         p_cost: cost,
+    });
+    const durationMs = Date.now() - startTime;
+
+    // Log RPC latency for performance monitoring
+    structuredLog('context_fetch_latency', {
+        duration_ms: durationMs,
+        user_id: hashUserId(userId),
+        feature,
+        cost,
     });
 
     if (error) {
@@ -103,20 +93,6 @@ async function getGenerationContext(
     }
 
     const context = data[0];
-
-    // Cache the result
-    contextCache.set(cacheKey, {
-        data: context,
-        expiresAt: now + CACHE_TTL_MS,
-    });
-
-    // Limit cache size (keep last 1000 entries)
-    if (contextCache.size > 1000) {
-        const firstKey = contextCache.keys().next().value;
-        if (firstKey) {
-            contextCache.delete(firstKey);
-        }
-    }
 
     return context;
 }
@@ -227,15 +203,13 @@ Deno.serve(async (req: Request) => {
         console.log(`[enqueue] Job enqueued successfully: ${job.id}`);
 
         // Log success event
-        console.info(JSON.stringify({
-            ev: 'generation_job_enqueued',
+        structuredLog('generation_job_enqueued', {
             uid: hashUserId(userId),
             job_id: job.id,
             job_type,
             feature,
             tier: context.tier,
-            timestamp: new Date().toISOString(),
-        }));
+        });
 
         // Trigger worker (optional - can also rely on cron)
         // For now, we'll rely on polling from the worker function

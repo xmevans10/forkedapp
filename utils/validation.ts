@@ -30,7 +30,22 @@ export function sanitizeRecipe(raw: any): any {
     };
   }
 
-  const sanitized = { ...raw };
+  // Only keep known recipe fields to prevent Zod validation errors from unknown properties
+  const knownFields = [
+    'id', 'temp_id', 'db_id',
+    'title', 'description', 'prompt', 'caption',
+    'ingredients', 'steps', 'dietaryTags',
+    'imageUrl', 'style', 'difficulty', 'prepTime', 'cookTime', 'servings',
+    'mealType', 'spiceLevel', 'courseType', 'customTags',
+    'sync_state', 'is_public'
+  ];
+
+  const sanitized = {} as any;
+  knownFields.forEach(field => {
+    if (raw.hasOwnProperty(field)) {
+      sanitized[field] = raw[field];
+    }
+  });
 
   // Track if original title was empty (exactly empty string, null, or undefined)
   const originalTitleWasEmpty = !raw.title || (typeof raw.title === 'string' && raw.title === '');

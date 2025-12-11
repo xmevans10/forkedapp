@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { TouchableOpacity, StyleSheet, View } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
 
 const IMAGE_STYLES = [
-  { id: 'professional', label: 'Pro' },
-  { id: 'disposable-camera', label: 'Disposable' },
+  { id: 'classic', label: 'Classic' },
   { id: 'cartoon', label: 'Cartoon' },
-  { id: 'sketchbook', label: 'Sketch' },
+  { id: 'magazine', label: 'Magazine' },
+  { id: 'oil-painting', label: 'Oil Painting' },
+  { id: 'minimalist', label: 'Minimalist' },
 ];
 
 interface ImageStyleDropdownProps {
@@ -22,7 +23,8 @@ export function ImageStyleDropdown({
 }: ImageStyleDropdownProps) {
   const { colors } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
-  const selectedLabel = IMAGE_STYLES.find(s => s.id === selectedStyle)?.label || 'Select style';
+  const imageStyles = useMemo(() => IMAGE_STYLES, []);
+  const selectedLabel = imageStyles.find(s => s.id === selectedStyle)?.label || 'Select style';
 
   const handleSelect = (styleId: string) => {
     onStyleChange(styleId);
@@ -59,7 +61,7 @@ export function ImageStyleDropdown({
       {/* Dropdown Menu */}
       {isOpen && (
         <View style={[styles.menu, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          {IMAGE_STYLES.map((style, index) => (
+          {imageStyles.map((style, index) => (
             <TouchableOpacity
               key={style.id}
               onPress={() => handleSelect(style.id)}
@@ -69,7 +71,7 @@ export function ImageStyleDropdown({
                   backgroundColor:
                     selectedStyle === style.id ? colors.accentPrimary : colors.card,
                   borderBottomColor: colors.divider,
-                  borderBottomWidth: index < IMAGE_STYLES.length - 1 ? 1 : 0,
+                  borderBottomWidth: index < imageStyles.length - 1 ? 1 : 0,
                 },
               ]}
             >

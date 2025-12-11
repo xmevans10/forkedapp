@@ -33,7 +33,7 @@ INSERT INTO public.user_entitlements (
   updated_at
 ) VALUES
   -- Free tier: Basic limits
-  ('660e8400-e29b-41d4-a716-446655440001', '550e8400-e29b-41d4-a716-446655440001', 'free', 10, 3, false, 'active', NOW(), NOW() + INTERVAL '30 days', NOW(), NOW()),
+  ('660e8400-e29b-41d4-a716-446655440001', '550e8400-e29b-41d4-a716-446655440001', 'free', 7, 3, false, 'active', NOW(), NOW() + INTERVAL '30 days', NOW(), NOW()),
   -- Pro tier: Unlimited generations
   ('660e8400-e29b-41d4-a716-446655440003', '550e8400-e29b-41d4-a716-446655440003', 'pro', 999999, 999999, true, 'active', NOW(), NOW() + INTERVAL '30 days', NOW(), NOW()),
   -- Trial tier: Limited time Pro access

@@ -61,11 +61,11 @@ BEGIN
     VALUES (
       p_user_id,
       'free',
-      3, -- 3 per calendar day
+      7, -- 7 per ISO week
       3, -- unused but set for compatibility
       true, -- unlimited images (but limited by recipe quota)
-      NOW(), -- calendar day, not used for free
-      NOW() + INTERVAL '24 hours' -- placeholder
+      NOW(), -- ISO week, not used for free
+      NOW() + INTERVAL '7 days' -- placeholder
     )
     RETURNING * INTO v_entitlement;
   END IF;
@@ -95,9 +95,9 @@ BEGIN
       AND created_at >= v_period_start
       AND created_at < v_period_end;
   ELSE
-    -- Free: 3 per calendar day
-    v_limit := 3;
-    v_period_start := date_trunc('day', NOW());
+    -- Free: 7 per ISO week (Monday 00:00 UTC reset)
+    v_limit := 7;
+    v_period_start := date_trunc('week', NOW());
 
     -- Count generations in current calendar day
     SELECT COUNT(*) INTO v_usage_count

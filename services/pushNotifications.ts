@@ -263,49 +263,6 @@ export async function sendPushNotificationToUser(
 }
 
 /**
- * Send push notification via FCM/Expo
- */
-export async function sendPushNotification(payload: PushNotificationPayload): Promise<boolean> {
-  if (!FEATURES.ENABLE_PUSH_NOTIFICATIONS) {
-    return false;
-  }
-
-  try {
-    // For development, use Expo's push service
-    // In production, you might want to use FCM directly for better control
-    const message = {
-      to: payload.to,
-      title: payload.title,
-      body: payload.body,
-      data: payload.data,
-      categoryId: payload.categoryId,
-      sound: 'default',
-      priority: 'default' as const,
-    };
-
-    // Using Expo's push service API
-    const response = await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${process.env.EXPO_ACCESS_TOKEN || ''}`,
-      },
-      body: JSON.stringify(message),
-    });
-
-    if (!response.ok) {
-      console.error('Push notification failed:', response.status, await response.text());
-      return false;
-    }
-
-    return true;
-  } catch (error) {
-    console.error('Error sending push notification:', error);
-    return false;
-  }
-}
-
-/**
  * Schedule a local notification (for testing or local alerts)
  */
 export async function scheduleLocalNotification(

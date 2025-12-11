@@ -4,9 +4,9 @@
  * Provides: Total, Published (DB public), Drafts (DB private), Local Pending
  */
 
-import { useState, useEffect, useCallback } from 'react';
-import { supabase } from '@services/supabase';
-import { useRecipeStore } from '@stores/recipeStore';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useRecipeStore } from '@stores';
+import { getDraftRecipes, getUserRecipes } from '@services/recipes';
 import { logTelemetry } from '@utils/telemetry';
 
 export interface RecipeCounts {
@@ -23,101 +23,84 @@ export function useRecipeCounts(userId: string | undefined): {
   error: string | null;
   refetch: () => Promise<void>;
 } {
-  const [counts, setCounts] = useState<RecipeCounts>({
+  const initialCounts: RecipeCounts = {
     total: 0,
     published: 0,
     drafts: 0,
     localPending: 0,
     breakdown: '',
+  };
+
+  const [counts, setCounts] = useState<RecipeCounts>({
+    ...initialCounts,
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { savedRecipes } = useRecipeStore();
+  const { savedRecipes = [] } = useRecipeStore();
+  const countsRef = useRef<RecipeCounts>(counts);
+
+  const applyCounts = (next: RecipeCounts) => {
+    countsRef.current = next;
+    setCounts(next);
+  };
 
   const fetchCounts = useCallback(async () => {
     if (!userId) {
-      setCounts({ 
-        total: 0, 
-        published: 0, 
-        drafts: 0, 
-        localPending: 0, 
-        breakdown: 'No user authenticated' 
+      applyCounts({
+        ...initialCounts,
+        breakdown: 'No user authenticated',
       });
       setError(null);
+      setLoading(false);
       return;
     }
 
     setLoading(true);
     setError(null);
     try {
-      // Fetch DB published count
-      const { count: publishedCount, error: pubError } = await supabase
-        .from('recipes')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', userId)
-        .eq('is_public', true);
+      const [draftRecipes, publishedRecipes] = await Promise.all([
+        getDraftRecipes(userId),
+        getUserRecipes(userId),
+      ]);
 
-      if (pubError) {
-        console.error('[RecipeCounts] Published fetch error:', pubError);
-        logTelemetry('counts_fetch_error', { type: 'published', error: pubError.message });
-        throw pubError;
-      }
+      const draftsCount = draftRecipes?.length ?? 0;
+      const publishedCount = publishedRecipes?.length ?? 0;
 
-      // Fetch DB drafts count
-      const { count: draftsCount, error: draftError } = await supabase
-        .from('recipes')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', userId)
-        .eq('is_public', false);
-
-      if (draftError) {
-        console.error('[RecipeCounts] Drafts fetch error:', draftError);
-        logTelemetry('counts_fetch_error', { type: 'drafts', error: draftError.message });
-        throw draftError;
-      }
-
-      const published = publishedCount ?? 0;
-      const drafts = draftsCount ?? 0;
-
-      // Count local pending (not yet in DB or failed sync)
-      const localPendingCount = savedRecipes.filter((r: any) => 
+      const localPendingCount = savedRecipes.filter((r: any) =>
         r.sync_state === 'pending' && !r.db_id
       ).length;
 
-      const total = published + drafts + localPendingCount;
-      const breakdown = `Published: ${published}, Drafts: ${drafts}, Local Pending: ${localPendingCount}`;
+      const total = draftsCount + publishedCount + localPendingCount;
+      const breakdown = `Published: ${publishedCount}, Drafts: ${draftsCount}, Local Pending: ${localPendingCount}`;
 
-      setCounts({
+      applyCounts({
         total,
-        published,
-        drafts,
+        published: publishedCount,
+        drafts: draftsCount,
         localPending: localPendingCount,
         breakdown,
       });
 
-      
-      // Drift detection: Log if counts don't reconcile (allow for race conditions)
-      const expectedTotal = published + drafts + localPendingCount;
+      const expectedTotal = draftsCount + publishedCount + localPendingCount;
       if (Math.abs(total - expectedTotal) > 2) {
         logTelemetry('counts_mismatch_detected', {
           user_id: userId,
-          published,
-          drafts,
+          published: publishedCount,
+          drafts: draftsCount,
           localPending: localPendingCount,
           total,
           expected_total: expectedTotal,
-          diff: Math.abs(total - expectedTotal)
+          diff: Math.abs(total - expectedTotal),
         });
         console.warn(`[RecipeCounts] Drift detected: total=${total} vs expected=${expectedTotal}`);
       }
-    } catch (error: any) {
-      console.error('[RecipeCounts] Error:', error);
-      const errorMsg = error?.message || 'Failed to fetch counts';
+    } catch (err: any) {
+      console.error('[RecipeCounts] Error:', err);
+      const errorMsg = err?.message || 'Failed to fetch counts';
       setError(errorMsg);
       logTelemetry('counts_fetch_failed', { error: errorMsg });
-      
-      // Keep previous counts on error instead of zeroing out
-      // This prevents UI flashing to zero on transient errors
+      // keep previous counts on error to avoid regressions in UI/tests
+      setCounts(countsRef.current);
     } finally {
       setLoading(false);
     }
@@ -129,4 +112,3 @@ export function useRecipeCounts(userId: string | undefined): {
 
   return { counts, loading, error, refetch: fetchCounts };
 }
-

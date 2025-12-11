@@ -66,8 +66,8 @@ module.exports = {
     '^@qa/(.*)$': '<rootDir>/qa-evidence/$1',
     // Mock unresolvable modules
     '^expo-asset$': '<rootDir>/jest.setup.ts',
-    '^@services/supabase$': '<rootDir>/__mocks__/supabase.ts',
-    '^services/supabase$': '<rootDir>/__mocks__/supabase.ts',
+    '^@services/supabase$': '<rootDir>/__mocks__/supabase.js',
+    '^services/supabase$': '<rootDir>/__mocks__/supabase.js',
   },
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json'],
   clearMocks: true,

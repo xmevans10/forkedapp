@@ -11,7 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text, BannerNotification } from '@components/base';
 import { useTheme } from '@contexts';
 import { useRecipeStore } from '@stores';
-import { isValidUUID } from '@utils';
+import { isValidUUID, formatIngredientDisplay } from '@utils';
 import { RecipeReviewModal } from './RecipeReviewModal';
 import * as Haptics from 'expo-haptics';
 
@@ -67,7 +67,7 @@ export const CookingStepperSheet: React.FC<CookingStepperSheetProps> = ({
   const displaySteps = rawSteps && rawSteps.length > 0 ? rawSteps : fallbackSteps;
   const displayRecipeTitle = recipeName || propRecipeTitle || 'Recipe';
   const displayIngredients = (propIngredients && propIngredients.length > 0)
-    ? propIngredients.map(i => typeof i === 'string' ? i : i.name || 'Unknown Ingredient')
+    ? propIngredients.map(i => typeof i === 'string' ? i : formatIngredientDisplay(i))
     : Object.keys(ingredientChecklist);
 
   const handleClose = () => {

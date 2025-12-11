@@ -29,17 +29,23 @@ AS $$
 DECLARE
   v_period_start TIMESTAMPTZ;
   v_period_end TIMESTAMPTZ;
+  v_tier TEXT;
 BEGIN
-  -- Get user's billing period from entitlements
-  SELECT current_period_start, current_period_end
-  INTO v_period_start, v_period_end
+  -- Get user's billing period and tier from entitlements
+  SELECT current_period_start, current_period_end, tier
+  INTO v_period_start, v_period_end, v_tier
   FROM user_entitlements
   WHERE user_id = p_user_id;
 
-  -- If no entitlement record, use current month
+  -- If no entitlement record, use ISO week for free tier default
   IF v_period_start IS NULL THEN
-    v_period_start := date_trunc('month', NOW());
-    v_period_end := date_trunc('month', NOW()) + INTERVAL '1 month';
+    v_period_start := date_trunc('week', NOW());
+    v_period_end := date_trunc('week', NOW()) + INTERVAL '7 days';
+    v_tier := 'free';
+  -- Override billing periods for free tier to use ISO week
+  ELSIF v_tier = 'free' THEN
+    v_period_start := date_trunc('week', NOW());
+    v_period_end := date_trunc('week', NOW()) + INTERVAL '7 days';
   END IF;
 
   RETURN QUERY
@@ -83,10 +89,10 @@ BEGIN
     VALUES (
       p_user_id, 
       'free', 
-      10, 
+      7, 
       3,
-      date_trunc('month', NOW()),
-      date_trunc('month', NOW()) + INTERVAL '1 month'
+      date_trunc('week', NOW()),
+      date_trunc('week', NOW()) + INTERVAL '7 days'
     )
     RETURNING * INTO v_entitlement;
   END IF;
@@ -186,10 +192,10 @@ BEGIN
     VALUES (
       p_user_id, 
       'free', 
-      10, 
+      7, 
       3,
-      date_trunc('month', NOW()),
-      date_trunc('month', NOW()) + INTERVAL '1 month'
+      date_trunc('week', NOW()),
+      date_trunc('week', NOW()) + INTERVAL '7 days'
     )
     RETURNING * INTO v_entitlement;
   END IF;

@@ -17,3 +17,12 @@ COMMENT ON COLUMN user_entitlements.recipes_quota IS 'Number of recipes allowed 
 -- 2. All functions consistently use date_trunc('day', NOW()) for period start
 -- 3. Default entitlements are created with recipes_quota = 3
 -- 4. Stripe webhooks set recipes_quota = 3 when downgrading to free tier
+
+
+
+
+
+
+
+
+

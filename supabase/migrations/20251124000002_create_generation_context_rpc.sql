@@ -57,11 +57,11 @@ BEGIN
       p_user_id,
       'free',
       'active',
-      3, -- Free tier gets 3 recipes per calendar day
+      7, -- Free tier gets 7 recipes per ISO week
       0, -- Free tier gets 0 images
       false,
       NOW(),
-      NOW() + INTERVAL '30 days'
+      NOW() + INTERVAL '7 days'
     )
     RETURNING *
     INTO v_entitlement;
@@ -77,7 +77,7 @@ BEGIN
 
   -- 2. Get current usage
   -- Note: recipe_generations table stores all generations (unified quota model)
-  -- Free users: Calendar day (resets at midnight)
+  -- Free users: ISO week (Monday 00:00 UTC reset)
   -- Pro users: Current billing period
   -- 
   -- Scoping note: v_usage is declared in outer scope (line 26) but assigned in this inner block.
@@ -87,7 +87,7 @@ BEGIN
   BEGIN
     -- Calculate period start based on tier
     IF v_normalized_tier = 'free' THEN
-      v_period_start := date_trunc('day', NOW()); -- Calendar day for free users
+      v_period_start := date_trunc('week', NOW()); -- ISO week for free users
     ELSE
       v_period_start := v_entitlement.current_period_start; -- Billing period for pro users
     END IF;

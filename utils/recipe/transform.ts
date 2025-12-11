@@ -1,3 +1,5 @@
+import { type RecipeImageVariant } from './imageSelector';
+
 /**
  * Recipe Transformation Utilities
  * Shared helpers for recipe data normalization and transformation
@@ -109,6 +111,72 @@ export function normalizeStep(step: any, idx: number): { step: number; instructi
   };
 }
 
+/**
+ * Ensure every listed ingredient is referenced in the step text.
+ * Adds a final reminder step for any ingredients that never appear.
+ * Idempotent: will not duplicate the reminder if already present.
+ */
+export function ensureStepsCoverIngredients(
+  steps: Array<string | { instruction?: string; text?: string }> | null | undefined,
+  ingredients: Array<{ name?: string; item?: string; amount?: string; unit?: string }> | null | undefined
+): string[] {
+  const normalizedSteps = safeArray(steps)
+    .map((step, idx) => {
+      if (typeof step === 'string') {
+        return step.trim();
+      }
+      if (step && typeof step === 'object') {
+        const text = ensureString(step.instruction ?? (step as any).text ?? '', '', `step[${idx}]`).trim();
+        return text;
+      }
+      return '';
+    })
+    .filter(Boolean);
 
+  const normalizedIngredients = safeArray(ingredients)
+    .map((ing) => {
+      const name = ensureString(ing?.name ?? ing?.item ?? '', '', 'ingredient.name').trim();
+      const amount = ensureString(ing?.amount ?? '', '', 'ingredient.amount').trim();
+      const unit = ensureString(ing?.unit ?? '', '', 'ingredient.unit').trim();
+      return { name, amount, unit };
+    })
+    .filter((ing) => ing.name.length > 0);
 
+  if (normalizedIngredients.length === 0) {
+    return normalizedSteps;
+  }
 
+  const lowerStepTexts = normalizedSteps.map((step) => step.toLowerCase());
+  const alreadyHasReminder = lowerStepTexts.some((step) =>
+    step.startsWith('use remaining ingredients:')
+  );
+
+  const missingIngredients = normalizedIngredients
+    .filter(({ name }) => name && !lowerStepTexts.some((step) => step.includes(name.toLowerCase())))
+    .map(({ name, amount, unit }) => [amount, unit, name].filter(Boolean).join(' ').trim())
+    .filter(Boolean);
+
+  if (missingIngredients.length === 0 || alreadyHasReminder) {
+    return normalizedSteps;
+  }
+
+  normalizedSteps.push(`Use remaining ingredients: ${missingIngredients.join(', ')}`);
+  return normalizedSteps;
+}
+
+/**
+ * Normalize image variants by coercing fields and dropping empties.
+ */
+export function normalizeImageVariants(value: unknown): RecipeImageVariant[] {
+  const variants = safeArray<any>(value).map((item) => ({
+    archetypeId: ensureString(
+      item?.archetypeId ?? item?.id ?? '',
+      '',
+      'imageVariants.archetypeId'
+    ) as RecipeImageVariant['archetypeId'],
+    prompt: ensureString(item?.prompt ?? '', '', 'imageVariants.prompt'),
+    url: ensureString(item?.url ?? item?.imageUrl ?? '', '', 'imageVariants.url') || undefined,
+  }));
+
+  return variants.filter((variant) => Boolean(variant.archetypeId) || Boolean(variant.url));
+}

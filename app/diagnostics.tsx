@@ -59,9 +59,9 @@ export default function DiagnosticsScreen() {
           expectedProjectRef={diagnostics.expectedProjectRef}
           maskedAnon={diagnostics.maskedAnon}
           geminiConfigured={diagnostics.geminiConfigured}
-          maskedGeminiKey={diagnostics.maskedGeminiKey}
+          geminiStatusLabel={diagnostics.geminiStatusLabel}
           bflConfigured={diagnostics.bflConfigured}
-          bflKey={diagnostics.bflKey}
+          bflStatusLabel={diagnostics.bflStatusLabel}
           scheme={Array.isArray(diagnostics.scheme) ? diagnostics.scheme[0] : diagnostics.scheme}
           schemaHealthError={schemaHealthError}
           environmentWarnings={diagnostics.environmentWarnings}

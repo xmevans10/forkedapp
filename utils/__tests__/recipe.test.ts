@@ -10,6 +10,7 @@ import {
   isDuplicateTitle,
   convertToRecipeInsert,
   sanitizeForInsert,
+  ensureStepsCoverIngredients,
 } from '../recipe';
 
 describe('Recipe Utilities', () => {
@@ -333,6 +334,41 @@ describe('Recipe Utilities', () => {
       
       const result = convertToRecipeInsert(recipe, 'user-123');
       expect(result.difficulty).toBeNull();
+    });
+  });
+
+  describe('ensureStepsCoverIngredients', () => {
+    it('adds a reminder step when ingredients are missing from steps', () => {
+      const steps = ['Mix flour and sugar.'];
+      const ingredients = [
+        { name: 'flour', amount: '1 cup' },
+        { name: 'sugar', amount: '2 tbsp' },
+        { name: 'butter', amount: '50g' },
+      ];
+
+      const result = ensureStepsCoverIngredients(steps, ingredients);
+      expect(result[result.length - 1]).toContain('Use remaining ingredients');
+      expect(result[result.length - 1]).toContain('butter');
+    });
+
+    it('does not duplicate the reminder step if already present', () => {
+      const steps = ['Use remaining ingredients: butter'];
+      const ingredients = [{ name: 'butter', amount: '50g' }];
+
+      const result = ensureStepsCoverIngredients(steps, ingredients);
+      expect(result).toHaveLength(1);
+    });
+
+    it('returns original steps when all ingredients are mentioned', () => {
+      const steps = ['Combine flour and sugar.', 'Melt butter and add.'];
+      const ingredients = [
+        { name: 'flour', amount: '1 cup' },
+        { name: 'sugar', amount: '2 tbsp' },
+        { name: 'butter', amount: '50g' },
+      ];
+
+      const result = ensureStepsCoverIngredients(steps, ingredients);
+      expect(result).toEqual(steps);
     });
   });
 

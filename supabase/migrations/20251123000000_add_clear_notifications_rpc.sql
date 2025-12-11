@@ -25,3 +25,12 @@ GRANT EXECUTE ON FUNCTION clear_all_notifications(UUID) TO authenticated;
 
 
 
+
+
+
+
+
+
+
+
+

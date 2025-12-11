@@ -5,7 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts, DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
 import { View, ActivityIndicator, AppState } from 'react-native';
 import { ThemeProvider, SuperwallIdentityBridge } from '@contexts';
-import { useAuthStore, useRecipeStore } from '@stores';
+import { useAuthStore, useRecipeStore, usePatchNotesStore } from '@stores';
 import { migrateLocalDraftsToDb } from '@stores/recipeStore';
 import { useEffect, useRef } from 'react';
 import { initSentry } from '@services/sentry';
@@ -17,6 +17,7 @@ import { logTelemetry } from '@utils/telemetry';
 import Constants from 'expo-constants';
 import { SuperwallProvider } from 'expo-superwall';
 import { shouldRequireBiometric, authenticateWithBiometric } from '@services/biometric';
+import { PatchNotesOverlay } from '@components';
 
 import { log, logSafeUserId } from '@lib/logger';
 
@@ -39,6 +40,7 @@ export default function RootLayout() {
   const segments = useSegments();
   const router = useRouter();
   const globalSearchParams = useGlobalSearchParams();
+  const loadPatchNotes = usePatchNotesStore((state) => state.loadLatest);
 
   // Track previous navigation state to avoid redundant logging
   const prevNavStateRef = useRef<{
@@ -55,6 +57,12 @@ export default function RootLayout() {
   useEffect(() => {
     initialize();
   }, []);
+
+  // Fetch patch notes once the app is initialized
+  useEffect(() => {
+    if (!isInitialized) return;
+    loadPatchNotes();
+  }, [isInitialized, loadPatchNotes]);
 
   // Run migration when user is authenticated (one-shot per user per device)
   useEffect(() => {
@@ -178,6 +186,7 @@ export default function RootLayout() {
           });
           // Don't block app usage if biometric check fails
         }
+
       }
     });
 
@@ -185,6 +194,17 @@ export default function RootLayout() {
       subscription?.remove();
     };
   }, [isAuthenticated, user?.id]);
+
+  // Always refresh patch notes on app foreground, even when logged out
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        loadPatchNotes();
+      }
+    });
+
+    return () => subscription.remove();
+  }, [loadPatchNotes]);
 
   // Force flag is now read from global search params (query parameter)
   useEffect(() => {
@@ -319,6 +339,7 @@ export default function RootLayout() {
           <ThemeProvider>
             <SafeAreaProvider>
               <SuperwallIdentityBridge />
+              <PatchNotesOverlay />
               <Stack
                 screenOptions={{
                   headerShown: false,

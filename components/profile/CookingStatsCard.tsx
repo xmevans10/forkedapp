@@ -36,7 +36,7 @@ export function CookingStatsCard({
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-        <Text size="sm" weight="semibold" style={{ color: colors.text }}>
+        <Text size="sm" weight="semibold" lowercase={false} style={{ color: colors.text }}>
           Cooking Activity
         </Text>
         {showHistoryButton && (
@@ -52,7 +52,7 @@ export function CookingStatsCard({
             accessibilityRole="button"
             accessibilityLabel="View cooking history"
           >
-            <Text size="xs" weight="semibold" style={{ color: colors.accentPrimary }}>
+            <Text size="xs" weight="semibold" lowercase={false} style={{ color: colors.accentPrimary }}>
               History
             </Text>
           </TouchableOpacity>
@@ -66,7 +66,7 @@ export function CookingStatsCard({
           <Text size="lg" weight="bold" style={{ color: colors.text }}>
             {totalCookedRecipes}
           </Text>
-          <Text size="xs" weight="medium" style={{ color: colors.textSecondary, marginTop: 2 }}>
+          <Text size="xs" weight="medium" lowercase={false} style={{ color: colors.textSecondary, marginTop: 2 }}>
             Total Recipes
           </Text>
         </View>
@@ -76,7 +76,7 @@ export function CookingStatsCard({
           <Text size="lg" weight="bold" style={{ color: colors.text }}>
             {currentStreak}
           </Text>
-          <Text size="xs" weight="medium" style={{ color: colors.textSecondary, marginTop: 2 }}>
+          <Text size="xs" weight="medium" lowercase={false} style={{ color: colors.textSecondary, marginTop: 2 }}>
             Day Streak
           </Text>
         </View>

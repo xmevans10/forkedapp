@@ -38,16 +38,19 @@ jest.mock('expo/src/winter/index.ts', () => ({
 jest.mock('expo/src/winter/runtime', () => ({}), { virtual: true });
 
 // Mock AsyncStorage to prevent native module errors in tests
-jest.mock('@react-native-async-storage/async-storage', () => ({
-  getItem: jest.fn(),
-  setItem: jest.fn(),
-  removeItem: jest.fn(),
-  clear: jest.fn(),
-  getAllKeys: jest.fn(),
-  multiGet: jest.fn(),
-  multiSet: jest.fn(),
-  multiRemove: jest.fn(),
-}));
+jest.mock('@react-native-async-storage/async-storage', () => {
+  const mock = {
+    getItem: jest.fn(),
+    setItem: jest.fn(),
+    removeItem: jest.fn(),
+    clear: jest.fn(),
+    getAllKeys: jest.fn(),
+    multiGet: jest.fn(),
+    multiSet: jest.fn(),
+    multiRemove: jest.fn(),
+  };
+  return { ...mock, default: mock };
+});
 
 // Silence React Native reanimated warnings in tests
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
@@ -65,91 +68,12 @@ jest.mock('expo-font', () => ({
   isLoaded: jest.fn(() => true),
 }));
 
-// Mock services/supabase.ts to prevent initialization errors
-jest.mock('services/supabase', () => {
-  const mockSupabase = {
-    auth: {
-      onAuthStateChange: jest.fn(),
-      signInWithPassword: jest.fn().mockResolvedValue({
-        data: {
-          user: { id: 'test-user-id', email: 'test@example.com', user_metadata: { username: 'testuser' } },
-          session: { access_token: 'test-token', user: { id: 'test-user-id', email: 'test@example.com' } }
-        },
-        error: null,
-      }),
-      signUp: jest.fn().mockResolvedValue({
-        data: {
-          user: { id: 'test-user-id', email: 'test@example.com', user_metadata: { username: 'testuser' } },
-          session: { access_token: 'test-token', user: { id: 'test-user-id', email: 'test@example.com' } }
-        },
-        error: null,
-      }),
-      signOut: jest.fn().mockResolvedValue({ error: null }),
-      getUser: jest.fn().mockResolvedValue({
-        data: { user: { id: 'test-user-id', email: 'test@example.com' } },
-        error: null,
-      }),
-      getSession: jest.fn().mockResolvedValue({
-        data: { session: { user: { id: 'test-user-id', email: 'test@example.com' } } },
-        error: null,
-      }),
-      resetPasswordForEmail: jest.fn().mockResolvedValue({ error: null }),
-      updateUser: jest.fn().mockResolvedValue({
-        data: { user: { id: 'test-user-id', email: 'test@example.com' } },
-        error: null,
-      }),
-      signInWithIdToken: jest.fn().mockResolvedValue({
-        data: {
-          user: { id: 'test-user-id', email: 'test@example.com', user_metadata: { username: 'testuser' } },
-          session: { access_token: 'test-token', user: { id: 'test-user-id', email: 'test@example.com' } }
-        },
-        error: null,
-      }),
-    },
-    from: jest.fn(() => ({
-      select: jest.fn().mockReturnThis(),
-      insert: jest.fn().mockReturnThis(),
-      update: jest.fn().mockReturnThis(),
-      upsert: jest.fn().mockResolvedValue({ error: null }),
-      delete: jest.fn().mockReturnThis(),
-      eq: jest.fn().mockReturnThis(),
-      filter: jest.fn().mockReturnThis(),
-      single: jest.fn().mockResolvedValue({
-        data: null,
-        error: null,
-      }),
-      order: jest.fn().mockReturnThis(),
-      limit: jest.fn().mockReturnThis(),
-    })),
-    rpc: jest.fn().mockResolvedValue({ data: null, error: null }),
-    functions: {
-      invoke: jest.fn().mockResolvedValue({
-        data: null,
-        error: null,
-      }),
-    },
-    storage: {
-      from: jest.fn(() => ({
-        upload: jest.fn().mockResolvedValue({ data: null, error: null }),
-        download: jest.fn().mockResolvedValue({ data: null, error: null }),
-        getPublicUrl: jest.fn(() => ({ data: { publicUrl: 'https://example.com/file' } })),
-      })),
-    },
-  };
+const shouldMockSupabase =
+  !process.env.SUPABASE_TEST_URL || !process.env.SUPABASE_TEST_ANON_KEY;
 
-  // Add reset function to clear all mocks
-  (mockSupabase as any).reset = () => {
-    Object.values(mockSupabase.auth).forEach(mock => {
-      if (typeof mock === 'function') mock.mockClear();
-    });
-    mockSupabase.from.mockClear();
-    mockSupabase.rpc.mockClear();
-    mockSupabase.functions.invoke.mockClear();
-    mockSupabase.storage.from.mockClear();
-  };
-
-  return { supabase: mockSupabase };
-});
+if (!shouldMockSupabase) {
+  console.log('[Jest] Using real Supabase client for integration tests');
+}
 
 // Mock services/gemini.ts to prevent API key errors
 jest.mock('@services/gemini', () => ({
@@ -248,4 +172,3 @@ jest.mock('expo-superwall', () => ({
   })),
   SuperwallProvider: jest.fn().mockImplementation(({ children }) => children),
 }));
-

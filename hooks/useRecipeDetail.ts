@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { getRecipeById } from '@services/recipes';
+import { ensureStepsCoverIngredients } from '@utils/recipe';
 import { useRecipeStore } from '@stores';
 
 export function useRecipeDetail(recipeId?: string) {
@@ -8,6 +9,14 @@ export function useRecipeDetail(recipeId?: string) {
   const [likeCount, setLikeCount] = useState(0);
 
   const { currentRecipe, generatedRecipes } = useRecipeStore();
+
+  const withIngredientCoverage = (input: any) => {
+    if (!input) return input;
+    return {
+      ...input,
+      steps: ensureStepsCoverIngredients(input.steps, input.ingredients),
+    };
+  };
 
   const loadRecipe = useCallback(async () => {
     if (!recipeId) {
@@ -20,7 +29,7 @@ export function useRecipeDetail(recipeId?: string) {
     try {
       // Check if it's current recipe
       if (recipeId === 'current' && currentRecipe) {
-        setRecipe(currentRecipe);
+        setRecipe(withIngredientCoverage(currentRecipe));
         setIsLoading(false);
         return;
       }
@@ -28,14 +37,14 @@ export function useRecipeDetail(recipeId?: string) {
       // Check history
       const historyRecipe = generatedRecipes.find((_, i) => i.toString() === recipeId);
       if (historyRecipe) {
-        setRecipe(historyRecipe);
+        setRecipe(withIngredientCoverage(historyRecipe));
         setIsLoading(false);
         return;
       }
 
       const localRecipeById = generatedRecipes.find((item: any) => item?.localId === recipeId);
       if (localRecipeById) {
-        setRecipe(localRecipeById);
+        setRecipe(withIngredientCoverage(localRecipeById));
         setIsLoading(false);
         return;
       }
@@ -70,7 +79,7 @@ export function useRecipeDetail(recipeId?: string) {
           is_public: dbRecipe.is_public,
         };
 
-        setRecipe(mappedRecipe);
+        setRecipe(withIngredientCoverage(mappedRecipe));
         setLikeCount(dbRecipeAny.likes_count || 0);
       }
     } catch (error) {

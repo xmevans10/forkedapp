@@ -1,128 +1,47 @@
 /**
- * AI Image Generation Edge Function
- * Generates images using Flux (BFL) or Gemini with server-side API key management
- * 
+ * AI Image Generation Edge Function - Job Queue Shim
+ * Enqueues image generation jobs for async processing by worker
+ *
  * Security:
- * - API keys stored in env only (never shipped to client)
  * - Authenticates via Supabase JWT
- * - Performs rate limiting (per-user, per-IP)
- * - Checks and consumes quota via RPC
- * - Returns PII-free structured logs
+ * - Performs rate limiting (per-user)
+ * - Validates subscriptions and quota pre-checks
+ * - Returns job_id for client polling
  */
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { validateSubscriptionForFeature, isUnlimited } from "../_shared/subscriptions.ts";
+import { structuredLog, hashUserId } from "../_shared/logger.ts";
 
-const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
-const BFL_API_KEY = Deno.env.get("BFL_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-if (!GEMINI_API_KEY || !BFL_API_KEY) {
-  throw new Error("GEMINI_API_KEY or BFL_API_KEY not configured");
+// Normalize payload for storage in job queue
+function normalizeImagePayload(payload: any, provider: string) {
+  if (!payload) return {};
+
+  const normalized: any = {
+    prompt: payload.prompt,
+    width: payload.width || 1024,
+    height: payload.height || 1024,
+    output_format: payload.output_format || 'jpeg',
+    prompt_upsampling: payload.prompt_upsampling !== false,
+    safety_tolerance: payload.safety_tolerance || 2,
+  };
+
+  // Remove any base64 data that might be in the payload to prevent queue bloat
+  if (payload.image) {
+    console.warn('[ai-generate-image] Stripping base64 image data from payload');
+    // Keep only essential image metadata, not the actual data
+  }
+
+  return normalized;
 }
-
-// Circuit breaker state
-let circuitBreakerFailures = 0;
-let circuitBreakerLastFailure = 0;
-const CIRCUIT_BREAKER_THRESHOLD = 5;
-const CIRCUIT_BREAKER_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
-
-// Usage log buffer for fallback when DB writes fail
-interface UsageLogEntry {
-  userId: string;
-  eventType: string;
-  modelName: string | null;
-  inputTokens: number | null;
-  outputTokens: number | null;
-  costUsd: number | null;
-  metadata: Record<string, any>;
-  timestamp: number;
-}
-
-const usageLogBuffer = new Map<number, UsageLogEntry>();
-const MAX_BUFFER_SIZE = 100;
-const BUFFER_FLUSH_INTERVAL_MS = 30 * 1000; // 30 seconds
-
-// Periodic buffer flush
-setInterval(async () => {
   if (usageLogBuffer.size > 0) {
     await flushUsageLogBuffer();
   }
-}, BUFFER_FLUSH_INTERVAL_MS);
-
-async function flushUsageLogBuffer(): Promise<void> {
-  if (usageLogBuffer.size === 0) return;
-
-  try {
-    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    const entries = Array.from(usageLogBuffer.values());
-
-    // Remove entries older than 5 minutes if we have too many failures
-    const now = Date.now();
-    const maxAge = 5 * 60 * 1000; // 5 minutes
-    const recentEntries = entries.filter(entry => now - entry.timestamp < maxAge);
-
-    if (recentEntries.length < entries.length) {
-      // Clear old entries from buffer
-      entries.forEach(entry => {
-        if (now - entry.timestamp >= maxAge) {
-          usageLogBuffer.delete(entry.timestamp);
-        }
-      });
-    }
-
-    if (recentEntries.length === 0) return;
-
-    // Insert buffered entries
-    const { error } = await supabase
-      .from('usage_logs')
-      .insert(recentEntries.map(entry => ({
-        user_id: entry.userId,
-        event_type: entry.eventType,
-        model_name: entry.modelName,
-        input_tokens: entry.inputTokens,
-        output_tokens: entry.outputTokens,
-        cost_usd: entry.costUsd,
-        metadata: entry.metadata,
-        source: 'edge',
-        created_at: new Date(entry.timestamp).toISOString(),
-      })));
-
-    if (!error) {
-      // Clear successfully inserted entries
-      recentEntries.forEach(entry => {
-        usageLogBuffer.delete(entry.timestamp);
-      });
-    }
-  } catch (error) {
-    console.error('[ai-generate-image] Failed to flush usage log buffer:', error);
-  }
-}
-
-function bufferUsageLog(entry: UsageLogEntry): void {
-  usageLogBuffer.set(entry.timestamp, entry);
-
-  // Evict oldest entries if buffer is full
-  if (usageLogBuffer.size > MAX_BUFFER_SIZE) {
-    const oldestKey = Math.min(...usageLogBuffer.keys());
-    usageLogBuffer.delete(oldestKey);
-  }
-}
-
-const BFL_API_BASE_URL = "https://api.bfl.ai/v1";
-
-function hashUserId(userId: string): string {
-  // Simple hash for non-reversible user ID in logs
-  let hash = 0;
-  for (let i = 0; i < userId.length; i++) {
-    const char = userId.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash = hash & hash;
-  }
-  return "uid_" + Math.abs(hash).toString(36).substring(0, 8);
 }
 
 async function checkRateLimit(
@@ -181,47 +100,6 @@ async function checkRateLimit(
   return true;
 }
 
-async function pollFluxResult(
-  pollingUrl: string,
-  bflKey: string,
-  maxAttempts: number = 60
-): Promise<{ success: boolean; imageUrl?: string; error?: string }> {
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    try {
-      const response = await fetch(pollingUrl, {
-        headers: {
-          accept: "application/json",
-          "x-key": bflKey,
-        },
-      });
-
-      const result = await response.json();
-      const { status, result: imageResult, error } = result;
-
-      if (status === "Ready" && imageResult?.sample) {
-        return {
-          success: true,
-          imageUrl: imageResult.sample,
-        };
-      } else if (status === "Error" || status === "Failed") {
-        return {
-          success: false,
-          error: error || "Image generation failed",
-        };
-      }
-    } catch (err: any) {
-      // Continue polling on error
-    }
-  }
-
-  return {
-    success: false,
-    error: "Image generation timed out",
-  };
-}
-
 Deno.serve(async (req: Request) => {
   // Only accept POST
   if (req.method !== "POST") {
@@ -246,27 +124,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const userId = user.id;
-
-    // Check circuit breaker
-    const now = Date.now();
-    if (circuitBreakerFailures >= CIRCUIT_BREAKER_THRESHOLD) {
-      const timeSinceLastFailure = now - circuitBreakerLastFailure;
-      if (timeSinceLastFailure < CIRCUIT_BREAKER_TIMEOUT_MS) {
-        console.error(`[ai-generate-image] Circuit breaker active for user ${hashUserId(userId)}`);
-        return new Response(JSON.stringify({
-          error: "Service temporarily unavailable",
-          code: "circuit_breaker_active"
-        }), {
-          status: 503,
-          headers: { "Content-Type": "application/json" }
-        });
-      } else {
-        // Reset circuit breaker after timeout
-        circuitBreakerFailures = 0;
-        circuitBreakerLastFailure = 0;
-        console.log(`[ai-generate-image] Circuit breaker reset for user ${hashUserId(userId)}`);
-      }
-    }
+    console.log(`[ai-generate-image] Authenticated user: ${hashUserId(userId)}`);
 
     // Parse request body
     const body = await req.json().catch(() => ({}));
@@ -277,184 +135,143 @@ Deno.serve(async (req: Request) => {
       payload,
     } = body;
 
-    if (!payload) {
-      return new Response("Missing payload", { status: 400 });
+    if (!payload || !payload.prompt) {
+      return new Response(JSON.stringify({ error: 'Missing or invalid payload' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' }
+      });
     }
 
     // Rate limit check (5 requests per minute per user for images)
-    const rateLimitOk = await checkRateLimit(
-      supabase,
-      userId,
-      5
-    );
+    const rateLimitOk = await checkRateLimit(supabase, userId, 5);
     if (!rateLimitOk) {
-      return new Response("Rate limit exceeded", { status: 429 });
+      return new Response(JSON.stringify({ error: 'Rate limit exceeded' }), {
+        status: 429,
+        headers: { 'Content-Type': 'application/json' }
+      });
     }
 
     // Validate subscription/entitlements for premium features
-    // All recipe generation requires premium subscription (except unlimited)
     const isPremiumFeature = feature === "recipe_package";
-
-    // Track entitlement for quota information in response
     let userEntitlement = null;
 
     if (isPremiumFeature) {
       const { valid, entitlement } = await validateSubscriptionForFeature(userId, feature, 'pro');
-
       if (!valid) {
         return new Response(JSON.stringify({ error: 'pro_subscription_required' }), {
           status: 402,
           headers: { 'Content-Type': 'application/json' }
         });
       }
-
       userEntitlement = entitlement;
     }
 
-    // Check and consume quota (skip for Pro users)
-    let quotaResult: any = null;
-    if (userEntitlement && isUnlimited(userEntitlement.tier)) {
-      console.log(`[ai-generate-image] Pro tier - skipping quota check`);
-      quotaResult = {
-        ok: true,
-        feature: feature,
-        recipes_remaining: null,
-        images_remaining: null, // unified quota, so always null
-        exhausted: false,
-        period_end: userEntitlement.current_period_end
-      };
-    } else {
-      console.log(`[ai-generate-image] Checking and consuming quota: user=${hashUserId(userId)}, feature=${feature}, cost=${cost}`);
-      const { data, error: quotaError } = await supabase.rpc(
-        "check_and_consume_usage",
-        {
-          p_user_id: userId,
-          p_feature: feature,
-          p_cost: cost,
-          p_return_extended: true,
-        }
-      );
+    // Quota pre-check (don't consume yet - worker will consume after success)
+    if (!userEntitlement || !isUnlimited(userEntitlement.tier)) {
+      const { data: contextData, error: contextError } = await supabase.rpc('get_user_generation_context', {
+        p_user_id: userId,
+        p_feature: feature,
+        p_cost: cost,
+      });
 
-      if (quotaError) {
-        console.error(`[ai-generate-image] Quota check error:`, quotaError);
-        return new Response(JSON.stringify({ error: "quota_check_failed" }), {
+      if (contextError || !contextData || contextData.length === 0) {
+        console.error(`[ai-generate-image] Context check failed:`, contextError);
+        return new Response(JSON.stringify({ error: 'Failed to verify quota' }), {
           status: 500,
-          headers: { "Content-Type": "application/json" }
+          headers: { 'Content-Type': 'application/json' }
         });
       }
 
-      quotaResult = data;
-      console.log(`[ai-generate-image] Quota check result: ${JSON.stringify(quotaResult)}`);
-
-      if (!quotaResult.ok) {
-        console.log(`[ai-generate-image] Quota exhausted - returning 402`);
-
+      const context = contextData[0];
+      if (!context.allowed) {
         // Log quota block event
-        console.info(
-          JSON.stringify({
-            ev: "generation_blocked_quota",
-            uid: hashUserId(userId),
-            feature,
-            tier: userEntitlement?.tier || 'free',
-            timestamp: new Date().toISOString(),
-          })
-        );
+        structuredLog('generation_blocked_quota', {
+          uid: hashUserId(userId),
+          feature,
+          tier: userEntitlement?.tier || 'free',
+        });
 
         return new Response(JSON.stringify({
-          error: "quota_exhausted",
+          error: context.reason || 'quota_exhausted',
           feature: feature
         }), {
-          status: 402,
-          headers: { "Content-Type": "application/json" }
+          status: context.reason === 'billing_delinquent' ? 402 :
+                 context.reason === 'user_banned' ? 403 : 402,
+          headers: { 'Content-Type': 'application/json' }
         });
       }
     }
 
-    let imageUrl: string | undefined;
-    let error: string | undefined;
+    // Normalize payload for storage
+    const normalizedPayload = normalizeImagePayload(payload, provider);
 
-    if (provider === "flux") {
-      // Call Flux API
-      try {
-        console.log(`[ai-generate-image] Calling Flux API`);
-        const fluxResponse = await fetch(
-          `${BFL_API_BASE_URL}/flux-pro-1.1`,
-          {
-            method: "POST",
-            headers: {
-              accept: "application/json",
-              "x-key": BFL_API_KEY,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify(payload),
-          }
-        );
+    // Create service-role client for job insertion
+    const supabaseService = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-        console.log(`[ai-generate-image] Flux API response status: ${fluxResponse.status}`);
+    // Insert job into queue
+    const { data: job, error: insertError } = await supabaseService
+      .from('generation_jobs')
+      .insert({
+        user_id: userId,
+        job_type: 'image',
+        prompt: payload.prompt.trim(),
+        options: {
+          provider,
+          ...normalizedPayload,
+        },
+        status: 'pending',
+        metadata: {
+          feature,
+          cost,
+          provider,
+          enqueued_at: new Date().toISOString(),
+        },
+      })
+      .select()
+      .single();
 
-        if (!fluxResponse.ok) {
-          const errorText = await fluxResponse.text();
-          console.error(`[ai-generate-image] Flux API error:`, {
-            status: fluxResponse.status,
-            statusText: fluxResponse.statusText,
-            errorText: errorText.substring(0, 500),
-          });
+    if (insertError) {
+      console.error(`[ai-generate-image] Job insert error:`, insertError);
+      return new Response(JSON.stringify({ error: 'Failed to enqueue job' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
 
-          // Classify error and potentially trigger circuit breaker
-          let errorCode = "provider_error";
-          let shouldTriggerCircuitBreaker = false;
+    console.log(`[ai-generate-image] Job enqueued successfully: ${job.id}`);
 
-          if (fluxResponse.status === 429 || fluxResponse.status === 503) {
-            errorCode = "provider_overload";
-            shouldTriggerCircuitBreaker = true;
-          } else if (fluxResponse.status === 402) {
-            errorCode = "billing_failure";
-          } else if (fluxResponse.status >= 500) {
-            errorCode = "provider_error";
-            shouldTriggerCircuitBreaker = true;
-          }
+    // Log success event
+    structuredLog('image_generation_job_enqueued', {
+      uid: hashUserId(userId),
+      job_id: job.id,
+      feature,
+      provider,
+      tier: userEntitlement?.tier || 'free',
+    });
 
-          // Trigger circuit breaker for provider errors
-          if (shouldTriggerCircuitBreaker) {
-            circuitBreakerFailures++;
-            circuitBreakerLastFailure = now;
-            console.error(`[ai-generate-image] Circuit breaker triggered: ${circuitBreakerFailures}/${CIRCUIT_BREAKER_THRESHOLD} failures`);
-          }
+    // Trigger worker (optional - can also rely on cron)
+    // For now, we'll rely on polling from the worker function
 
-          // Log structured error event
-          console.info(
-            JSON.stringify({
-              ev: "ai_image_generation_failed",
-              uid: hashUserId(userId),
-              feature,
-              provider: "flux",
-              tier: userEntitlement?.tier || 'free',
-              error_code: errorCode,
-              provider_status: fluxResponse.status,
-              timestamp: new Date().toISOString(),
-            })
-          );
+    return new Response(JSON.stringify({
+      job_id: job.id,
+      status: 'pending',
+      message: 'Image generation job enqueued successfully',
+    }), {
+      status: 202, // Accepted
+      headers: { 'Content-Type': 'application/json' },
+    });
 
-          return new Response(
-            JSON.stringify({
-              error: "Image generation failed",
-              code: errorCode,
-              details: errorText.substring(0, 200)
-            }),
-            { status: 502, headers: { "Content-Type": "application/json" } }
-          );
-        }
-
-        const fluxData = await fluxResponse.json();
-        const { polling_url } = fluxData;
-
-        if (!polling_url) {
-          throw new Error("No polling URL from Flux");
-        }
-
-        // Poll for result
-        const pollResult = await pollFluxResult(polling_url, BFL_API_KEY);
-        if (pollResult.success) {
+  } catch (error: any) {
+    console.error("[ai-generate-image] Exception:", error);
+    return new Response(JSON.stringify({
+      error: "Internal server error",
+      details: error.message,
+    }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" }
+    });
+  }
+});
           imageUrl = pollResult.imageUrl;
         } else {
           error = pollResult.error;

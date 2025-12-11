@@ -47,10 +47,10 @@ BEGIN
     VALUES (
       p_user_id,
       'free',
+      7,
       3,
-      3,
-      date_trunc('month', NOW()),
-      date_trunc('month', NOW()) + INTERVAL '1 month'
+      date_trunc('week', NOW()),
+      date_trunc('week', NOW()) + INTERVAL '7 days'
     )
     RETURNING * INTO v_entitlement;
   END IF;
@@ -148,7 +148,7 @@ BEGIN
       (date_trunc('month', NOW()) + INTERVAL '1 month')::TIMESTAMPTZ,
       0::INT,
       0::INT,
-      3::INT, -- 3 per calendar day
+      7::INT, -- 7 per ISO week
       3::INT,
       (date_trunc('month', NOW()) + INTERVAL '1 month')::TIMESTAMPTZ,
       0::DECIMAL,

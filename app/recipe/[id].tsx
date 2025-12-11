@@ -14,9 +14,11 @@ import { updateRecipe, publishRecipe, deleteRecipe, getForkSource } from '@servi
 
 import { CookingStepperSheet } from '@components/recipe';
 import { safeArray } from '@utils/recipe/transform';
+import { selectHeroImageUrl } from '@utils/recipe/imageSelector';
+import { formatIngredientDisplay } from '@utils';
 
 export default function RecipeDetailScreen() {
-  const { id, commentId, openComments } = useLocalSearchParams<{ id: string; commentId?: string; openComments?: string }>();
+  const { id, commentId, openComments, openStepper } = useLocalSearchParams<{ id: string; commentId?: string; openComments?: string; openStepper?: string }>();
   const { colors } = useTheme();
   const router = useRouter();
   const { user } = useAuthStore();
@@ -30,6 +32,7 @@ export default function RecipeDetailScreen() {
   // Store selectors for cooking session management
   const sessionStatus = useRecipeStore((s) => s.sessionStatus);
   const activeRecipeSessionId = useRecipeStore((s) => s.recipeId);
+  const activeRecipeDbId = useRecipeStore((s) => s.recipeDbId);
   const saveRecipeToCookbook = useRecipeStore((s) => s.saveRecipeToCookbook);
   const isRecipeInCookbook = useRecipeStore((s) => s.isRecipeInCookbook);
 
@@ -46,10 +49,13 @@ export default function RecipeDetailScreen() {
 
   // Track if we've already opened comments from query param to prevent infinite loop
   const hasOpenedFromQueryParam = useRef(false);
+  // Track if we've already auto-shown the stepper to prevent multiple triggers
+  const hasAutoShownStepper = useRef(false);
   
-  // Reset the ref when recipe ID changes
+  // Reset the refs when recipe ID changes
   useEffect(() => {
     hasOpenedFromQueryParam.current = false;
+    hasAutoShownStepper.current = false;
   }, [recipe?.id]);
 
   const loadComments = useCallback(async () => {
@@ -113,6 +119,36 @@ export default function RecipeDetailScreen() {
     checkIfFork();
   }, [recipe?.id]);
 
+  // Automatically show stepper if openStepper query param is present or if there's an active cooking session
+  useEffect(() => {
+    // Only check if recipe is loaded and not currently loading, and we haven't already shown it
+    if (isLoading || !recipe?.id || hasAutoShownStepper.current) return;
+
+    // Check if openStepper query param is present (from Resume Cooking banner)
+    const shouldOpenFromQuery = openStepper === 'true';
+    
+    // Also check if there's an active session matching this recipe
+    const recipeLocalId = (recipe as any)?.localId as string | undefined;
+    const routeId = typeof id === 'string' ? id : undefined;
+    const sessionRecipeId = recipe.id ?? recipeLocalId ?? routeId;
+    const recipeDbId = typeof recipe.id === 'string' ? recipe.id : undefined;
+
+    const sessionMatches =
+      sessionStatus === 'active' &&
+      sessionRecipeId &&
+      (activeRecipeSessionId === routeId ||
+        activeRecipeSessionId === sessionRecipeId ||
+        activeRecipeSessionId === recipe.id ||
+        activeRecipeDbId === recipeDbId ||
+        activeRecipeDbId === sessionRecipeId);
+
+    if (shouldOpenFromQuery || sessionMatches) {
+      // Automatically show the stepper when navigating to a recipe with an active session
+      hasAutoShownStepper.current = true;
+      setIsStepperVisible(true);
+    }
+  }, [recipe?.id, sessionStatus, activeRecipeSessionId, activeRecipeDbId, id, isLoading, openStepper]);
+
 
   if (isLoading) {
     return (
@@ -127,6 +163,7 @@ export default function RecipeDetailScreen() {
   if (!recipe) return null;
 
   const isOwner = user?.id === recipe.user_id;
+  const heroImage = selectHeroImageUrl(recipe);
 
   const handleBack = () => {
     // If viewing a finished recipe from generation, navigate to cookbook drafts instead of going back
@@ -149,7 +186,7 @@ export default function RecipeDetailScreen() {
       <ScrollView style={styles.scrollView}>
         {/* Recipe Header - Image + back button */}
         <RecipeHeader
-          imageUrl={recipe.imageUrl}
+          imageUrl={heroImage}
           onBackPress={handleBack}
         />
 
@@ -271,9 +308,12 @@ export default function RecipeDetailScreen() {
       status: 'pending' as const,
     }));
 
-    const cookingIngredients = safeArray(recipe.ingredients).map((ingredient: any) =>
-      typeof ingredient === 'string' ? ingredient : ingredient?.name || ''
-    );
+    const cookingIngredients = safeArray(recipe.ingredients).map((ingredient: any) => {
+      if (typeof ingredient === 'string') {
+        return ingredient;
+      }
+      return formatIngredientDisplay(ingredient);
+    });
 
     // Initialize cooking session
     const { startCooking } = useRecipeStore.getState();
@@ -311,6 +351,7 @@ export default function RecipeDetailScreen() {
                 dietaryTags: recipe.dietary_tags || [],
                 servings: recipe.servings || 4,
                 originalRecipeId: recipe.id,
+                userForkInput: changes,
           });
         } catch (error) {
           console.error('Fork generation failed:', error);
@@ -331,7 +372,12 @@ export default function RecipeDetailScreen() {
         onClose={() => setIsStepperVisible(false)}
         recipeId={recipe.id}
         steps={recipe.steps} // Fallback for display
-        ingredients={recipe.ingredients} // Fallback for display
+        ingredients={safeArray(recipe.ingredients).map((ingredient: any) => {
+          if (typeof ingredient === 'string') {
+            return ingredient;
+          }
+          return formatIngredientDisplay(ingredient);
+        })} // Fallback for display - formatted with quantities
         recipeTitle={recipe.title} // Fallback for display
       />
 

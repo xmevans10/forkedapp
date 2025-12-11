@@ -2,7 +2,7 @@ import { TouchableOpacity, StyleSheet, View, Animated } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 
 interface ImageStyleSelectorProps {
@@ -11,16 +11,22 @@ interface ImageStyleSelectorProps {
 }
 
 const IMAGE_STYLES = [
-  { id: 'professional', label: 'Pro', colorTint: '#A8C5A8' },
-  { id: 'disposable-camera', label: 'Disposable', colorTint: '#FFD89B' },
-  { id: 'cartoon', label: 'Cartoon', colorTint: '#FFB3BA' },
-  { id: 'sketchbook', label: 'Sketch', colorTint: '#C5B8E8' },
+  { id: 'classic', label: 'Classic', colorTint: '#1B5E20' },
+  { id: 'cartoon', label: 'Cartoon', colorTint: '#C95E9B' },
+  { id: 'magazine', label: 'Magazine', colorTint: '#6E8CD6' },
+  { id: 'oil-painting', label: 'Oil Painting', colorTint: '#B47B55' },
+  { id: 'minimalist', label: 'Minimalist', colorTint: '#8AA0A8' },
 ];
 
 export function ImageStyleSelector({ selectedStyle, onStyleChange }: ImageStyleSelectorProps) {
   const { colors } = useTheme();
   const [showProInfo, setShowProInfo] = useState(false);
   const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const imageStyles = useMemo(
+    () => IMAGE_STYLES.map((style) => ({ ...style, colorTint: style.colorTint ?? colors.accentPrimary })),
+    [colors.accentPrimary],
+  );
 
   const handleStyleChange = (styleId: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -59,7 +65,7 @@ export function ImageStyleSelector({ selectedStyle, onStyleChange }: ImageStyleS
           },
         ]}
       >
-        {IMAGE_STYLES.map((style, index) => {
+        {imageStyles.map((style, index) => {
           const isSelected = selectedStyle === style.id;
           return (
             <View key={style.id} style={{ flex: 1 }}>
@@ -114,8 +120,8 @@ export function ImageStyleSelector({ selectedStyle, onStyleChange }: ImageStyleS
                     />
                   </View>
 
-                  {/* Pro info affordance */}
-                  {style.id === 'professional' && (
+                  {/* Optional info icon reserved for classic */}
+                  {style.id === 'classic' && (
                     <TouchableOpacity
                       onPress={() => setShowProInfo(!showProInfo)}
                       style={styles.infoButton}
@@ -138,7 +144,7 @@ export function ImageStyleSelector({ selectedStyle, onStyleChange }: ImageStyleS
               Pro Styling
             </Text>
             <Text size="xs" style={{ color: colors.textSecondary, lineHeight: 18 }}>
-              Professional food photography style with enhanced lighting and composition. Available with Pro plan.
+              Classic food photography style with clean lighting and composition.
             </Text>
           </View>
         </View>

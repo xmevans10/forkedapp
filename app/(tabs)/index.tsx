@@ -128,7 +128,7 @@ Original recipe details:
 - Ingredients: ${ingredientsText}
 - Steps: ${stepsText}
 
-Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked Gelato Sundae" for gelato version of sundae). Keep the same general structure but apply the requested changes.`;
+Keep the same general structure but apply the requested changes.`;
 
     // Log telemetry
     const { logTelemetry } = await import('@utils/telemetry');
@@ -150,6 +150,7 @@ Generate a simple title following the pattern "Forked [new item]" (e.g., "Forked
         dietaryTags: recipeToFork.dietary_tags || recipeToFork.dietaryTags || [],
         servings: recipeToFork.servings || 4,
         originalRecipeId: recipeToFork.id,
+        userForkInput: changes,
       });
     } catch (error) {
       console.error('Fork generation failed:', error);

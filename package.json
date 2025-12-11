@@ -20,6 +20,7 @@
     "precommit": "npm test && npm run check:imports && npm run lint",
     "check:imports": "ts-node scripts/check-forbidden-imports.ts",
     "smoke-test": "ts-node scripts/smoke-test-runner.ts",
+    "validate-production-config": "ts-node scripts/validate-production-config.ts",
     "bot:post": "ts-node scripts/bot-recipe-generator.ts",
     "bot:post-v2": "ts-node scripts/bot-recipe-generator-v2.ts",
     "bot:server": "ts-node scripts/bot-api-server.ts",
@@ -79,6 +80,7 @@
     "zustand": "^5.0.8"
   },
   "devDependencies": {
+    "@expo/metro-config": "^54.0.9",
     "@testing-library/jest-native": "^5.0.4",
     "@testing-library/react-native": "^12.4.0",
     "@types/jest": "^29.5.12",

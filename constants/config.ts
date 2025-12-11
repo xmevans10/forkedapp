@@ -7,12 +7,6 @@
 export const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
 export const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
 
-// OpenAI configuration
-export const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
-
-// Gemini configuration
-export const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-
 // App configuration
 export const APP_NAME = 'forked';
 export const APP_VERSION = '1.0.0';
@@ -43,16 +37,13 @@ export const VALIDATION = {
 // Bot configuration
 export const BOT_USER_ID = process.env.BOT_USER_ID || 'facbfa0d-60b0-43c2-8fb2-28d8192f5670';
 
-// Push notification configuration
-export const FCM_SERVER_KEY = process.env.FCM_SERVER_KEY || '';
-export const EXPO_ACCESS_TOKEN = process.env.EXPO_ACCESS_TOKEN || '';
-
 // Feature flags (can be toggled for testing)
 export const FEATURES = {
   ENABLE_ANALYTICS: false, // Will enable later
   ENABLE_PUSH_NOTIFICATIONS: false, // Will enable later
   ENABLE_BIOMETRIC_AUTH: true, // Biometric authentication enabled
   VISUAL_EXTRACTION_V2: true, // New generation pipeline (disable for rollback to legacy)
+  ENABLE_DEV_SETTINGS: __DEV__, // Show dev-only settings in settings screen
 };
 
 // Gemini quota management
@@ -91,4 +82,3 @@ export const FLUX_MODELS = {
   POLL_INTERVAL_MS: 500,
   MAX_POLL_ATTEMPTS: 60, // 30 seconds
 };
-

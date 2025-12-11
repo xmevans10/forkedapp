@@ -99,6 +99,27 @@ for func in "${FUNCTIONS[@]}"; do
 done
 
 echo ""
+echo "🔍 Step 3: Validate Production Configuration"
+echo "--------------------------------------------"
+echo ""
+
+# Check if validation script exists
+if [ ! -f "scripts/validate-production-config.ts" ]; then
+    echo -e "${YELLOW}⚠️  Validation script not found: scripts/validate-production-config.ts${NC}"
+    echo "   Skipping validation - run manually after deployment"
+else
+    echo "Running production configuration validation..."
+    if npx ts-node scripts/validate-production-config.ts; then
+        echo -e "${GREEN}✅ Production configuration validation passed${NC}"
+    else
+        echo -e "${RED}❌ Production configuration validation failed${NC}"
+        echo -e "${YELLOW}⚠️  Deployment may not work correctly in production${NC}"
+        echo "   Fix the issues above before proceeding"
+        exit 1
+    fi
+fi
+
+echo ""
 echo "✅ Deployment Complete!"
 echo "======================"
 echo ""
@@ -109,5 +130,6 @@ echo "3. Monitor logs: supabase functions logs [function-name]"
 echo "4. Check job queue: SELECT * FROM generation_jobs ORDER BY created_at DESC LIMIT 10;"
 echo ""
 echo "For rollback instructions, see DEPLOYMENT_CHECKLIST.md"
+
 
 

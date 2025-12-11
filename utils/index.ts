@@ -39,6 +39,7 @@ export {
   coerceNumber,
   normalizeIngredient,
   normalizeStep,
+  ensureStepsCoverIngredients,
   calculateSimilarity,
   deduplicateSavedRecipes,
   isDuplicateTitle,

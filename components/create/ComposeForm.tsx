@@ -21,12 +21,10 @@ interface ComposeFormProps {
 }
 
 const ALL_IMAGE_STYLES = [
-  { id: 'professional', label: 'Professional' },
+  { id: 'classic', label: 'Classic' },
   { id: 'cartoon', label: 'Cartoon' },
-  { id: 'disposable-camera', label: 'Disposable' },
-  { id: 'sketchbook', label: 'Sketch' },
-  { id: 'watercolor', label: 'Watercolor' },
-  { id: 'vintage', label: 'Vintage' },
+  { id: 'magazine', label: 'Magazine' },
+  { id: 'oil-painting', label: 'Oil Painting' },
   { id: 'minimalist', label: 'Minimalist' },
 ];
 
@@ -34,7 +32,7 @@ export function ComposeForm({ onGenerate, isGenerating }: ComposeFormProps) {
   const { colors } = useTheme();
   const { latestRecipes, refreshLatestRecipes } = useLatestRecipes(3);
   const [prompt, setPrompt] = useState('');
-  const [selectedImageStyle, setSelectedImageStyle] = useState('professional');
+  const [selectedImageStyle, setSelectedImageStyle] = useState('classic');
   const [validationError, setValidationError] = useState('');
   const [characterCount, setCharacterCount] = useState(0);
   const inputRef = useRef<TextInput>(null);

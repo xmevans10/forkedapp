@@ -31,22 +31,25 @@ jest.mock('expo-secure-store', () => ({
 import { act } from 'react-test-renderer';
 import { useAuthStore } from '../authStore';
 import { mockSupabase } from '../../__mocks__/supabase';
-import { createAsyncStorageMock } from '../../__tests__/utils/asyncStorageTestUtils';
+import { createAsyncStorageMock, AsyncStorageMock } from '../../__tests__/utils/asyncStorageTestUtils';
 import * as secureStorage from '@services/secureStorage';
 import * as SecureStore from 'expo-secure-store';
 
 jest.mock('@services/auth', () => ({
-  getCurrentUser: jest.fn(),
-  signUp: jest.fn(),
-  signIn: jest.fn(),
-  signInWithGoogle: jest.fn(),
-  signInWithApple: jest.fn(),
-  signOut: jest.fn(),
+  getCurrentUser: jest.fn().mockResolvedValue({ user: null, error: null }),
+  signUp: jest.fn().mockResolvedValue({ user: null, error: null }),
+  signIn: jest.fn().mockResolvedValue({ user: null, error: null }),
+  signInWithGoogle: jest.fn().mockResolvedValue({ user: null, error: null }),
+  signInWithApple: jest.fn().mockResolvedValue({ user: null, error: null }),
+  signOut: jest.fn().mockResolvedValue({ error: null }),
 }));
 
-const mockAsyncStorage = createAsyncStorageMock();
+const asyncStorageImpl = createAsyncStorageMock();
+const mockAsyncStorage = require('@react-native-async-storage/async-storage') as AsyncStorageMock & { default?: any };
+Object.assign(mockAsyncStorage, asyncStorageImpl);
+mockAsyncStorage.reset = asyncStorageImpl.reset;
+mockAsyncStorage.default = mockAsyncStorage;
 
-jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
 
 describe('AuthStore', () => {
   beforeEach(() => {
@@ -185,8 +188,9 @@ describe('AuthStore', () => {
       validateSchemaHealth.mockResolvedValue({ valid: true });
 
       // Mock auth service
-      const { signUp } = require('@services/auth');
-      signUp.mockResolvedValue({ user: mockUser, error: null });
+      const authService = require('@services/auth');
+      authService.signUp.mockResolvedValue({ user: mockUser, error: null });
+      authService.getCurrentUser.mockResolvedValue({ user: mockUser, error: null });
 
       // Mock auth state change listener
       let authStateCallback: ((event: string, session: any) => void) | null = null;
@@ -194,6 +198,12 @@ describe('AuthStore', () => {
         authStateCallback = callback;
         return { data: { subscription: { unsubscribe: jest.fn() } } };
       });
+
+      await act(async () => {
+        await useAuthStore.getState().initialize();
+      });
+
+      expect(authStateCallback).toBeTruthy();
 
       await act(async () => {
         const result = await useAuthStore.getState().signUp(
@@ -218,7 +228,7 @@ describe('AuthStore', () => {
       const state = useAuthStore.getState();
       expect(state.isAuthenticated).toBe(true);
       expect(state.user).toEqual(mockUser);
-      expect(signUp).toHaveBeenCalledWith({
+      expect(authService.signUp).toHaveBeenCalledWith({
         email: 'test@example.com',
         password: 'password123',
         username: 'testuser',
@@ -266,8 +276,9 @@ describe('AuthStore', () => {
       validateSchemaHealth.mockResolvedValue({ valid: true });
 
       // Mock auth service
-      const { signIn } = require('@services/auth');
-      signIn.mockResolvedValue({ user: mockUser, error: null });
+      const authService = require('@services/auth');
+      authService.signIn.mockResolvedValue({ user: mockUser, error: null });
+      authService.getCurrentUser.mockResolvedValue({ user: mockUser, error: null });
 
       // Mock auth state change listener
       let authStateCallback: ((event: string, session: any) => void) | null = null;
@@ -275,6 +286,12 @@ describe('AuthStore', () => {
         authStateCallback = callback;
         return { data: { subscription: { unsubscribe: jest.fn() } } };
       });
+
+      await act(async () => {
+        await useAuthStore.getState().initialize();
+      });
+
+      expect(authStateCallback).toBeTruthy();
 
       await act(async () => {
         const result = await useAuthStore.getState().signIn(
@@ -297,7 +314,7 @@ describe('AuthStore', () => {
       const state = useAuthStore.getState();
       expect(state.isAuthenticated).toBe(true);
       expect(state.user).toEqual(mockUser);
-      expect(signIn).toHaveBeenCalledWith({
+      expect(authService.signIn).toHaveBeenCalledWith({
         email: 'test@example.com',
         password: 'password123',
       });
@@ -342,8 +359,9 @@ describe('AuthStore', () => {
       validateSchemaHealth.mockResolvedValue({ valid: true });
 
       // Mock auth service
-      const { signInWithGoogle } = require('@services/auth');
-      signInWithGoogle.mockResolvedValue({ user: mockUser, error: null });
+      const authService = require('@services/auth');
+      authService.signInWithGoogle.mockResolvedValue({ user: mockUser, error: null });
+      authService.getCurrentUser.mockResolvedValue({ user: mockUser, error: null });
 
       // Mock auth state change listener
       let authStateCallback: ((event: string, session: any) => void) | null = null;
@@ -351,6 +369,12 @@ describe('AuthStore', () => {
         authStateCallback = callback;
         return { data: { subscription: { unsubscribe: jest.fn() } } };
       });
+
+      await act(async () => {
+        await useAuthStore.getState().initialize();
+      });
+
+      expect(authStateCallback).toBeTruthy();
 
       await act(async () => {
         const result = await useAuthStore.getState().signInWithGoogle();
@@ -370,7 +394,7 @@ describe('AuthStore', () => {
       const state = useAuthStore.getState();
       expect(state.isAuthenticated).toBe(true);
       expect(state.user).toEqual(mockUser);
-      expect(signInWithGoogle).toHaveBeenCalled();
+      expect(authService.signInWithGoogle).toHaveBeenCalled();
     });
   });
 
@@ -388,8 +412,9 @@ describe('AuthStore', () => {
       validateSchemaHealth.mockResolvedValue({ valid: true });
 
       // Mock auth service
-      const { signInWithApple } = require('@services/auth');
-      signInWithApple.mockResolvedValue({ user: mockUser, error: null });
+      const authService = require('@services/auth');
+      authService.signInWithApple.mockResolvedValue({ user: mockUser, error: null });
+      authService.getCurrentUser.mockResolvedValue({ user: mockUser, error: null });
 
       // Mock auth state change listener
       let authStateCallback: ((event: string, session: any) => void) | null = null;
@@ -397,6 +422,12 @@ describe('AuthStore', () => {
         authStateCallback = callback;
         return { data: { subscription: { unsubscribe: jest.fn() } } };
       });
+
+      await act(async () => {
+        await useAuthStore.getState().initialize();
+      });
+
+      expect(authStateCallback).toBeTruthy();
 
       await act(async () => {
         const result = await useAuthStore.getState().signInWithApple();
@@ -416,7 +447,7 @@ describe('AuthStore', () => {
       const state = useAuthStore.getState();
       expect(state.isAuthenticated).toBe(true);
       expect(state.user).toEqual(mockUser);
-      expect(signInWithApple).toHaveBeenCalled();
+      expect(authService.signInWithApple).toHaveBeenCalled();
     });
   });
 

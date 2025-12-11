@@ -40,6 +40,14 @@ jest.mock('@contexts', () => ({
   }),
 }));
 
+// Mock cookbook components that render FlashLists, etc.
+jest.mock('@components/cookbook', () => ({
+  __esModule: true,
+  CookbookTabs: jest.fn(() => null),
+  DraftsSectionEnhanced: jest.fn(() => null),
+  SavedSection: jest.fn(() => null),
+}));
+
 // Mock stores
 jest.mock('@stores', () => ({
   useAuthStore: jest.fn(),
@@ -48,12 +56,31 @@ jest.mock('@stores', () => ({
 
 // Mock hooks
 jest.mock('@hooks', () => ({
+  __esModule: true,
   useCookbookData: jest.fn(),
   useNotification: jest.fn(),
+  useDraftsData: jest.fn(() => ({
+    drafts: [],
+    isLoading: false,
+    isLoadingMore: false,
+    hasMore: false,
+    loadDrafts: jest.fn(),
+    loadMore: jest.fn(),
+    refetch: jest.fn(),
+  })),
+  useSavedData: jest.fn(() => ({
+    savedRecipes: [],
+    isLoading: false,
+    isLoadingMore: false,
+    hasMore: false,
+    loadSaved: jest.fn(),
+    loadMore: jest.fn(),
+    refetch: jest.fn(),
+  })),
 }));
 
 const { useAuthStore, useRecipeStore } = require('@stores');
-const { useCookbookData, useNotification } = require('@hooks');
+const { useCookbookData, useNotification, useDraftsData, useSavedData } = require('@hooks');
 
 describe('CookbookScreen - Hook Order & useCookbookData Tests', () => {
   const mockUser = {
@@ -100,6 +127,26 @@ describe('CookbookScreen - Hook Order & useCookbookData Tests', () => {
     useNotification.mockReturnValue({
       show: jest.fn(),
       hide: jest.fn(),
+    });
+
+    useDraftsData.mockReturnValue({
+      drafts: mockDraftRecipes,
+      isLoading: false,
+      isLoadingMore: false,
+      hasMore: false,
+      loadDrafts: jest.fn(),
+      loadMore: jest.fn(),
+      refetch: jest.fn(),
+    });
+
+    useSavedData.mockReturnValue({
+      savedRecipes: [],
+      isLoading: false,
+      isLoadingMore: false,
+      hasMore: false,
+      loadSaved: jest.fn(),
+      loadMore: jest.fn(),
+      refetch: jest.fn(),
     });
   });
 
@@ -150,10 +197,11 @@ describe('CookbookScreen - Hook Order & useCookbookData Tests', () => {
   });
 
   describe('useCookbookData Hook Integration', () => {
-    it('should pass userId to useCookbookData', () => {
+    it('should pass userId to data hooks', () => {
       render(<CookbookScreen />);
 
-      expect(useCookbookData).toHaveBeenCalledWith(mockUser.id);
+      expect(useDraftsData).toHaveBeenCalledWith(mockUser.id);
+      expect(useSavedData).toHaveBeenCalledWith(mockUser.id);
     });
 
     it('should handle userId changes', () => {
@@ -177,7 +225,8 @@ describe('CookbookScreen - Hook Order & useCookbookData Tests', () => {
 
       const { unmount } = render(<CookbookScreen />);
 
-      expect(useCookbookData).toHaveBeenCalledWith(undefined);
+      expect(useDraftsData).toHaveBeenCalledWith(undefined);
+      expect(useSavedData).toHaveBeenCalledWith(undefined);
 
       unmount();
     });
@@ -199,10 +248,11 @@ describe('CookbookScreen - Hook Order & useCookbookData Tests', () => {
   });
 
   describe('Recipe Composition', () => {
-    it('should display both published and draft recipes', () => {
+    it('should initialize cookbook data hooks', () => {
       render(<CookbookScreen />);
 
-      expect(useCookbookData).toHaveBeenCalled();
+      expect(useDraftsData).toHaveBeenCalled();
+      expect(useSavedData).toHaveBeenCalled();
     });
 
     it('should handle empty recipes', () => {
@@ -335,10 +385,10 @@ describe('CookbookScreen - Hook Order & useCookbookData Tests', () => {
   });
 
   describe('Recipe Counts', () => {
-    it('should display recipe counts from useCookbookData', () => {
+    it('should use drafts data for recipe counts', () => {
       render(<CookbookScreen />);
 
-      expect(useCookbookData).toHaveBeenCalled();
+      expect(useDraftsData).toHaveBeenCalled();
     });
 
     it('should handle count updates', () => {
@@ -388,8 +438,9 @@ describe('CookbookScreen - Hook Order & useCookbookData Tests', () => {
 
       const { UNSAFE_root } = render(<CookbookScreen />);
 
-      // Should call useCookbookData with undefined userId
-      expect(useCookbookData).toHaveBeenCalledWith(undefined);
+      // Should call data hooks with undefined userId
+      expect(useDraftsData).toHaveBeenCalledWith(undefined);
+      expect(useSavedData).toHaveBeenCalledWith(undefined);
       expect(UNSAFE_root).toBeDefined();
     });
   });

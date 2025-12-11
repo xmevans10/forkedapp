@@ -13,35 +13,47 @@ import Constants from 'expo-constants';
 
 const SUPABASE_URL = Constants.expoConfig?.extra?.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = Constants.expoConfig?.extra?.SUPABASE_ANON_KEY || '';
+const SUPABASE_TEST_URL = process.env.SUPABASE_TEST_URL;
+const SUPABASE_TEST_ANON_KEY = process.env.SUPABASE_TEST_ANON_KEY;
 
-// Skip validation and initialization in test environments
+// Skip initialization only when we're in a test run without explicit Supabase test credentials
 const isTestEnvironment = typeof jest !== 'undefined' || process.env.NODE_ENV === 'test';
+const hasIntegrationTestCredentials = Boolean(SUPABASE_TEST_URL && SUPABASE_TEST_ANON_KEY);
+const shouldMockClient = isTestEnvironment && !hasIntegrationTestCredentials;
 
-if (!isTestEnvironment) {
-  // Validate environment variables
-  if (!SUPABASE_URL) {
-    console.error('[Supabase] ❌ SUPABASE_URL is not configured');
+const resolvedUrl = hasIntegrationTestCredentials ? SUPABASE_TEST_URL! : SUPABASE_URL;
+const resolvedAnonKey = hasIntegrationTestCredentials ? SUPABASE_TEST_ANON_KEY! : SUPABASE_ANON_KEY;
+
+if (!shouldMockClient) {
+  // Validate environment variables (respect test overrides)
+  if (!resolvedUrl) {
+    const keyName = hasIntegrationTestCredentials ? 'SUPABASE_TEST_URL' : 'SUPABASE_URL';
+    console.error(`[Supabase] ❌ ${keyName} is not configured`);
   }
-  if (!SUPABASE_ANON_KEY) {
-    console.error('[Supabase] ❌ SUPABASE_ANON_KEY is not configured');
+  if (!resolvedAnonKey) {
+    const keyName = hasIntegrationTestCredentials ? 'SUPABASE_TEST_ANON_KEY' : 'SUPABASE_ANON_KEY';
+    console.error(`[Supabase] ❌ ${keyName} is not configured`);
   }
 
-  // Initialize Supabase client with RN-safe auth options
-  console.log('[Supabase] Initializing client for React Native…');
+  const initContext = hasIntegrationTestCredentials && isTestEnvironment
+    ? 'for integration tests'
+    : 'for React Native…';
+  console.log(`[Supabase] Initializing client ${initContext}`);
 }
 
-export const supabase = isTestEnvironment
-  ? {} as any // Mock client for tests
-  : createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: {
-    autoRefreshToken: true,
-    persistSession: true,
-    detectSessionInUrl: false, // CRITICAL: React Native does not use window.location; deep links handled manually
-  },
-});
+export const supabase = shouldMockClient
+  ? {} as any // Mock client for unit tests
+  : createClient(resolvedUrl, resolvedAnonKey, {
+    auth: {
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: false, // CRITICAL: React Native does not use window.location; deep links handled manually
+    },
+  });
 
-if (!isTestEnvironment) {
-  console.log('[Supabase] ✅ Client initialized');
+if (!shouldMockClient) {
+  const suffix = hasIntegrationTestCredentials && isTestEnvironment ? ' (integration test)' : '';
+  console.log(`[Supabase] ✅ Client initialized${suffix}`);
 }
 
 // Helper to test connection

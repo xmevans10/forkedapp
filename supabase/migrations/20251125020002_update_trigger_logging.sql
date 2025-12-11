@@ -102,3 +102,12 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 COMMENT ON FUNCTION trigger_process_generation_job IS 'Triggers the process-generation-jobs Edge Function immediately when a job is inserted, with full audit logging and correlation tokens';
 
+
+
+
+
+
+
+
+
+

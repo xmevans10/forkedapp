@@ -10,6 +10,7 @@ export {
   coerceNumber,
   normalizeIngredient,
   normalizeStep,
+  ensureStepsCoverIngredients,
 } from './transform';
 
 export {
