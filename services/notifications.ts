@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import { sendPushNotificationToUser, getNotificationCategoryForType, type PushNotificationType } from './pushNotifications';
-import { FEATURES } from '@constants/config';
+import { useFeatureFlagStore } from '@stores/featureFlagStore';
 
 export interface Notification {
   id: string;
@@ -162,7 +162,7 @@ export async function createNotification(notification: NotificationInsert): Prom
     };
 
     // Send push notification if enabled
-    if (FEATURES.ENABLE_PUSH_NOTIFICATIONS) {
+    if (useFeatureFlagStore.getState().getFlag('ENABLE_PUSH_NOTIFICATIONS')) {
       try {
         // Check if user should receive this type of notification
         const shouldSend = await shouldSendNotification(notification.user_id, notification.type);

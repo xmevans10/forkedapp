@@ -125,7 +125,25 @@ export async function enqueueJob(
   });
 
   if (error) {
+    // Log error details for debugging before mapping
+    log.error('[Jobs] Edge function returned error', {
+      jobType,
+      feature,
+      errorStatus: error?.context?.response?.status || error?.status,
+      errorMessage: error?.message,
+      errorData: error?.context?.response?.data || error?.data,
+    });
+    
+    // Map to structured error with parsed response body
     throw mapFunctionError(error);
+  }
+
+  if (!data || !data.job_id) {
+    log.error('[Jobs] Edge function returned success but no job_id', { data });
+    throw createRecipeGenerationError(
+      'Failed to enqueue job: no job ID returned',
+      'generation-failed'
+    );
   }
 
   return data.job_id;

@@ -9,7 +9,7 @@
 
 import { Platform } from 'react-native';
 import { supabase } from './supabase';
-import { FEATURES } from '@constants/config';
+import { useFeatureFlagStore } from '@stores/featureFlagStore';
 import { logPushNotificationPermission } from '@utils/telemetry';
 
 // Conditionally load expo-notifications to prevent crashes when native module is unavailable
@@ -81,7 +81,7 @@ if (NOTIFICATIONS_AVAILABLE && Notifications) {
  * Request notification permissions from the user
  */
 export async function requestNotificationPermissions(): Promise<NotificationPermissionStatus> {
-  if (!NOTIFICATIONS_AVAILABLE || !FEATURES.ENABLE_PUSH_NOTIFICATIONS) {
+  if (!NOTIFICATIONS_AVAILABLE || !useFeatureFlagStore.getState().getFlag('ENABLE_PUSH_NOTIFICATIONS')) {
     return 'denied';
   }
 
@@ -144,7 +144,7 @@ export async function getNotificationPermissions(): Promise<NotificationPermissi
  * Register for push notifications and get device token
  */
 export async function registerForPushNotifications(): Promise<string | null> {
-  if (!NOTIFICATIONS_AVAILABLE || !FEATURES.ENABLE_PUSH_NOTIFICATIONS) {
+  if (!NOTIFICATIONS_AVAILABLE || !useFeatureFlagStore.getState().getFlag('ENABLE_PUSH_NOTIFICATIONS')) {
     return null;
   }
 
@@ -171,7 +171,7 @@ export async function registerForPushNotifications(): Promise<string | null> {
  * Store device token in database
  */
 export async function storeDeviceToken(userId: string, token: string): Promise<boolean> {
-  if (!FEATURES.ENABLE_PUSH_NOTIFICATIONS) {
+  if (!useFeatureFlagStore.getState().getFlag('ENABLE_PUSH_NOTIFICATIONS')) {
     return false;
   }
 
@@ -230,7 +230,7 @@ export async function sendPushNotificationToUser(
   userId: string,
   payload: Omit<PushNotificationPayload, 'to'>
 ): Promise<boolean> {
-  if (!FEATURES.ENABLE_PUSH_NOTIFICATIONS) {
+  if (!useFeatureFlagStore.getState().getFlag('ENABLE_PUSH_NOTIFICATIONS')) {
     return false;
   }
 
@@ -523,7 +523,7 @@ export function getNotificationChannelForType(type: PushNotificationType): strin
  * Initialize push notifications (call this on app startup)
  */
 export async function initializePushNotifications(): Promise<void> {
-  if (!NOTIFICATIONS_AVAILABLE || !FEATURES.ENABLE_PUSH_NOTIFICATIONS) {
+  if (!NOTIFICATIONS_AVAILABLE || !useFeatureFlagStore.getState().getFlag('ENABLE_PUSH_NOTIFICATIONS')) {
     console.log('📱 Push notifications disabled (native module unavailable or feature flag off)');
     return;
   }

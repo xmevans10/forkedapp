@@ -10,7 +10,7 @@ import { useRouter } from 'expo-router';
 import { Text, Card } from '@components/base';
 import { useTheme } from '@contexts';
 import { useAuthStore, useRecipeStore } from '@stores';
-import { useRecipeCounts, useQuotaState } from '@hooks';
+import { useRecipeCounts, useQuotaState, useDevAccess } from '@hooks';
 import { useDiagnostics } from '@hooks/useDiagnostics';
 import { EnvironmentStatusCard } from '@components/diagnostics/EnvironmentStatusCard';
 import { QuotaActions } from '@components/diagnostics/QuotaActions';
@@ -21,6 +21,31 @@ export default function DiagnosticsScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { user, schemaHealthError } = useAuthStore();
+  const hasDevAccess = useDevAccess();
+
+  // Gate access - show fallback if no dev access
+  if (!hasDevAccess) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+            <Ionicons name="arrow-back" size={24} color={colors.text} />
+          </TouchableOpacity>
+          <Text size="xl" weight="bold" style={{ color: colors.text, marginLeft: 12 }}>
+            Recipe Diagnostics
+          </Text>
+        </View>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 }}>
+          <Text size="lg" weight="semibold" style={{ color: colors.text, marginBottom: 12, textAlign: 'center' }}>
+            Access Denied
+          </Text>
+          <Text size="base" style={{ color: colors.textSecondary, textAlign: 'center' }}>
+            This screen is only available to authorized developers.
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
   const { counts, refetch } = useRecipeCounts(user?.id);
   const { savedRecipes, syncQueue, migrateLocalToDb, clearFailedSyncQueue } = useRecipeStore();
   const { state: quotaState, isAllowed, nextRetryTime, loading: quotaLoading, refresh: refreshQuota } = useQuotaState(true);

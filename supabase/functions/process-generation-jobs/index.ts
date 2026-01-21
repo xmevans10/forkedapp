@@ -16,6 +16,7 @@ const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
 const BFL_API_KEY = Deno.env.get("BFL_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const GENERATION_WORKER_SECRET = Deno.env.get("GENERATION_WORKER_SECRET");
 
 if (!GEMINI_API_KEY) {
     throw new Error("GEMINI_API_KEY not configured");
@@ -497,6 +498,22 @@ async function processJob(supabase: any, job: any): Promise<void> {
 
 Deno.serve(async (req: Request) => {
     console.log(`[worker] Request received: ${req.method} ${req.url}`);
+
+    const url = new URL(req.url);
+    const authHeader = req.headers.get("Authorization");
+    const headerToken = authHeader ? authHeader.replace(/^Bearer\s+/i, "").trim() : null;
+    const hasServiceRoleAuth = Boolean(headerToken && headerToken === SUPABASE_SERVICE_ROLE_KEY);
+    const requestSecret = url.searchParams.get("secret");
+    const hasSecretAuth = Boolean(
+        GENERATION_WORKER_SECRET && requestSecret && requestSecret === GENERATION_WORKER_SECRET
+    );
+
+    if (!hasServiceRoleAuth && !hasSecretAuth) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+            status: 401,
+            headers: { "Content-Type": "application/json" },
+        });
+    }
 
     try {
         // Create service-role client

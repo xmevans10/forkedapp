@@ -271,6 +271,72 @@ export function formatIngredientDisplay(ing: { name?: string; amount: string; un
 }
 
 /**
+ * Fix incomplete descriptions that end mid-sentence or have incomplete phrases
+ * Detects patterns like "Louisiana !" or incomplete sentences and fixes them
+ */
+export function fixIncompleteDescription(description: string | null | undefined): string {
+  if (!description || typeof description !== 'string') {
+    return '';
+  }
+
+  let fixed = description.trim();
+
+  // Common cuisine/region names that might appear before incomplete punctuation
+  const cuisinePatterns = [
+    'Louisiana', 'Cajun', 'Creole', 'Southern', 'Italian', 'French', 'Mexican',
+    'Asian', 'Mediterranean', 'American', 'European', 'Indian', 'Thai', 'Chinese',
+    'Japanese', 'Korean', 'Vietnamese', 'Spanish', 'Greek', 'Turkish', 'Moroccan',
+    'Lebanese', 'Ethiopian', 'Caribbean', 'Latin', 'Tex-Mex', 'Southwestern'
+  ];
+
+  // Pattern 1: Fix "Region !" followed by capital letter (incomplete phrase before new sentence)
+  // Example: "A rich and flavorful Louisiana ! Tender crawfish" → "A rich and flavorful Louisiana classic. Tender crawfish"
+  for (const region of cuisinePatterns) {
+    const regex = new RegExp(`\\b${region}\\s*!\\s+([A-Z][a-z])`, 'gi');
+    fixed = fixed.replace(regex, (match, nextWord) => {
+      const fixes: Record<string, string> = {
+        'Louisiana': 'Louisiana classic',
+        'Cajun': 'Cajun classic',
+        'Creole': 'Creole classic',
+        'Southern': 'Southern classic',
+      };
+      const replacement = fixes[region] || `${region} dish`;
+      return `${replacement}. ${nextWord}`;
+    });
+  }
+
+  // Pattern 2: Fix "Region !" at end of description (standalone incomplete phrase)
+  // Example: "A rich and flavorful Louisiana !" → "A rich and flavorful Louisiana classic"
+  for (const region of cuisinePatterns) {
+    const regex = new RegExp(`\\b${region}\\s*!\\s*$`, 'gi');
+    fixed = fixed.replace(regex, () => {
+      const fixes: Record<string, string> = {
+        'Louisiana': 'Louisiana classic',
+        'Cajun': 'Cajun classic',
+        'Creole': 'Creole classic',
+        'Southern': 'Southern classic',
+      };
+      return fixes[region] || `${region} dish`;
+    });
+  }
+
+  // Pattern 3: Fix any "! " followed by capital letter (incomplete sentence before new sentence)
+  // Example: "Something incomplete ! Another sentence" → "Something incomplete. Another sentence"
+  fixed = fixed.replace(/\s+!\s+([A-Z][a-z])/g, '. $1');
+
+  // Pattern 4: Fix standalone "!" at end (remove if it seems incomplete)
+  // Only remove if it's clearly incomplete (very short phrase ending with !)
+  const words = fixed.split(/\s+/);
+  if (words.length <= 5 && fixed.endsWith('!') && !fixed.match(/[.!?]\s*$/)) {
+    // If it's a very short description ending with !, it might be incomplete
+    // But we'll be conservative and only fix if it matches the region pattern above
+    // (already handled by Pattern 2)
+  }
+
+  return fixed.trim();
+}
+
+/**
  * Persistence adapter: CanonicalRecipe → RecipeInsert (for DB)
  * Transforms local recipe format to Supabase-compatible structure
  */

@@ -7,6 +7,11 @@
 export const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
 export const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
 
+// Diagnostics token for accessing diagnostics-env-status edge function
+// This should be set via EXPO_PUBLIC_DIAGNOSTICS_TOKEN environment variable
+// Only available in dev builds or for authorized diagnostic screens
+export const DIAGNOSTICS_TOKEN = __DEV__ ? (process.env.EXPO_PUBLIC_DIAGNOSTICS_TOKEN || '') : '';
+
 // App configuration
 export const APP_NAME = 'forked';
 export const APP_VERSION = '1.0.0';
@@ -44,6 +49,9 @@ export const FEATURES = {
   ENABLE_BIOMETRIC_AUTH: true, // Biometric authentication enabled
   VISUAL_EXTRACTION_V2: true, // New generation pipeline (disable for rollback to legacy)
   ENABLE_DEV_SETTINGS: __DEV__, // Show dev-only settings in settings screen
+  USE_JOB_BASED_GENERATION: true, // Use resilient job queue for generation
+  DEV_TOOLS: false, // Dev tools access (gated by PostHog + username check)
+  ENABLE_TEST_PAYWALL_BUTTON: false, // Test paywall button in settings (gated by PostHog)
 };
 
 // Gemini quota management

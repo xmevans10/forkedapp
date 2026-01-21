@@ -1,5 +1,5 @@
 // app/components/RecipeCard.tsx
-import React, { useMemo, useCallback } from 'react';
+import React, { useMemo, useCallback, useState, useEffect } from 'react';
 import { Pressable, View, Text as RNText, Animated, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -76,6 +76,14 @@ const RecipeCardComponent: React.FC<RecipeCardProps> = ({
   noHorizontalMargin = false,
 }) => {
   const router = useRouter();
+
+  // Image error state
+  const [imageError, setImageError] = useState(false);
+
+  // Reset error state when recipe or imageUrl changes
+  useEffect(() => {
+    setImageError(false);
+  }, [recipe.id, recipe.imageUrl]);
 
   // Animation hooks
   const fadeInUpStyle = useFadeInUp(index);
@@ -394,7 +402,7 @@ const RecipeCardComponent: React.FC<RecipeCardProps> = ({
       <CardOuter>
         {/* HERO IMAGE */}
         <View style={{ width: '100%', position: 'relative' }}>
-          {recipe.imageUrl ? (
+          {recipe.imageUrl && !imageError ? (
             <Image
               source={{ uri: recipe.imageUrl }}
               style={{
@@ -405,6 +413,8 @@ const RecipeCardComponent: React.FC<RecipeCardProps> = ({
               transition={200}
               cachePolicy="memory-disk"
               priority="high"
+              onError={() => setImageError(true)}
+              onLoad={() => setImageError(false)}
             />
           ) : (
             <View style={{

@@ -5,6 +5,7 @@ import { supabase, validateSchemaHealth } from '@services/supabase';
 import * as authService from '@services/auth';
 import * as userService from '@services/user';
 import { setSentryUser, clearSentryUser } from '@services/sentry';
+import { resetQuotaState, checkAndResetForUserChange, clearLastKnownUserId } from '@services/quotaState';
 import type { User } from '@types';
 import type { Session } from '@supabase/supabase-js';
 import { logTelemetry } from '@utils/telemetry';
@@ -32,6 +33,11 @@ const trimSessionForStorage = (session: Session): any => {
   };
 };
 
+// P1 fix: SecureStore has a hard 2KB limit - enforce with strict threshold
+// If the session exceeds this limit, SecureStore silently truncates data, corrupting the session
+const SECURESTORE_SIZE_LIMIT_KB = 2.0;
+const SECURESTORE_SAFE_THRESHOLD_KB = 1.9; // Leave small buffer for encoding overhead
+
 const persistSessionSecurely = async (session: Session) => {
   await Promise.allSettled([
     saveSessionMetadata(session),
@@ -50,6 +56,41 @@ const persistSessionSecurely = async (session: Session) => {
       )} KB (approaching 2 KB SecureStore limit)`
     );
     logTelemetry('securestore_payload_warning', { size_kb: sessionSizeKB, trimmed: true });
+  }
+
+  // P1 fix: If session exceeds safe threshold, store only essential tokens
+  // This prevents silent corruption from SecureStore truncation
+  if (sessionSizeKB > SECURESTORE_SAFE_THRESHOLD_KB) {
+    console.warn(`[Auth Store] Session exceeds safe threshold (${sessionSizeKB.toFixed(2)} KB > ${SECURESTORE_SAFE_THRESHOLD_KB} KB), storing minimal session`);
+    
+    // Create minimal session with only essential tokens
+    const minimalSession = {
+      access_token: session.access_token,
+      refresh_token: session.refresh_token,
+      expires_at: session.expires_at,
+      token_type: session.token_type || 'bearer',
+    };
+    const minimalStr = JSON.stringify(minimalSession);
+    const minimalSizeKB = new TextEncoder().encode(minimalStr).length / 1024;
+    
+    if (minimalSizeKB > SECURESTORE_SIZE_LIMIT_KB) {
+      // Even minimal session is too large - this should never happen in practice
+      // but log and skip storage to prevent corruption
+      console.error(`[Auth Store] Session too large even after trimming (${minimalSizeKB.toFixed(2)} KB) - skipping secure storage`);
+      logTelemetry('securestore_session_too_large', { 
+        original_size_kb: sessionSizeKB, 
+        minimal_size_kb: minimalSizeKB,
+      });
+      // Don't store - rely on Supabase's in-memory session and token refresh
+      return;
+    }
+    
+    logTelemetry('securestore_minimal_session_stored', { 
+      original_size_kb: sessionSizeKB, 
+      minimal_size_kb: minimalSizeKB,
+    });
+    await SecureStore.setItemAsync(SESSION_KEY, minimalStr);
+    return;
   }
 
   await SecureStore.setItemAsync(SESSION_KEY, sessionStr);
@@ -291,6 +332,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
               });
             }
 
+            // Check if user has changed and reset quota state if needed
+            // This prevents cross-user contamination of auto-disabled state
+            try {
+              await checkAndResetForUserChange(userToUse.id);
+            } catch (quotaResetError) {
+              console.error('[AuthStore] Error checking quota state for user change:', quotaResetError);
+              // Don't block sign-in on quota reset failure
+            }
+
             // Set authenticated state with correct user data (including onboarding status)
             set({
               session,
@@ -302,6 +352,31 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             console.log('✅ [AuthStore] Authenticated state set with user:', userToUse.id);
 
             setSentryUser(userToUse.id, session.user.email, userToUse.username);
+
+            // Identify user in PostHog for feature flag targeting
+            // The DEV_TOOLS flag targets users with username='xmevans10', so we must identify with username property
+            try {
+              const { PostHog } = require('posthog-react-native');
+              const posthog = PostHog.getInstance?.();
+              if (posthog) {
+                // Identify with user ID and set username as a person property for flag targeting
+                posthog.identify(userToUse.id, {
+                  email: session.user.email,
+                  username: userToUse.username, // Critical: This property is used by DEV_TOOLS flag targeting
+                  display_name: userToUse.display_name,
+                });
+                // Reload feature flags after identification to ensure targeting rules are applied
+                posthog.reloadFeatureFlags();
+                // #region agent log
+                fetch('http://127.0.0.1:7242/ingest/948a9f04-83c4-43db-9c9c-43af6ca6fb87',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'authStore.ts:361',message:'PostHog identify called',data:{userId:userToUse.id,username:userToUse.username,flagsReloaded:true},timestamp:Date.now(),sessionId:'debug-session',runId:'run2',hypothesisId:'F'})}).catch(()=>{});
+                // #endregion
+              }
+            } catch (posthogError) {
+              // Fail silently if PostHog is not available
+              // #region agent log
+              fetch('http://127.0.0.1:7242/ingest/948a9f04-83c4-43db-9c9c-43af6ca6fb87',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'authStore.ts:371',message:'PostHog identify failed',data:{error:String(posthogError)},timestamp:Date.now(),sessionId:'debug-session',runId:'run2',hypothesisId:'F'})}).catch(()=>{});
+              // #endregion
+            }
 
             // Persist session (trimmed to fit SecureStore 2KB limit) - don't await
             persistSessionSecurely(session).catch((err) => {
@@ -417,8 +492,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             }
 
             return; // Exit early - state is already set
-            
-            return; // Exit early - state is already set
           }
         } else if (event === 'SIGNED_OUT') {
           console.log('🔔 [AuthStore] SIGNED_OUT event received');
@@ -440,6 +513,23 @@ export const useAuthStore = create<AuthState>((set, get) => ({
               hasCompletedOnboarding: user.has_completed_onboarding ?? false,
             });
             setSentryUser(user.id, session.user.email, user.username);
+            
+            // Identify user in PostHog for feature flag targeting
+            try {
+              const { PostHog } = require('posthog-react-native');
+              const posthog = PostHog.getInstance?.();
+              if (posthog) {
+                posthog.identify(user.id, {
+                  email: session.user.email,
+                  username: user.username, // Critical: This property is used by DEV_TOOLS flag targeting
+                  display_name: user.display_name,
+                });
+                // Reload feature flags after identification to ensure targeting rules are applied
+                posthog.reloadFeatureFlags();
+              }
+            } catch (posthogError) {
+              // Fail silently if PostHog is not available
+            }
             
             // Sync subscription status when user is updated
             try {
@@ -582,6 +672,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   // Sign out user
   signOut: async () => {
+    // Reset PostHog user on sign out
+    try {
+      const { PostHog } = require('posthog-react-native');
+      const posthog = PostHog.getInstance?.();
+      if (posthog) {
+        posthog.reset();
+      }
+    } catch (posthogError) {
+      // Fail silently if PostHog is not available
+    }
     try {
       set({ isLoading: true });
 
@@ -614,6 +714,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // Clear persisted session
       await clearSessionStorage();
       await SecureStore.deleteItemAsync(SESSION_KEY);
+
+      // Reset quota state to prevent cross-user contamination
+      // This ensures a new user doesn't inherit previous user's auto-disabled state
+      try {
+        await resetQuotaState();
+        clearLastKnownUserId();
+        console.log('[Auth Store] Quota state reset on sign out');
+      } catch (quotaError) {
+        console.error('[Auth Store] Error resetting quota state:', quotaError);
+        // Don't block sign out on quota reset failure
+      }
+
       return { error: null };
     } catch (error) {
       console.error('Sign out error:', error);
@@ -742,21 +854,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         subscriptionExpiry: expiry ?? null,
         lastSubscriptionSyncAt: Date.now()
       });
-
-      // Unlock premium quota if user just became Pro (including trial users)
-      if (isPro && !wasPro) {
-        try {
-          const { unlockPremiumQuota } = await import('@services/userQuota');
-          await unlockPremiumQuota(userId);
-        } catch (quotaError) {
-          // Log error but don't fail the subscription update
-          console.error('[AuthStore] Error unlocking premium quota:', quotaError);
-          logTelemetry('premium_quota_unlock_error', {
-            user_id: userId,
-            error: quotaError instanceof Error ? quotaError.message : String(quotaError),
-          });
-        }
-      }
 
       // Only log if there were actual changes
       if (hasChanges) {

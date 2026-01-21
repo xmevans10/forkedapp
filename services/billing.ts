@@ -5,6 +5,7 @@
 
 import { supabase } from './supabase';
 import type { UsageLogInsert } from 'types/billing';
+import { log } from '@lib/logger';
 
 
 /**
@@ -40,10 +41,10 @@ export async function logUsage(
       throw error;
     }
 
-    console.log(`[Billing] Logged ${eventType} for user ${userId}`);
+    log.debug('[Billing] Logged usage event', { eventType });
     return { error: null };
   } catch (error) {
-    console.error('[Billing] Failed to log usage:', error);
+    log.error('[Billing] Failed to log usage', { error: error instanceof Error ? error.message : String(error) });
     return { error: error as Error };
   }
 }
@@ -70,5 +71,3 @@ export function calculateRecipeCost(inputTokens: number, outputTokens: number): 
 export function calculateImageCost(): number {
   return 0.04;
 }
-
-// Stripe-free monetization: checkout and portal helpers removed.

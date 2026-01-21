@@ -12,8 +12,10 @@ import { pollJobStatus } from './jobs';
 import {
   createRecipeGenerationError,
   categorizeError,
+  mapFunctionError,
   type RecipeGenerationError,
 } from '../lib/errors/recipe-generation';
+import { startSpan } from '@services/sentry';
 
 /**
  * Build a Gemini-compatible text generation payload
@@ -46,20 +48,25 @@ function extractTextFromGemini(result: any): string {
   }
 }
 
-/**
- * Map Supabase function errors to standardized errors with status and category
- */
-function mapFunctionError(error: any): RecipeGenerationError {
+
+function isRetryableFunctionError(error: any): boolean {
   const status = error?.context?.response?.status ?? error?.status ?? 500;
-  const originalError = error instanceof Error ? error : new Error(String(error));
+  const name = error?.name ?? error?.cause?.name;
+  const message = (error?.message ?? '').toString().toLowerCase();
 
-  const category = categorizeError(originalError);
-  const message = originalError.message || 'Generation failed';
+  if (typeof status === 'number' && status >= 500) return true;
+  if (name === 'FunctionsFetchError') return true;
+  if (message.includes('failed to fetch')) return true;
+  if (message.includes('network')) return true;
+  if (message.includes('timeout')) return true;
+  return false;
+}
 
-  return createRecipeGenerationError(message, category, {
-    status,
-    cause: originalError,
-  });
+function getRetryDelayMs(attempt: number): number {
+  const baseDelayMs = 400;
+  const maxDelayMs = 2000;
+  const jitterMs = Math.floor(Math.random() * 200);
+  return Math.min(maxDelayMs, baseDelayMs * attempt + jitterMs);
 }
 
 /**
@@ -83,114 +90,137 @@ export async function generateTextViaEdge(
   const payload = buildGeminiTextPayload(prompt);
 
   try {
-    log.info('[Gemini] Calling ai-generate-text Edge Function', {
-      feature,
-      cost,
-      timeoutMs,
-    });
-
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => {
-        reject(
-          createRecipeGenerationError(
-            `Request timed out after ${timeoutMs}ms`,
-            'timeout',
-            { retryable: true }
-          )
-        );
-      }, timeoutMs);
-    });
-
-    const invokePromise = supabase.functions.invoke('ai-generate-text', {
-      body: {
+    // Track API call performance
+    return await startSpan('gemini_api_call', 'http.client', async () => {
+      log.info('[Gemini] Calling ai-generate-text Edge Function', {
         feature,
         cost,
-        payload,
-      },
-    });
-
-    const { data, error } = await Promise.race([invokePromise, timeoutPromise]);
-
-    log.info('[Gemini] Edge function response received', {
-      hasError: !!error,
-      hasData: !!data,
-      dataKeys: data ? Object.keys(data) : null,
-      errorKeys: error ? Object.keys(error) : null
-    });
-
-    if (error) {
-      log.error('[Gemini] Edge function returned error', {
-        error: error.message,
-        context: error.context,
-        status: error.status,
-        statusCode: error.statusCode
-      });
-      throw mapFunctionError(error);
-    }
-
-    log.info('[Gemini] Edge function call successful', {
-      responseSize: JSON.stringify(data).length
-    });
-
-    // If the Edge Function responds with a job payload, poll until completion
-    if (data?.job_id) {
-      log.info('[Gemini] Received job response, polling for result', {
-        jobId: data.job_id,
-        status: data.status,
+        timeoutMs,
       });
 
-      const intervalMs = Math.max(800, Math.min(1500, Math.floor(timeoutMs / 40)));
-      const jobResult = await pollJobStatus(data.job_id, timeoutMs, intervalMs);
-      const text = extractTextFromGemini(jobResult);
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        setTimeout(() => {
+          reject(
+            createRecipeGenerationError(
+              `Request timed out after ${timeoutMs}ms`,
+              'timeout',
+              { retryable: true }
+            )
+          );
+        }, timeoutMs);
+      });
 
+      const maxAttempts = 3;
+      let data: any = null;
+      let error: any = null;
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        const invokePromise = supabase.functions.invoke('ai-generate-text', {
+          body: {
+            feature,
+            cost,
+            payload,
+          },
+        });
+
+        const result = await Promise.race([invokePromise, timeoutPromise]);
+        data = result?.data ?? null;
+        error = result?.error ?? null;
+
+        if (!error) break;
+        if (!isRetryableFunctionError(error) || attempt === maxAttempts) break;
+
+        const delayMs = getRetryDelayMs(attempt);
+        log.warn('[Gemini] Retrying Edge Function call after error', {
+          attempt,
+          delayMs,
+          error: error.message,
+          status: error.status ?? error?.context?.response?.status,
+        });
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+
+      log.info('[Gemini] Edge function response received', {
+        hasError: !!error,
+        hasData: !!data,
+        dataKeys: data ? Object.keys(data) : null,
+        errorKeys: error ? Object.keys(error) : null
+      });
+
+      if (error) {
+        log.error('[Gemini] Edge function returned error', {
+          error: error.message,
+          context: error.context,
+          status: error.status,
+          statusCode: error.statusCode
+        });
+        throw mapFunctionError(error);
+      }
+
+      log.info('[Gemini] Edge function call successful', {
+        responseSize: JSON.stringify(data).length
+      });
+
+      // If the Edge Function responds with a job payload, poll until completion
+      if (data?.job_id) {
+        log.info('[Gemini] Received job response, polling for result', {
+          jobId: data.job_id,
+          status: data.status,
+        });
+
+        const intervalMs = Math.max(800, Math.min(1500, Math.floor(timeoutMs / 40)));
+        const jobResult = await pollJobStatus(data.job_id, timeoutMs, intervalMs);
+        const text = extractTextFromGemini(jobResult);
+
+        if (!text) {
+          log.error('[Gemini] No text extracted from job result', { jobId: data.job_id });
+          throw createRecipeGenerationError(
+            'No text generated from job result',
+            'generation-failed'
+          );
+        }
+
+        log.info('[Gemini] Text extracted successfully from job result', {
+          textLength: text.length
+        });
+
+        return text;
+      }
+
+      // If the response already includes a completed job result, use it directly
+      if (data?.status === 'completed' && data?.result) {
+        log.info('[Gemini] Using completed job result from response', {
+          status: data.status
+        });
+        const text = extractTextFromGemini(data.result);
+        if (!text) {
+          log.error('[Gemini] No text extracted from completed job result', { dataKeys: Object.keys(data) });
+          throw createRecipeGenerationError(
+            'No text generated from completed job result',
+            'generation-failed'
+          );
+        }
+        log.info('[Gemini] Text extracted successfully', {
+          textLength: text.length
+        });
+        return text;
+      }
+
+      const text = extractTextFromGemini(data);
       if (!text) {
-        log.error('[Gemini] No text extracted from job result', { jobId: data.job_id });
+        log.error('[Gemini] No text extracted from response', { data });
         throw createRecipeGenerationError(
-          'No text generated from job result',
+          'No text generated from response',
           'generation-failed'
         );
       }
 
-      log.info('[Gemini] Text extracted successfully from job result', {
-        textLength: text.length
-      });
-
-      return text;
-    }
-
-    // If the response already includes a completed job result, use it directly
-    if (data?.status === 'completed' && data?.result) {
-      log.info('[Gemini] Using completed job result from response', {
-        status: data.status
-      });
-      const text = extractTextFromGemini(data.result);
-      if (!text) {
-        log.error('[Gemini] No text extracted from completed job result', { dataKeys: Object.keys(data) });
-        throw createRecipeGenerationError(
-          'No text generated from completed job result',
-          'generation-failed'
-        );
-      }
       log.info('[Gemini] Text extracted successfully', {
         textLength: text.length
       });
+
       return text;
-    }
-
-    const text = extractTextFromGemini(data);
-    if (!text) {
-      log.error('[Gemini] No text extracted from response', { data });
-      throw createRecipeGenerationError(
-        'No text generated from response',
-        'generation-failed'
-      );
-    }
-
-    log.info('[Gemini] Text extracted successfully', {
-      textLength: text.length
     });
-
-    return text;
   } catch (error) {
     // If it's already a RecipeGenerationError, preserve it
     if (error && typeof error === 'object' && 'code' in error) {

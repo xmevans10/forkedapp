@@ -165,10 +165,13 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: jest.fn(() => ({ top: 0, bottom: 0, left: 0, right: 0 })),
 }));
 
-// Mock expo-superwall
-jest.mock('expo-superwall', () => ({
-  usePlacement: jest.fn(() => ({
-    registerPlacement: jest.fn().mockResolvedValue(undefined),
-  })),
-  SuperwallProvider: jest.fn().mockImplementation(({ children }) => children),
+// Mock react-native-iap
+jest.mock('react-native-iap', () => ({
+  initConnection: jest.fn().mockResolvedValue(undefined),
+  endConnection: jest.fn().mockResolvedValue(undefined),
+  getSubscriptions: jest.fn().mockResolvedValue([]),
+  requestSubscription: jest.fn().mockResolvedValue(undefined),
+  finishTransaction: jest.fn().mockResolvedValue(undefined),
+  purchaseUpdatedListener: jest.fn(() => ({ remove: jest.fn() })),
+  purchaseErrorListener: jest.fn(() => ({ remove: jest.fn() })),
 }));

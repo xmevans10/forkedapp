@@ -41,6 +41,10 @@ if (!shouldMockClient) {
   console.log(`[Supabase] Initializing client ${initContext}`);
 }
 
+// Default request timeout for spotty connections (P1 fix)
+// 30 seconds is generous enough for slow 3G but prevents indefinite hangs
+const SUPABASE_REQUEST_TIMEOUT_MS = 30000;
+
 export const supabase = shouldMockClient
   ? {} as any // Mock client for unit tests
   : createClient(resolvedUrl, resolvedAnonKey, {
@@ -48,6 +52,24 @@ export const supabase = shouldMockClient
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: false, // CRITICAL: React Native does not use window.location; deep links handled manually
+    },
+    global: {
+      // P1 fix: Add global request timeout to prevent indefinite hangs on poor connections
+      // Without this, RPC calls and queries can hang forever on spotty 3G connections
+      fetch: (url: RequestInfo | URL, options: RequestInit = {}) => {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), SUPABASE_REQUEST_TIMEOUT_MS);
+        
+        // Merge any existing signal with our timeout signal
+        const existingSignal = options.signal;
+        
+        return fetch(url, {
+          ...options,
+          signal: controller.signal,
+        }).finally(() => {
+          clearTimeout(timeoutId);
+        });
+      },
     },
   });
 

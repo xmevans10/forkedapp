@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { View } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '@contexts';
@@ -13,7 +14,6 @@ import { useFeedData, useImpressionTracking, useRecipeActions } from '@hooks';
 import { safeArray } from '@utils/validation';
 import { useFocusEffect } from 'expo-router';
 import { logTelemetry } from '@utils/telemetry';
-import { useCallback } from 'react';
 
 export default function FeedScreen() {
   const { colors } = useTheme();
@@ -158,14 +158,16 @@ Keep the same general structure but apply the requested changes.`;
     }
   };
 
+  // Create header component that combines FeedHeader and FeedTabs
+  const headerComponent = (
+    <View>
+      <FeedHeader onSearchPress={() => setIsSearchModalOpen(true)} />
+      <FeedTabs activeTab={activeTab} onTabChange={setActiveTab} />
+    </View>
+  );
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
-      {/* Header */}
-      <FeedHeader onSearchPress={() => setIsSearchModalOpen(true)} />
-
-      {/* Tabs */}
-      <FeedTabs activeTab={activeTab} onTabChange={setActiveTab} />
-
       {/* Feed List */}
       <FeedList
         recipes={feedRecipes}
@@ -187,6 +189,7 @@ Keep the same general structure but apply the requested changes.`;
         refreshing={isLoadingFeed}
         isRecipeLiked={isRecipeLiked}
         isRecipeInCookbook={isRecipeInCookbook}
+        headerComponent={headerComponent}
       />
 
       {/* Fork Modal */}

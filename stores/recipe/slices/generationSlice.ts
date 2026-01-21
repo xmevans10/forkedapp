@@ -180,14 +180,21 @@ export function createGenerationSlice(
           errorStatus = e?.status ?? 500;
         }
 
+        // Get error code if it's a RecipeGenerationError
+        const errorCode = isRecipeGenerationError(error) 
+          ? (error as RecipeGenerationError).code 
+          : undefined;
+
         log.error('Recipe generation failed', {
           errorMessage,
           errorStatus,
+          errorCode,
           error: error instanceof Error ? error : String(error),
         });
 
         // Set specific states for quota/rate limit errors
-        if (errorStatus === 402) {
+        // Check error code FIRST (more specific than status)
+        if (errorCode === 'quota-exceeded') {
           set({
             quotaExceeded: {
               title: 'Upgrade to Premium',
@@ -199,13 +206,25 @@ export function createGenerationSlice(
             generationProgress: 0,
             generationStep: '',
           });
-        } else if (errorStatus === 429) {
+        } else if (errorCode === 'rate-limited' || errorStatus === 429) {
           const retryAfterSeconds = extractRetryAfterSeconds(error);
           set({
             rateLimited: {
               title: 'Rate Limited',
               body: `You're generating too fast. Try again ${retryAfterSeconds ? `in ${Math.ceil(retryAfterSeconds / 60)} minutes` : 'in a minute'}.`,
               retryAfterSeconds,
+            },
+            error: null,
+            isGenerating: false,
+            generationProgress: 0,
+            generationStep: '',
+          });
+        } else if (errorStatus === 402 || errorCode === 'billing-delinquent') {
+          set({
+            quotaExceeded: {
+              title: 'Billing Issue',
+              body: 'Please update your payment method to continue generating recipes.',
+              retryAfterSeconds: undefined,
             },
             error: null,
             isGenerating: false,
@@ -224,13 +243,10 @@ export function createGenerationSlice(
           });
         }
 
-        // Propagate error with status/code so UI can branch on quota/rate-limit/etc
+        // Propagate error with status/code for UI handling
         const errorWithStatus = new Error(errorMessage) as any;
         errorWithStatus.status = errorStatus;
-
-        if (isRecipeGenerationError(error)) {
-          errorWithStatus.code = (error as RecipeGenerationError).code;
-        }
+        errorWithStatus.code = errorCode;
 
         throw errorWithStatus;
       }
@@ -402,14 +418,21 @@ export function createGenerationSlice(
           errorStatus = e?.status ?? 500;
         }
 
+        // Get error code if it's a RecipeGenerationError
+        const errorCode = isRecipeGenerationError(error) 
+          ? (error as RecipeGenerationError).code 
+          : undefined;
+
         log.error('Recipe generation failed', {
           errorMessage,
           errorStatus,
+          errorCode,
           error: error instanceof Error ? error : String(error),
         });
 
         // Set specific states for quota/rate limit errors
-        if (errorStatus === 402) {
+        // Check error code FIRST (more specific than status)
+        if (errorCode === 'quota-exceeded') {
           set({
             quotaExceeded: {
               title: 'Upgrade to Premium',
@@ -422,13 +445,26 @@ export function createGenerationSlice(
             generationProgress: 0,
             generationStep: '',
           });
-        } else if (errorStatus === 429) {
+        } else if (errorCode === 'rate-limited' || errorStatus === 429) {
           const retryAfterSeconds = extractRetryAfterSeconds(error);
           set({
             rateLimited: {
               title: 'Rate Limited',
               body: `You're generating too fast. Try again ${retryAfterSeconds ? `in ${Math.ceil(retryAfterSeconds / 60)} minutes` : 'in a minute'}.`,
               retryAfterSeconds,
+            },
+            error: null,
+            isGenerating: false,
+            originalRecipeId: null, // Clear on error
+            generationProgress: 0,
+            generationStep: '',
+          });
+        } else if (errorStatus === 402 || errorCode === 'billing-delinquent') {
+          set({
+            quotaExceeded: {
+              title: 'Billing Issue',
+              body: 'Please update your payment method to continue generating recipes.',
+              retryAfterSeconds: undefined,
             },
             error: null,
             isGenerating: false,
@@ -449,13 +485,10 @@ export function createGenerationSlice(
           });
         }
 
-        // Propagate error with status for UI handling (402/429)
+        // Propagate error with status/code for UI handling
         const errorWithStatus = new Error(errorMessage) as any;
         errorWithStatus.status = errorStatus;
-
-        if (isRecipeGenerationError(error)) {
-          errorWithStatus.code = (error as RecipeGenerationError).code;
-        }
+        errorWithStatus.code = errorCode;
 
         throw errorWithStatus;
       }

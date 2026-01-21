@@ -6,6 +6,7 @@
 import { Component, ReactNode } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { logTelemetry } from '@utils/telemetry';
+import { captureException } from '@services/sentry';
 
 interface Props {
   children: ReactNode;
@@ -29,6 +30,15 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: any) {
     console.error('[ErrorBoundary]', error, errorInfo);
+    
+    // Report directly to Sentry with context
+    captureException(error, {
+      componentStack: errorInfo.componentStack,
+      errorBoundary: true,
+      errorMessage: error.message,
+    });
+    
+    // Also log to telemetry for analytics
     logTelemetry('app_error_boundary_caught', { 
       error: error.message, 
       stack: error.stack,

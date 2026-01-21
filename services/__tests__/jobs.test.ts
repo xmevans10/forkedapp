@@ -93,6 +93,136 @@ describe('Job Queue Utilities', () => {
         },
       });
     });
+
+    it('should throw structured error for quota exceeded', async () => {
+      const mockError = {
+        message: 'Edge Function returned a non-2xx status code',
+        context: {
+          response: {
+            status: 429,
+            data: {
+              error: 'quota_exceeded',
+              message: 'Daily recipe limit reached. Upgrade to Pro for unlimited access.',
+              context: {
+                tier: 'free',
+                recipes_remaining: 0,
+              },
+            },
+          },
+        },
+      };
+
+      (supabase.functions.invoke as jest.Mock).mockResolvedValue({
+        data: null,
+        error: mockError,
+      });
+
+      await expect(enqueueJob('image', 'Test prompt')).rejects.toThrow();
+      
+      try {
+        await enqueueJob('image', 'Test prompt');
+      } catch (error: any) {
+        expect(error.code).toBe('quota-exceeded');
+        expect(error.status).toBe(429);
+        expect(error.message).toContain('Daily recipe limit reached');
+      }
+    });
+
+    it('should throw structured error for rate limiting', async () => {
+      const mockError = {
+        message: 'Edge Function returned a non-2xx status code',
+        context: {
+          response: {
+            status: 429,
+            data: {
+              error: 'rate_limited',
+              message: 'Too many requests. Please wait a moment and try again.',
+            },
+          },
+        },
+      };
+
+      (supabase.functions.invoke as jest.Mock).mockResolvedValue({
+        data: null,
+        error: mockError,
+      });
+
+      await expect(enqueueJob('image', 'Test prompt')).rejects.toThrow();
+      
+      try {
+        await enqueueJob('image', 'Test prompt');
+      } catch (error: any) {
+        expect(error.code).toBe('rate-limited');
+        expect(error.status).toBe(429);
+        expect(error.message).toContain('Too many requests');
+      }
+    });
+
+    it('should throw structured error for billing delinquent', async () => {
+      const mockError = {
+        message: 'Edge Function returned a non-2xx status code',
+        context: {
+          response: {
+            status: 402,
+            data: {
+              error: 'billing_delinquent',
+              message: 'Your account has a billing issue. Please update your payment method.',
+            },
+          },
+        },
+      };
+
+      (supabase.functions.invoke as jest.Mock).mockResolvedValue({
+        data: null,
+        error: mockError,
+      });
+
+      await expect(enqueueJob('image', 'Test prompt')).rejects.toThrow();
+      
+      try {
+        await enqueueJob('image', 'Test prompt');
+      } catch (error: any) {
+        expect(error.code).toBe('billing-delinquent');
+        expect(error.status).toBe(402);
+        expect(error.message).toContain('billing issue');
+      }
+    });
+
+    it('should handle error without structured response body', async () => {
+      const mockError = {
+        message: 'Network error',
+        status: 500,
+      };
+
+      (supabase.functions.invoke as jest.Mock).mockResolvedValue({
+        data: null,
+        error: mockError,
+      });
+
+      await expect(enqueueJob('image', 'Test prompt')).rejects.toThrow();
+      
+      try {
+        await enqueueJob('image', 'Test prompt');
+      } catch (error: any) {
+        expect(error).toBeDefined();
+        // Error should be mapped to RecipeGenerationError with appropriate category
+        expect(error.code).toBeDefined();
+        expect(error.status).toBe(500);
+        // Message may be transformed by error mapping, so just check it exists
+        expect(error.message).toBeDefined();
+      }
+    });
+
+    it('should throw error when job_id is missing in response', async () => {
+      const mockResponse = {
+        data: {},
+        error: null,
+      };
+
+      (supabase.functions.invoke as jest.Mock).mockResolvedValue(mockResponse);
+
+      await expect(enqueueJob('text', 'Test prompt')).rejects.toThrow('no job ID returned');
+    });
   });
 });
 

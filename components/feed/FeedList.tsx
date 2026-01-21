@@ -6,6 +6,7 @@ import { useTheme } from '@contexts';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { Recipe as RecipeCardRecipe } from '@components/recipe/RecipeCard';
+import type { ReactNode } from 'react';
 
 interface FeedRecipe {
   id: string;
@@ -48,6 +49,7 @@ interface FeedListProps {
   refreshing?: boolean;
   isRecipeLiked: (recipeId: string) => boolean;
   isRecipeInCookbook: (recipeId: string) => boolean;
+  headerComponent?: ReactNode;
 }
 
 export function FeedList({
@@ -67,6 +69,7 @@ export function FeedList({
   refreshing = false,
   isRecipeLiked,
   isRecipeInCookbook,
+  headerComponent,
 }: FeedListProps) {
   const { colors } = useTheme();
   const router = useRouter();
@@ -119,6 +122,7 @@ export function FeedList({
         itemVisiblePercentThreshold: 50,
         minimumViewTime: 500,
       }}
+      ListHeaderComponent={headerComponent}
       refreshControl={
         onRefresh ? (
           <RefreshControl

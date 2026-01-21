@@ -244,3 +244,16 @@ export function invalidateUserInterests(userId: UUID): void {
 export function clearInterestCache(): void {
     interestCache.clear();
 }
+
+/**
+ * Check if user is "cold" (no engagement history)
+ * Used to adjust FYP scoring weights for new/anonymous users
+ */
+export function isUserCold(interests: UserInterests | null): boolean {
+    if (!interests) return true;
+    return (
+        interests.favoriteTags.length === 0 &&
+        interests.favoriteStyles.length === 0 &&
+        interests.engagedCreators.length === 0
+    );
+}

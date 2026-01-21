@@ -2,7 +2,7 @@
 // Utils will be exported here as they are created
 
 // Export validation utilities
-export { validateRecipe, sanitizeRecipe, safeArray, formatIngredientDisplay, toRecipeInsert } from './validation';
+export { validateRecipe, sanitizeRecipe, safeArray, formatIngredientDisplay, toRecipeInsert, fixIncompleteDescription } from './validation';
 
 // Export telemetry utilities
 export { 

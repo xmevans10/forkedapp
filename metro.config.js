@@ -1,8 +1,8 @@
-const { getDefaultConfig } = require('@expo/metro-config');
+const { getSentryExpoConfig } = require('@sentry/react-native/metro');
 const { withNativeWind } = require('nativewind/metro');
 const path = require('path');
 
-const config = getDefaultConfig(__dirname);
+const config = getSentryExpoConfig(__dirname);
 
 // Add path aliases
 config.resolver.alias = {
@@ -19,4 +19,3 @@ config.resolver.alias = {
 };
 
 module.exports = withNativeWind(config, { input: './global.css' });
-

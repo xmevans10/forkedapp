@@ -4,32 +4,25 @@ import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { usePlacement } from 'expo-superwall';
 import { useAuthStore } from '@stores/authStore';
 import { useState } from 'react';
-import { SUPERWALL_PLACEMENTS } from '@constants/paywall';
-import { FEATURES } from '@constants/config';
+import { useDevAccess } from '@hooks';
+import * as Sentry from '@sentry/react-native';
 
 export default function SettingsIndexScreen() {
   const { colors } = useTheme();
-  const { isPro } = useAuthStore();
-  const { registerPlacement } = usePlacement();
-  const [upgradeLoading, setUpgradeLoading] = useState(false);
+  const { isPro, signOut } = useAuthStore();
+  const hasDevAccess = useDevAccess();
+  // #region agent log
+  fetch('http://127.0.0.1:7242/ingest/948a9f04-83c4-43db-9c9c-43af6ca6fb87',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'settings/index.tsx:16',message:'Settings screen render',data:{hasDevAccess},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'D'})}).catch(()=>{});
+  // #endregion
 
   const handleBack = () => {
     router.back();
   };
 
-  const handleUpgradePress = async () => {
-    try {
-      setUpgradeLoading(true);
-      await registerPlacement({ placement: SUPERWALL_PLACEMENTS.UPGRADE_PRO });
-    } catch (error) {
-      console.error('[Settings] Failed to show upgrade paywall:', error);
-      Alert.alert('Upgrade unavailable', 'Unable to open the paywall right now. Please try again later.');
-    } finally {
-      setUpgradeLoading(false);
-    }
+  const handleUpgradePress = () => {
+    router.push('/paywall');
   };
 
   return (
@@ -57,19 +50,14 @@ export default function SettingsIndexScreen() {
                 <TouchableOpacity
                   style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.brandPrimaryLight, borderRadius: 8, marginBottom: 12 }}
                   onPress={handleUpgradePress}
-                  disabled={upgradeLoading}
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                     <Ionicons name="star" size={20} color={colors.brandPrimaryDark} style={{ marginRight: 12 }} />
                     <Text size="sm" weight="bold" style={{ color: colors.brandPrimaryDark }}>
-                      {upgradeLoading ? 'opening paywall…' : 'upgrade to pro'}
+                      upgrade to pro
                     </Text>
                   </View>
-                  {upgradeLoading ? (
-                    <ActivityIndicator size="small" color={colors.brandPrimaryDark} />
-                  ) : (
-                    <Ionicons name="chevron-forward" size={16} color={colors.brandPrimaryDark} />
-                  )}
+                  <Ionicons name="chevron-forward" size={16} color={colors.brandPrimaryDark} />
                 </TouchableOpacity>
               </>
             )}
@@ -168,6 +156,26 @@ export default function SettingsIndexScreen() {
               <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
             </TouchableOpacity>
 
+            {/* Sign Out */}
+            <TouchableOpacity
+              style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.backgroundSecondary, borderRadius: 8, marginBottom: 12 }}
+              onPress={() => {
+                Alert.alert(
+                  'Sign Out',
+                  'Are you sure you want to sign out?',
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Sign Out', style: 'destructive', onPress: signOut }
+                  ]
+                );
+              }}
+            >
+              <Ionicons name="log-out-outline" size={20} color={colors.error} style={{ marginRight: 12 }} />
+              <Text size="sm" weight="bold" style={{ color: colors.error }}>
+                sign out
+              </Text>
+            </TouchableOpacity>
+
             {/* Support Section */}
             <Text size="sm" weight="bold" style={{ color: colors.textSecondary, marginBottom: 8, marginTop: 16, textTransform: 'uppercase' }}>
               support
@@ -202,7 +210,12 @@ export default function SettingsIndexScreen() {
             </TouchableOpacity>
 
             {/* Dev-Only Settings */}
-            {FEATURES.ENABLE_DEV_SETTINGS && (
+            {(() => {
+              // #region agent log
+              fetch('http://127.0.0.1:7242/ingest/948a9f04-83c4-43db-9c9c-43af6ca6fb87',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'settings/index.tsx:210',message:'Dev section render check',data:{hasDevAccess},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'E'})}).catch(()=>{});
+              // #endregion
+              return hasDevAccess;
+            })() && (
               <>
                 {/* Test Onboarding (Dev Only) */}
                 <TouchableOpacity
@@ -256,6 +269,50 @@ export default function SettingsIndexScreen() {
                     <Ionicons name="bug-outline" size={20} color={colors.text} style={{ marginRight: 12 }} />
                     <Text size="sm" weight="bold" style={{ color: colors.text }}>
                       test migration
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+                </TouchableOpacity>
+
+                {/* Sentry Test Buttons (Dev Only) */}
+                <Text size="xs" weight="bold" style={{ color: colors.textSecondary, marginBottom: 8, marginTop: 8, textTransform: 'uppercase' }}>
+                  sentry debugging
+                </Text>
+
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.backgroundSecondary, borderRadius: 8, marginBottom: 12 }}
+                  onPress={() => {
+                    console.log('[Settings] Triggering Sentry JS error...');
+                    throw new Error('Sentry Test JS Error: ' + new Date().toISOString());
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Ionicons name="warning-outline" size={20} color={colors.brandPrimaryDark} style={{ marginRight: 12 }} />
+                    <Text size="sm" weight="bold" style={{ color: colors.text }}>
+                      trigger js error
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.backgroundSecondary, borderRadius: 8, marginBottom: 12 }}
+                  onPress={() => {
+                    console.log('[Settings] Triggering Sentry Native Crash...');
+                    Alert.alert(
+                      'Native Crash',
+                      'This will crash the app immediately. Native crashes only work on physical devices/emulators with native builds (not Expo Go).',
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Crash', style: 'destructive', onPress: () => Sentry.nativeCrash() }
+                      ]
+                    );
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Ionicons name="flash-outline" size={20} color="#FF3B30" style={{ marginRight: 12 }} />
+                    <Text size="sm" weight="bold" style={{ color: colors.text }}>
+                      trigger native crash
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
@@ -324,6 +381,29 @@ export default function SettingsIndexScreen() {
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+                </TouchableOpacity>
+
+                {/* Test Paywall (Dev Only) */}
+                {(() => {
+                  // #region agent log
+                  fetch('http://127.0.0.1:7242/ingest/948a9f04-83c4-43db-9c9c-43af6ca6fb87',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'settings/index.tsx:379',message:'Test paywall button render',data:{hasDevAccess},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'E'})}).catch(()=>{});
+                  // #endregion
+                  return null;
+                })()}
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.backgroundSecondary, borderRadius: 8, marginBottom: 20 }}
+                  onPress={() => {
+                    console.log('[Settings] Navigating to paywall for testing...');
+                    router.push('/paywall');
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Ionicons name="card-outline" size={20} color={colors.accentPrimary} style={{ marginRight: 12 }} />
+                    <Text size="sm" weight="bold" style={{ color: colors.accentPrimary }}>
+                      test paywall
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.accentPrimary} />
                 </TouchableOpacity>
               </>
             )}

@@ -16,9 +16,9 @@ export function FeedHeader({ onSearchPress }: FeedHeaderProps) {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        paddingHorizontal: 12,
-        paddingTop: 0,
-        paddingBottom: 0,
+        paddingHorizontal: 9,
+        paddingTop: 6,
+        paddingBottom: 6,
         position: 'relative',
       }}
     >
@@ -27,13 +27,13 @@ export function FeedHeader({ onSearchPress }: FeedHeaderProps) {
       <TouchableOpacity
         onPress={onSearchPress}
         style={{
-          padding: 8,
+          padding: 6,
           position: 'absolute',
-          right: 12,
+          right: 9,
         }}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
       >
-        <Ionicons name="search" size={24} color={colors.text} />
+        <Ionicons name="search" size={18} color={colors.text} />
       </TouchableOpacity>
     </View>
   );

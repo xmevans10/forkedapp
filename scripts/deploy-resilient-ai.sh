@@ -80,6 +80,7 @@ FUNCTIONS=(
     "get-generation-job-status"
     "process-generation-jobs"
     "ai-generate-text"
+    "ai-generate-image"
 )
 
 for func in "${FUNCTIONS[@]}"; do

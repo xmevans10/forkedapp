@@ -23,6 +23,7 @@ import {
   clearSessionStorage,
 } from './secureStorage';
 import { log, logSafeUserId } from '@lib/logger';
+import { captureException } from '@services/sentry';
 
 // Initialize WebBrowser for OAuth
 WebBrowser.maybeCompleteAuthSession();
@@ -94,8 +95,10 @@ export async function signInWithGoogle(): Promise<{ error: Error | null }> {
         skipBrowserRedirect: true,
         queryParams: {
           // Customize the app name shown in Google's OAuth consent screen
-          // Note: The app name is primarily controlled in Supabase Dashboard > Authentication > Providers > Google
-          // This parameter helps ensure consistent branding
+          // Note: The app name shown in the consent screen ("sign in to Forked") is controlled by:
+          // 1. Google Cloud Console > OAuth consent screen > Application name (should be set to "Forked")
+          // 2. Supabase Dashboard > Authentication > Providers > Google (manages the OAuth client)
+          // The Google OAuth client used by Supabase must have its consent screen configured in Google Cloud Console
           prompt: 'select_account',
         },
       },
@@ -169,10 +172,30 @@ export async function signInWithGoogle(): Promise<{ error: Error | null }> {
       return { error: null };
     } catch (error: any) {
       log.error('google_oauth_exception', { code: error.name });
+      
+      // Report to Sentry with context
+      if (error instanceof Error) {
+        captureException(error, {
+          authFlow: 'google_oauth',
+          operation: 'signInWithGoogle',
+          errorCode: error.name,
+        });
+      }
+      
       return { error: error as Error };
     }
   } catch (error: any) {
     log.error('google_oauth_exception', { code: error.name });
+    
+    // Report to Sentry with context
+    if (error instanceof Error) {
+      captureException(error, {
+        authFlow: 'google_oauth',
+        operation: 'signInWithGoogle',
+        errorCode: error.name,
+      });
+    }
+    
     return { error: error as Error };
   }
 }
@@ -240,6 +263,16 @@ export async function createSessionFromUrl(url: string): Promise<Session | null>
     return null;
   } catch (err: any) {
     log.error('oauth_session_creation_failed', { code: err?.name });
+    
+    // Report to Sentry with context
+    if (err instanceof Error) {
+      captureException(err, {
+        authFlow: 'oauth',
+        operation: 'createSessionFromUrl',
+        errorCode: err.name,
+      });
+    }
+    
     throw err;
   }
 }
@@ -584,6 +617,58 @@ export const verifyOTP = async (email: string, token: string): Promise<AuthRespo
   }
 };
 
+// ============================================================================
+// REAUTHENTICATION (2FA for sensitive actions)
+// ============================================================================
+
+/**
+ * Request reauthentication via email OTP
+ * Triggers Supabase to send a 6-digit code to the user's email
+ * Used before sensitive actions like password change or account deletion
+ */
+export const requestReauthentication = async (): Promise<{ error: Error | null }> => {
+  try {
+    const { error } = await supabase.auth.reauthenticate();
+
+    if (error) {
+      console.error('Reauthentication request error:', error);
+      return { error };
+    }
+
+    return { error: null };
+  } catch (error) {
+    console.error('Request reauthentication error:', error);
+    return { error: error as Error };
+  }
+};
+
+/**
+ * Verify reauthentication OTP code
+ * Returns success if the code is valid
+ */
+export const verifyReauthentication = async (token: string): Promise<{ error: Error | null }> => {
+  try {
+    const { data: { user }, error } = await supabase.auth.verifyOtp({
+      type: 'email',
+      token,
+    });
+
+    if (error) {
+      console.error('Reauthentication verification error:', error);
+      return { error };
+    }
+
+    if (!user) {
+      return { error: new Error('Reauthentication failed') };
+    }
+
+    return { error: null };
+  } catch (error) {
+    console.error('Verify reauthentication error:', error);
+    return { error: error as Error };
+  }
+};
+
 export const deleteAccount = async (userId: string): Promise<{ error: Error | null }> => {
   try {
     const { error: profileError } = await supabase
@@ -828,6 +913,16 @@ export async function handleOAuthCallback(url: string): Promise<AuthResponse> {
     return { user: userData, error: null };
   } catch (error) {
     log.error('oauth_callback_exception', { code: (error as any)?.name });
+    
+    // Report to Sentry with context
+    if (error instanceof Error) {
+      captureException(error, {
+        authFlow: 'oauth',
+        operation: 'handleOAuthCallback',
+        errorCode: (error as any)?.name,
+      });
+    }
+    
     return { user: null, error: error as Error };
   }
 }
