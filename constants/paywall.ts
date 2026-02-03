@@ -1,9 +1,9 @@
 /**
- * In-app purchase product identifiers
- * These must match your App Store Connect configuration
+ * Superwall placement identifiers used across the app.
+ * Keeping the strings centralized prevents stale or mismatched placement IDs.
  */
-export const IAP_PRODUCT_IDS = {
-  PRO_MONTHLY: 'XPKMJBQNRWTEAFVSLZGYHUIOCD',
+export const SUPERWALL_PLACEMENTS = {
+  UPGRADE_PRO: 'upgrade_pro',
 } as const;
 
-export type IAPProductId = typeof IAP_PRODUCT_IDS[keyof typeof IAP_PRODUCT_IDS];
+export type SuperwallPlacement = typeof SUPERWALL_PLACEMENTS[keyof typeof SUPERWALL_PLACEMENTS];

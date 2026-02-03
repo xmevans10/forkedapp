@@ -108,6 +108,3 @@ COMMENT ON FUNCTION trigger_process_generation_job IS 'Triggers the process-gene
 
 
 
-
-
-

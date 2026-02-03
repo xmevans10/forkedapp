@@ -9,9 +9,6 @@ import { useAuthStore } from '@stores/authStore';
 import { logTelemetry } from '@utils/telemetry';
 import { log } from '../lib/logger';
 
-const GENERATION_CONTEXT_RPC = 'get_user_generation_context';
-const RECIPE_GENERATION_COST = 1;
-
 export interface UsageData {
   tier: string;
   periodStart?: string;
@@ -35,27 +32,23 @@ export async function checkRecipeQuota(userId: string): Promise<{
   canGenerate: boolean;
   remainingRecipes?: number;
   quotaResetTime?: number;
-  reason?: 'quota_available' | 'quota_exceeded' | 'billing_delinquent' | 'user_banned' | 'hard_cap_exceeded' | 'service_unavailable' | 'rate_limited';
+  reason?: 'quota_available' | 'quota_exceeded' | 'billing_delinquent' | 'user_banned' | 'hard_cap_exceeded' | 'service_unavailable';
   billingStatus?: string;
   isOverQuota?: boolean;
 }> {
   log.info('[UserQuota] checkRecipeQuota called', { userId });
 
   try {
+    // Use server-side RPC for authoritative quota check (all users)
     const { data: quotaData, error: quotaError } = await supabase.rpc(
-      GENERATION_CONTEXT_RPC,
+      'can_user_generate_recipe',
       {
         p_user_id: userId,
-        p_feature: 'recipe_package',
-        p_cost: RECIPE_GENERATION_COST,
       }
     );
 
     if (quotaError) {
-      log.error('[UserQuota] Generation context RPC failed - denying generation for security', {
-        error: quotaError.message,
-        code: quotaError.code,
-      });
+      log.error('[UserQuota] RPC quota check failed - denying generation for security', { error: quotaError.message });
       // Fail closed: deny generation if database check fails (secure)
       return {
         canGenerate: false,
@@ -63,44 +56,50 @@ export async function checkRecipeQuota(userId: string): Promise<{
       };
     }
 
-    if (!quotaData || (Array.isArray(quotaData) && quotaData.length === 0)) {
-      log.error('[UserQuota] No generation context returned from RPC - denying generation for security');
+    if (!quotaData || quotaData.length === 0) {
+      log.error('[UserQuota] No quota data returned from RPC - denying generation for security');
       return {
         canGenerate: false,
         reason: 'service_unavailable',
       };
     }
 
-    const context = Array.isArray(quotaData) ? quotaData[0] : quotaData;
-    const allowed = Boolean(context.allowed);
-    const billingStatus = typeof context.billing_status === 'string' ? context.billing_status : undefined;
-    const remainingBefore =
-      typeof context.recipes_remaining === 'number' ? Math.max(0, context.recipes_remaining) : undefined;
-    const remainingAfterRequest =
-      allowed && typeof remainingBefore === 'number'
-        ? Math.max(0, remainingBefore - RECIPE_GENERATION_COST)
-        : remainingBefore;
-    const quotaResetTime = context.period_end ? new Date(context.period_end as string).getTime() : undefined;
-    const rawReason = typeof context.reason === 'string' ? context.reason : undefined;
-    const normalizedReason = allowed ? 'quota_available' : normalizeBlockReason(rawReason);
+    const result = quotaData[0];
+    const allowed = result.allowed as boolean;
+    const reason = result.reason as string;
+    const recipesUsed = result.recipes_used as number;
+    const recipesQuota = result.recipes_quota as number;
+    const billingStatus = result.billing_status as string;
+    const isOverQuota = result.is_over_quota as boolean;
 
     log.info('[UserQuota] Quota check result', {
       allowed,
-      rawReason,
-      normalizedReason,
+      reason,
+      recipesUsed,
+      recipesQuota,
       billingStatus,
-      recipesRemainingBefore: remainingBefore,
-      recipesRemainingAfterRequest: remainingAfterRequest,
+      isOverQuota,
     });
 
-    return {
-      canGenerate: allowed,
-      remainingRecipes: remainingAfterRequest,
-      quotaResetTime,
-      reason: normalizedReason,
-      billingStatus,
-      isOverQuota: Boolean(context.is_over_quota),
-    };
+    if (allowed) {
+      const remaining = Math.max(0, recipesQuota - recipesUsed - 1); // -1 for next generation
+      return {
+        canGenerate: true,
+        remainingRecipes: remaining,
+        reason: 'quota_available',
+        billingStatus,
+        isOverQuota: false,
+      };
+    } else {
+      // Quota exceeded or other block reason
+      return {
+        canGenerate: false,
+        remainingRecipes: 0,
+        reason: reason as any,
+        billingStatus,
+        isOverQuota: true,
+      };
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     log.error('[UserQuota] Unexpected error during quota check - denying generation for security', { error: message });
@@ -123,57 +122,210 @@ export async function recordRecipeGeneration(userId: string): Promise<void> {
   });
 }
 
-function normalizeBlockReason(
-  rawReason?: string | null
-): 'quota_exceeded' | 'billing_delinquent' | 'user_banned' | 'hard_cap_exceeded' | 'service_unavailable' | 'rate_limited' {
-  if (!rawReason) {
-    return 'quota_exceeded';
-  }
-
-  const normalized = rawReason.toLowerCase();
-  switch (normalized) {
-    case 'billing_delinquent':
-      return 'billing_delinquent';
-    case 'user_banned':
-      return 'user_banned';
-    case 'hard_cap_exceeded':
-      return 'hard_cap_exceeded';
-    case 'rate_limited':
-      return 'rate_limited';
-    case 'service_unavailable':
-    case 'service_unavailable_error':
-      return 'service_unavailable';
-    case 'quota_exceeded':
-    default:
-      return 'quota_exceeded';
-  }
-}
-
 /**
- * @deprecated - Server-side RPCs mutate entitlements. This stub logs unexpected usage.
+ * Unlock premium quotas for Pro users
+ * Updates user entitlements to reflect premium status and increased limits
  */
 export async function unlockPremiumQuota(userId: string): Promise<void> {
-  // Server-side RPCs now handle subscription mutations. Keep this stub to flag unexpected usage.
-  log.warn('[UserQuota] unlockPremiumQuota is deprecated — entitlements are mutated server-side.', {
-    userId,
-    serverRpc: 'sync_superwall_subscription_status',
-  });
-  logTelemetry('premium_quota_unlock_deprecated_call', {
-    user_id: userId,
-  });
+  log.info('[UserQuota] unlockPremiumQuota called', { userId });
+
+  try {
+    // Get current user entitlements
+    const { data: existingEntitlement, error: fetchError } = await supabase
+      .from('user_entitlements')
+      .select('*')
+      .eq('user_id', userId)
+      .single();
+
+    if (fetchError && fetchError.code !== 'PGRST116') { // PGRST116 = no rows
+      log.error('[UserQuota] Failed to fetch existing entitlement', {
+        error: fetchError.message,
+        userId,
+      });
+      throw new Error(`Failed to fetch user entitlement: ${fetchError.message}`);
+    }
+
+    const currentTier = existingEntitlement?.tier || 'free';
+    const isAlreadyPremium = currentTier === 'pro';
+
+    if (isAlreadyPremium) {
+      log.info('[UserQuota] User already has premium tier', {
+        userId,
+        currentTier,
+      });
+      return;
+    }
+
+    // For new unified quota model, entitlements are managed server-side
+    // This function now just ensures the user has premium entitlements
+    // The actual quota limits are enforced by the database RPCs
+    const newTier = 'pro';
+
+    const updateData = {
+      tier: newTier,
+      recipes_quota: 999999, // Pro gets unlimited recipes
+      images_quota: 999999, // Pro gets unlimited images
+      unlimited_images: true, // Pro gets unlimited images
+      subscription_status: 'active',
+      billing_status: 'active',
+      cancel_at_period_end: false,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (existingEntitlement) {
+      // Update existing record
+      const { error } = await supabase
+        .from('user_entitlements')
+        .update(updateData)
+        .eq('user_id', userId)
+        .select();
+
+      if (error) {
+        log.error('[UserQuota] Failed to update entitlement', {
+          error: error.message,
+          userId,
+        });
+        throw new Error(`Failed to update premium quota: ${error.message}`);
+      }
+    } else {
+      // Create new record
+      const { error } = await supabase
+        .from('user_entitlements')
+        .insert({
+          user_id: userId,
+          ...updateData,
+          current_period_start: new Date().toISOString(),
+          current_period_end: null,
+        })
+        .select();
+
+      if (error) {
+        log.error('[UserQuota] Failed to create entitlement', {
+          error: error.message,
+          userId,
+        });
+        throw new Error(`Failed to create premium quota: ${error.message}`);
+      }
+    }
+
+    log.info('[UserQuota] Successfully unlocked premium quota', {
+      userId,
+      oldTier: currentTier,
+      newTier,
+      recipesQuota: 999999,
+      unlimitedImages: true,
+    });
+
+    logTelemetry('premium_quota_unlocked', {
+      user_id: userId,
+      old_tier: currentTier,
+      new_tier: newTier,
+      recipes_quota: 999999,
+      unlimited_images: true,
+    });
+
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log.error('[UserQuota] unlockPremiumQuota failed', {
+      error: message,
+      userId,
+    });
+
+    logTelemetry('premium_quota_unlock_failed', {
+      user_id: userId,
+      error: message,
+    });
+
+    // Re-throw to let caller handle
+    throw error;
+  }
 }
 
 /**
- * @deprecated - Server-side RPCs mutate entitlements. This stub logs unexpected usage.
+ * Revert a user back to the free tier quotas and reset billing metadata.
  */
 export async function revertToFreeQuota(userId: string): Promise<void> {
-  log.warn('[UserQuota] revertToFreeQuota is deprecated — entitlements are mutated server-side.', {
-    userId,
-    serverRpc: 'sync_superwall_subscription_status',
-  });
-  logTelemetry('premium_quota_downgrade_deprecated_call', {
-    user_id: userId,
-  });
+  log.info('[UserQuota] revertToFreeQuota called', { userId });
+
+  try {
+    const { data: existingEntitlement, error: fetchError } = await supabase
+      .from('user_entitlements')
+      .select('*')
+      .eq('user_id', userId)
+      .single();
+
+    if (fetchError && fetchError.code !== 'PGRST116') {
+      log.error('[UserQuota] Failed to fetch entitlement before downgrade', {
+        error: fetchError.message,
+        userId,
+      });
+      throw new Error(`Failed to fetch user entitlement: ${fetchError.message}`);
+    }
+
+    const resetData = {
+      tier: 'free',
+      recipes_quota: 3,
+      images_quota: 3,
+      unlimited_images: false,
+      subscription_status: 'inactive',
+      billing_status: null,
+      cancel_at_period_end: false,
+      subscription_id: null,
+      current_period_end: null,
+      current_period_start: existingEntitlement?.current_period_start || null,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (existingEntitlement) {
+      const { error } = await supabase
+        .from('user_entitlements')
+        .update(resetData)
+        .eq('user_id', userId)
+        .select();
+
+      if (error) {
+        log.error('[UserQuota] Failed to downgrade entitlement', {
+          error: error.message,
+          userId,
+        });
+        throw new Error(`Failed to downgrade entitlement: ${error.message}`);
+      }
+    } else {
+      const { error } = await supabase
+        .from('user_entitlements')
+        .insert({
+          user_id: userId,
+          ...resetData,
+        })
+        .select();
+
+      if (error) {
+        log.error('[UserQuota] Failed to insert free entitlement', {
+          error: error.message,
+          userId,
+        });
+        throw new Error(`Failed to insert free entitlement: ${error.message}`);
+      }
+    }
+
+    logTelemetry('premium_quota_downgraded', {
+      user_id: userId,
+      new_tier: 'free',
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log.error('[UserQuota] revertToFreeQuota failed', {
+      error: message,
+      userId,
+    });
+
+    logTelemetry('premium_quota_downgrade_failed', {
+      user_id: userId,
+      error: message,
+    });
+
+    throw error;
+  }
 }
 
 /**
@@ -188,27 +340,21 @@ export async function getQuotaDisplayInfo(userId: string): Promise<{
 }> {
   try {
     const { data: quotaData, error: quotaError } = await supabase.rpc(
-      GENERATION_CONTEXT_RPC,
+      'can_user_generate_recipe',
       {
         p_user_id: userId,
-        p_feature: 'recipe_package',
-        p_cost: 1,
       }
     );
 
-    if (quotaError || !quotaData || (Array.isArray(quotaData) && quotaData.length === 0)) {
-      log.error('[UserQuota] Error getting quota display info', {
-        error: quotaError?.message,
-        code: quotaError?.code,
-      });
+    if (quotaError || !quotaData || quotaData.length === 0) {
+      log.error('[UserQuota] Error getting quota display info', { error: quotaError });
       return { isPro: false };
     }
 
-    const result = Array.isArray(quotaData) ? quotaData[0] : quotaData;
-    const remaining =
-      typeof result.recipes_remaining === 'number' ? Math.max(0, result.recipes_remaining) : undefined;
-    const recipesQuota =
-      typeof result.recipes_quota === 'number' ? Math.max(0, result.recipes_quota) : undefined;
+    const result = quotaData[0];
+    const recipesUsed = result.recipes_used as number;
+    const recipesQuota = result.recipes_quota as number;
+    const remaining = Math.max(0, recipesQuota - recipesUsed);
 
     // Check if pro from auth store
     const { isPro } = useAuthStore.getState();
@@ -217,7 +363,6 @@ export async function getQuotaDisplayInfo(userId: string): Promise<{
       isPro,
       recipesRemaining: remaining,
       totalLimit: recipesQuota,
-      nextResetTime: result.period_end ? new Date(result.period_end as string).getTime() : undefined,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

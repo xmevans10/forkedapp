@@ -10,12 +10,7 @@ import { generateStyleBasedImagePrompt } from './flux/prompts';
 import { sanitizeInput, containsPromptInjection } from '@utils';
 import { log } from '../lib/logger';
 import { pollJobStatus, enqueueJob } from './jobs';
-import { startSpan } from '@services/sentry';
-import {
-  getUserFriendlyMessage,
-  isRecipeGenerationError,
-  type RecipeGenerationError,
-} from '../lib/errors/recipe-generation';
+import { mapFunctionError } from '../lib/errors/recipe-generation';
 
 interface FluxRequest {
   prompt: string;
@@ -162,59 +157,38 @@ export async function generateFluxImage(
       ...options,
     };
 
-    // Track Flux API call performance
-    return await startSpan('flux_api_call', 'http.client', async () => {
-      log.info('[Flux] Enqueueing image generation job', {
-        promptLength: sanitizedPrompt.length,
-      });
-
-      // Enqueue job with provider info
-      const jobId = await enqueueImageJob(sanitizedPrompt, {
-        provider: 'flux',
-        ...payload,
-      });
-
-      // Poll for job completion
-      const result = await pollJobStatus(jobId, 60000, 1500);
-
-      // Extract image URL from job result
-      const imageUrl = result?.imageUrl || result?.publicUrl;
-      if (!imageUrl) {
-        return {
-          success: false,
-          error: 'No image URL in job result',
-        };
-      }
-
-      return {
-        success: true,
-        imageUrl,
-      };
+    log.info('[Flux] Enqueueing image generation job', {
+      promptLength: sanitizedPrompt.length,
     });
-  } catch (error) {
-    // Extract user-friendly error message
-    let errorMessage: string;
-    
-    if (isRecipeGenerationError(error)) {
-      // Use structured error message for RecipeGenerationError
-      errorMessage = getUserFriendlyMessage(
-        error.code as any,
-        error.message
-      );
-      log.error('[Flux] Error generating image', {
-        error: errorMessage,
-        code: error.code,
-        status: error.status,
-      });
-    } else {
-      // Fallback for other error types
-      errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-      log.error('[Flux] Error generating image', { error: errorMessage });
+
+    // Enqueue job with provider info
+    const jobId = await enqueueImageJob(sanitizedPrompt, {
+      provider: 'flux',
+      ...payload,
+    });
+
+    // Poll for job completion
+    const result = await pollJobStatus(jobId);
+
+    // Extract image URL from job result
+    const imageUrl = result?.imageUrl || result?.publicUrl;
+    if (!imageUrl) {
+      return {
+        success: false,
+        error: 'No image URL in job result',
+      };
     }
-    
+
+    return {
+      success: true,
+      imageUrl,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error occurred';
+    log.error('[Flux] Error generating image', { error: message });
     return {
       success: false,
-      error: errorMessage,
+      error: message,
     };
   }
 }

@@ -8,16 +8,13 @@ import { router } from 'expo-router';
 import { useState, useEffect, useCallback } from 'react';
 import { syncSubscriptionStatus, getUserEntitlement, type UserEntitlementRecord } from '@services/subscriptionState';
 import * as Linking from 'expo-linking';
-import { useSubscriptionStore } from '@stores/subscriptionStore';
 
 export default function SubscriptionSettingsScreen() {
   const { colors } = useTheme();
   const { user } = useAuthStore();
-  const { restorePurchases } = useSubscriptionStore();
   const [entitlement, setEntitlement] = useState<UserEntitlementRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [restoring, setRestoring] = useState(false);
 
   const handleBack = () => {
     router.back();
@@ -69,29 +66,6 @@ export default function SubscriptionSettingsScreen() {
     } catch (error) {
       console.error('Error opening App Store subscriptions:', error);
       Alert.alert('Error', 'Failed to open the App Store subscriptions page. Please try again.');
-    }
-  };
-
-  const handleRestorePurchases = async () => {
-    if (!user?.id) return;
-    if (restoring) return;
-
-    setRestoring(true);
-    try {
-      const restored = await restorePurchases();
-      await syncSubscriptionStatus(user.id);
-      await fetchSubscriptionDetails();
-
-      if (restored) {
-        Alert.alert('Restored', 'Your purchases were restored successfully.');
-      } else {
-        Alert.alert('No Purchases', 'No active purchases were found to restore.');
-      }
-    } catch (error) {
-      console.error('Error restoring purchases:', error);
-      Alert.alert('Error', 'Failed to restore purchases. Please try again.');
-    } finally {
-      setRestoring(false);
     }
   };
 
@@ -231,27 +205,6 @@ export default function SubscriptionSettingsScreen() {
                 <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
               </TouchableOpacity>
             )}
-
-            <TouchableOpacity
-              style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.backgroundSecondary, borderRadius: 8, marginBottom: 12 }}
-              onPress={handleRestorePurchases}
-              disabled={restoring}
-            >
-              <Ionicons name="refresh-circle" size={20} color={colors.text} style={{ marginRight: 12 }} />
-              <View style={{ flex: 1 }}>
-                <Text size="sm" weight="bold" style={{ color: colors.text }}>
-                  Restore Purchases
-                </Text>
-                <Text size="xs" style={{ color: colors.textSecondary, marginTop: 2 }}>
-                  Restore your App Store subscription on this device
-                </Text>
-              </View>
-              {restoring ? (
-                <ActivityIndicator size="small" color={colors.primary} />
-              ) : (
-                <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
-              )}
-            </TouchableOpacity>
 
             <TouchableOpacity
               style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.backgroundSecondary, borderRadius: 8, marginBottom: 20 }}

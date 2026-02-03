@@ -53,14 +53,6 @@ export function initSentry(dsn?: string) {
     return;
   }
 
-  const appVersion = Constants.expoConfig?.version || '1.0.0';
-  const appSlug = Constants.expoConfig?.slug;
-  const buildNumber =
-    Constants.expoConfig?.ios?.buildNumber ||
-    Constants.expoConfig?.android?.versionCode?.toString() ||
-    '1';
-  const releaseName = appSlug ? `${appSlug}@${appVersion}` : appVersion;
-
   Sentry.init({
     dsn: SENTRY_DSN,
 
@@ -71,7 +63,7 @@ export function initSentry(dsn?: string) {
     sessionTrackingIntervalMillis: 10000,
 
     // Enable performance monitoring
-    tracesSampleRate: __DEV__ ? 1.0 : 0.1, // 10% in production, 100% in development
+    tracesSampleRate: 1.0, // 100% of transactions for development (reduce in production)
 
     // Capture 100% of errors
     sampleRate: 1.0,
@@ -82,17 +74,19 @@ export function initSentry(dsn?: string) {
     // Enable app hang tracking
     enableAppHangTracking: true,
 
-    // Debug mode (disabled to reduce console noise - tracing still works)
-    debug: false,
+    // Debug mode (disable in production)
+    debug: __DEV__,
 
     // Environment
     environment: __DEV__ ? 'development' : 'production',
 
-    // Release version (aligned with Sentry releases)
-    release: releaseName,
+    // Release version
+    release: Constants.expoConfig?.version || '1.0.0',
 
     // Dist (build number)
-    dist: buildNumber,
+    dist: Constants.expoConfig?.ios?.buildNumber ||
+      Constants.expoConfig?.android?.versionCode?.toString() ||
+      '1',
 
 
     // Before send hook (filter/modify events)
@@ -162,23 +156,10 @@ export function captureMessage(message: string, level: 'info' | 'warning' | 'err
 }
 
 /**
- * Start a performance span for async operations
- * Usage: await startSpan('recipe_generation', 'ai.generate', async () => { ... });
+ * Start a performance span
  */
-export async function startSpan<T>(
-  name: string,
-  op: string,
-  callback: () => Promise<T>
-): Promise<T> {
-  return Sentry.startSpan({ name, op }, callback);
-}
-
-/**
- * Start a performance span for sync operations
- * Usage: startSpanSync('parse_json', 'json.parse', () => { ... });
- */
-export function startSpanSync<T>(name: string, op: string, callback: () => T): T {
-  return Sentry.startSpan({ name, op }, callback);
+export function startSpan(name: string, op: string) {
+  return Sentry.startSpan({ name, op }, () => { });
 }
 
 export default Sentry;

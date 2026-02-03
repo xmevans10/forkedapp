@@ -22,6 +22,3 @@ COMMENT ON COLUMN user_entitlements.recipes_quota IS 'Number of recipes allowed 
 
 
 
-
-
-

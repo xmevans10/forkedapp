@@ -10,6 +10,3 @@ COMMENT ON COLUMN recipes.fork_user_input IS 'Stores the user''s original fork i
 
 
 
-
-
-

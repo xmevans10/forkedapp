@@ -21,22 +21,22 @@ export async function getRecipeFeedV1(
   try {
     const uid = userId && isValidUUID(userId) ? (userId as UUID) : undefined;
 
+    // For offset > 0, fall back to recency to avoid complexity
+    if (offset > 0) {
+      return getRecipeFeedRecency(uid, limit, offset);
+    }
+
     // Generate personalized feed using lightweight FYP algorithm
-    // For pagination, request enough to skip offset and return limit
-    const totalNeeded = offset + limit;
-    const rankedRecipeIds = await getSimpleFYPFeed(uid, totalNeeded);
+    const rankedRecipeIds = await getSimpleFYPFeed(uid, limit);
 
-    // Slice to get the page we need
-    const pageRecipeIds = rankedRecipeIds.slice(offset, offset + limit);
-
-    if (pageRecipeIds.length === 0) {
+    if (rankedRecipeIds.length === 0) {
       if (fallbackToRecency) {
         return getRecipeFeedRecency(uid, limit, offset);
       }
       return [];
     }
 
-    // Fetch full recipe data for the page IDs only
+    // Fetch full recipe data for the ranked IDs
     const { data: recipes, error } = await supabase
       .from('recipes')
       .select(`
@@ -61,7 +61,7 @@ export async function getRecipeFeedV1(
         likes!left (id),
         remixes!left (id)
       `)
-      .in('id', pageRecipeIds)
+      .in('id', rankedRecipeIds)
       .eq('is_public', true);
 
     if (error) {
@@ -75,7 +75,7 @@ export async function getRecipeFeedV1(
     if (!recipes) return [];
 
     // Order results by the ranked order (maintain ranking position)
-    const idToRank = new Map(pageRecipeIds.map((id: UUID, idx: number) => [id, idx]));
+    const idToRank = new Map(rankedRecipeIds.map((id: UUID, idx: number) => [id, idx]));
     const orderedRecipes = recipes.sort((a: any, b: any) => {
       const rankA = idToRank.get(a.id) ?? Infinity;
       const rankB = idToRank.get(b.id) ?? Infinity;

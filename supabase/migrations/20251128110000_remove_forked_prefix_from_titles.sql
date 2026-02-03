@@ -6,6 +6,3 @@ SET title = TRIM(REPLACE(title, 'Forked ', ''))
 WHERE title ILIKE 'Forked %';
 
 
-
-
-

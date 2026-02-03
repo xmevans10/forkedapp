@@ -18,197 +18,39 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-interface UsageLogEntry {
-  userId: string;
-  eventType: string;
-  modelName: string | null;
-  inputTokens: number | null;
-  outputTokens: number | null;
-  costUsd: number | null;
-  metadata: Record<string, any>;
-  timestamp: number;
-}
-
-/**
- * usageLogBuffer temporarily stores edge usage events when direct inserts fail.
- * Entries are kept in FIFO order and use monotonic string keys so concurrent calls
- * never clobber each other even within the same millisecond.
- */
-const usageLogBuffer = new Map<string, UsageLogEntry>();
-const MAX_BUFFER_SIZE = 100;
-const MAX_BUFFER_AGE_MS = 5 * 60 * 1000; // 5 minutes
-const BUFFER_FLUSH_DELAY_MS = 30 * 1000; // 30 seconds
-
-let usageLogSequence = 0;
-let usageLogFlushTimer: number | undefined;
-let usageLogFlushInProgress = false;
-let usageLogSupabaseClient: ReturnType<typeof createClient> | null = null;
-
-function getUsageLogClient() {
-  if (!usageLogSupabaseClient) {
-    usageLogSupabaseClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-  }
-  return usageLogSupabaseClient;
-}
-
-function scheduleUsageLogFlush(): void {
-  if (usageLogFlushTimer !== undefined || usageLogBuffer.size === 0) {
-    return;
-  }
-
-  usageLogFlushTimer = setTimeout(async () => {
-    usageLogFlushTimer = undefined;
-    if (usageLogFlushInProgress) {
-      scheduleUsageLogFlush();
-      return;
-    }
-
-    await flushUsageLogBuffer();
-    if (usageLogBuffer.size > 0) {
-      scheduleUsageLogFlush();
-    }
-  }, BUFFER_FLUSH_DELAY_MS) as unknown as number;
-}
-
-async function flushUsageLogBuffer(): Promise<void> {
-  if (usageLogFlushInProgress || usageLogBuffer.size === 0) return;
-
-  usageLogFlushInProgress = true;
-  try {
-    const supabase = getUsageLogClient();
-    const entries = Array.from(usageLogBuffer.entries());
-
-    const now = Date.now();
-    const recentEntries = entries.filter(([, entry]) => now - entry.timestamp < MAX_BUFFER_AGE_MS);
-
-    if (recentEntries.length < entries.length) {
-      entries.forEach(([key, entry]) => {
-        if (now - entry.timestamp >= MAX_BUFFER_AGE_MS) {
-          usageLogBuffer.delete(key);
-        }
-      });
-    }
-
-    if (recentEntries.length === 0) return;
-
-    const { error } = await supabase
-      .from("usage_logs")
-      .insert(
-        recentEntries.map(([, entry]) => ({
-          user_id: entry.userId,
-          event_type: entry.eventType,
-          model_name: entry.modelName,
-          input_tokens: entry.inputTokens,
-          output_tokens: entry.outputTokens,
-          cost_usd: entry.costUsd,
-          metadata: entry.metadata,
-          source: "edge",
-          created_at: new Date(entry.timestamp).toISOString(),
-        }))
-      );
-
-    if (error) {
-      console.error("[ai-generate-image] Failed to flush buffered usage logs:", error);
-      return;
-    }
-
-    recentEntries.forEach(([key]) => {
-      usageLogBuffer.delete(key);
-    });
-  } catch (error) {
-    console.error("[ai-generate-image] Failed to flush usage log buffer:", error);
-  } finally {
-    usageLogFlushInProgress = false;
-  }
-}
-
-function bufferUsageLog(entry: UsageLogEntry): void {
-  const bufferKey = `${entry.timestamp}-${usageLogSequence++}`;
-  usageLogBuffer.set(bufferKey, entry);
-
-  if (usageLogBuffer.size > MAX_BUFFER_SIZE) {
-    const oldestKey = usageLogBuffer.keys().next().value;
-    if (oldestKey) {
-      usageLogBuffer.delete(oldestKey);
-    }
-  }
-
-  scheduleUsageLogFlush();
-}
-
-// Allowed image generation providers
-const ALLOWED_PROVIDERS = ["flux"] as const;
-const PROVIDER_COST_ESTIMATES_USD: Record<string, number> = {
-  flux: 0.05,
-};
-
-// Standardized error response format
-interface ErrorResponse {
-  error: string;
-  message?: string;
-  feature?: string;
-  details?: Record<string, unknown>;
-}
-
-function createErrorResponse(
-  error: string,
-  status: number,
-  options?: { message?: string; feature?: string; details?: Record<string, unknown> }
-): Response {
-  const response: ErrorResponse = { error };
-  if (options?.message) response.message = options.message;
-  if (options?.feature) response.feature = options.feature;
-  if (options?.details) response.details = options.details;
-
-  return new Response(JSON.stringify(response), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
 // Normalize payload for storage in job queue
 function normalizeImagePayload(payload: any, provider: string) {
   if (!payload) return {};
 
-  // Trim prompt for defense in depth (already trimmed at call site, but ensure it here too)
-  const prompt = typeof payload.prompt === "string" ? payload.prompt.trim() : payload.prompt;
-
-  const normalized: Record<string, unknown> = {
-    prompt,
+  const normalized: any = {
+    prompt: payload.prompt,
     width: payload.width || 1024,
     height: payload.height || 1024,
-    output_format: payload.output_format || "jpeg",
+    output_format: payload.output_format || 'jpeg',
     prompt_upsampling: payload.prompt_upsampling !== false,
     safety_tolerance: payload.safety_tolerance || 2,
   };
 
   // Remove any base64 data that might be in the payload to prevent queue bloat
-  // Note: We don't include 'image' field in normalized payload even if present
   if (payload.image) {
-    console.warn("[ai-generate-image] Stripping base64 image data from payload");
-    // The image field is intentionally not included in the normalized object
+    console.warn('[ai-generate-image] Stripping base64 image data from payload');
+    // Keep only essential image metadata, not the actual data
   }
 
   return normalized;
 }
-
-function estimateImageJobCost(provider: string, payload: Record<string, unknown>): number {
-  const baseCost = PROVIDER_COST_ESTIMATES_USD[provider as keyof typeof PROVIDER_COST_ESTIMATES_USD] ?? 0.05;
-  const width = typeof payload.width === "number" ? payload.width : Number(payload.width) || 1024;
-  const height = typeof payload.height === "number" ? payload.height : Number(payload.height) || 1024;
-  const megapixels = Math.max(1, (width * height) / 1_000_000);
-  const formatMultiplier = payload.output_format === "png" ? 1.1 : 1;
-  return Number((baseCost * megapixels * formatMultiplier).toFixed(4));
+  if (usageLogBuffer.size > 0) {
+    await flushUsageLogBuffer();
+  }
 }
 
 async function checkRateLimit(
+  supabase: any,
   userId: string,
   limitsPerMinute: number
 ): Promise<boolean> {
   const now = Date.now();
-  // Rate limit windowing: divide time into 1-minute buckets
-  // Each window is identified by floor(timestamp_ms / 60000)
-  const windowStart = Math.floor(now / 60000);
+  const windowStart = Math.floor(now / 60000); // 1-minute window
 
   // Create service-role client for rate_limits table access (RLS requires service_role)
   const supabaseService = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
@@ -228,9 +70,7 @@ async function checkRateLimit(
   }
 
   if (!userError && userLimit && userLimit.count >= limitsPerMinute) {
-    console.log(
-      `[checkRateLimit] Rate limit exceeded: ${userLimit.count}/${limitsPerMinute}`
-    );
+    console.log(`[checkRateLimit] Rate limit exceeded: ${userLimit.count}/${limitsPerMinute}`);
     return false;
   }
 
@@ -263,17 +103,13 @@ async function checkRateLimit(
 Deno.serve(async (req: Request) => {
   // Only accept POST
   if (req.method !== "POST") {
-    return createErrorResponse("method_not_allowed", 405, {
-      message: "Only POST requests are allowed",
-    });
+    return new Response("Method not allowed", { status: 405 });
   }
 
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
-      return createErrorResponse("unauthorized", 401, {
-        message: "Authorization header is required",
-      });
+      return new Response("Unauthorized", { status: 401 });
     }
 
     // Create Supabase client with user JWT
@@ -282,14 +118,9 @@ Deno.serve(async (req: Request) => {
     });
 
     // Get authenticated user
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) {
-      return createErrorResponse("unauthorized", 401, {
-        message: "Invalid or expired authentication token",
-      });
+      return new Response("Unauthorized", { status: 401 });
     }
 
     const userId = user.id;
@@ -304,149 +135,91 @@ Deno.serve(async (req: Request) => {
       payload,
     } = body;
 
-    // Validate provider
-    if (provider && !ALLOWED_PROVIDERS.includes(provider as any)) {
-      return createErrorResponse("invalid_provider", 400, {
-        message: `Provider must be one of: ${ALLOWED_PROVIDERS.join(", ")}`,
-        feature,
-        details: { provided: provider, allowed: ALLOWED_PROVIDERS },
-      });
-    }
-
-    if (!payload || typeof payload.prompt !== "string") {
-      return createErrorResponse("missing_or_invalid_payload", 400, {
-        message: "Payload is required and must include a prompt string",
-        feature,
-      });
-    }
-
-    const prompt = payload.prompt.trim();
-    if (!prompt) {
-      return createErrorResponse("missing_or_invalid_payload", 400, {
-        message: "Prompt cannot be empty after trimming",
-        feature,
+    if (!payload || !payload.prompt) {
+      return new Response(JSON.stringify({ error: 'Missing or invalid payload' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' }
       });
     }
 
     // Rate limit check (5 requests per minute per user for images)
-    const rateLimitOk = await checkRateLimit(userId, 5);
+    const rateLimitOk = await checkRateLimit(supabase, userId, 5);
     if (!rateLimitOk) {
-      return createErrorResponse("rate_limit_exceeded", 429, {
-        message: "Too many requests. Please try again later.",
-        feature,
+      return new Response(JSON.stringify({ error: 'Rate limit exceeded' }), {
+        status: 429,
+        headers: { 'Content-Type': 'application/json' }
       });
     }
 
     // Validate subscription/entitlements for premium features
     const isPremiumFeature = feature === "recipe_package";
-    let userEntitlement: any = null;
+    let userEntitlement = null;
 
     if (isPremiumFeature) {
-      const { valid, entitlement } = await validateSubscriptionForFeature(
-        userId,
-        feature,
-        "pro"
-      );
+      const { valid, entitlement } = await validateSubscriptionForFeature(userId, feature, 'pro');
       if (!valid) {
-        return createErrorResponse("pro_subscription_required", 402, {
-          message: "Pro subscription is required for this feature",
-          feature,
+        return new Response(JSON.stringify({ error: 'pro_subscription_required' }), {
+          status: 402,
+          headers: { 'Content-Type': 'application/json' }
         });
       }
       userEntitlement = entitlement;
     }
 
     // Quota pre-check (don't consume yet - worker will consume after success)
-    let generationContext: any = null;
     if (!userEntitlement || !isUnlimited(userEntitlement.tier)) {
-      const { data: contextData, error: contextError } = await supabase.rpc(
-        "get_user_generation_context",
-        {
-          p_user_id: userId,
-          p_feature: feature,
-          p_cost: cost,
-        }
-      );
+      const { data: contextData, error: contextError } = await supabase.rpc('get_user_generation_context', {
+        p_user_id: userId,
+        p_feature: feature,
+        p_cost: cost,
+      });
 
       if (contextError || !contextData || contextData.length === 0) {
         console.error(`[ai-generate-image] Context check failed:`, contextError);
-        return createErrorResponse("quota_verification_failed", 500, {
-          message: "Failed to verify quota availability",
-          feature,
-          details: contextError ? { error: contextError.message } : undefined,
+        return new Response(JSON.stringify({ error: 'Failed to verify quota' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' }
         });
       }
 
-      generationContext = contextData[0];
-      if (!generationContext.allowed) {
+      const context = contextData[0];
+      if (!context.allowed) {
         // Log quota block event
-        structuredLog("generation_blocked_quota", {
+        structuredLog('generation_blocked_quota', {
           uid: hashUserId(userId),
           feature,
-          tier:
-            generationContext.tier ||
-            userEntitlement?.tier ||
-            generationContext.tier_label ||
-            "free",
-          reason: generationContext.reason,
+          tier: userEntitlement?.tier || 'free',
         });
 
-        const statusCode =
-          generationContext.reason === "billing_delinquent"
-            ? 402
-            : generationContext.reason === "user_banned"
-            ? 403
-            : generationContext.reason === "rate_limited"
-            ? 429
-            : 402;
-
-        const errorCode = generationContext.reason || "quota_exhausted";
-        const errorMessages: Record<string, string> = {
-          billing_delinquent: "Billing issue. Please update your payment method.",
-          user_banned: "Account access restricted.",
-          rate_limited: "Rate limit exceeded. Please try again later.",
-          quota_exhausted: "Quota exhausted. Please upgrade your plan or wait for quota reset.",
-        };
-
-        return createErrorResponse(errorCode, statusCode, {
-          message: errorMessages[errorCode] || "Quota check failed",
-          feature,
-          details: {
-            tier:
-              generationContext.tier ||
-              userEntitlement?.tier ||
-              generationContext.tier_label ||
-              "free",
-          },
+        return new Response(JSON.stringify({
+          error: context.reason || 'quota_exhausted',
+          feature: feature
+        }), {
+          status: context.reason === 'billing_delinquent' ? 402 :
+                 context.reason === 'user_banned' ? 403 : 402,
+          headers: { 'Content-Type': 'application/json' }
         });
       }
     }
 
     // Normalize payload for storage
-    const normalizedPayload = normalizeImagePayload(
-      { ...payload, prompt },
-      provider
-    );
-    const costEstimateUsd = estimateImageJobCost(provider, normalizedPayload);
+    const normalizedPayload = normalizeImagePayload(payload, provider);
 
     // Create service-role client for job insertion
-    const supabaseService = createClient(
-      SUPABASE_URL,
-      SUPABASE_SERVICE_ROLE_KEY
-    );
+    const supabaseService = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
     // Insert job into queue
     const { data: job, error: insertError } = await supabaseService
-      .from("generation_jobs")
+      .from('generation_jobs')
       .insert({
         user_id: userId,
-        job_type: "image",
-        prompt,
+        job_type: 'image',
+        prompt: payload.prompt.trim(),
         options: {
           provider,
           ...normalizedPayload,
         },
-        status: "pending",
+        status: 'pending',
         metadata: {
           feature,
           cost,
@@ -459,121 +232,275 @@ Deno.serve(async (req: Request) => {
 
     if (insertError) {
       console.error(`[ai-generate-image] Job insert error:`, insertError);
-      return createErrorResponse("job_enqueue_failed", 500, {
-        message: "Failed to enqueue image generation job",
-        feature,
-        details: { error: insertError.message },
+      return new Response(JSON.stringify({ error: 'Failed to enqueue job' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' }
       });
     }
 
-    console.log(
-      `[ai-generate-image] Job enqueued successfully: ${job.id}`
-    );
+    console.log(`[ai-generate-image] Job enqueued successfully: ${job.id}`);
 
     // Log success event
-    const tierForLogs =
-      generationContext?.tier ||
-      userEntitlement?.tier ||
-      generationContext?.tier_label ||
-      "free";
-
-    structuredLog("image_generation_job_enqueued", {
+    structuredLog('image_generation_job_enqueued', {
       uid: hashUserId(userId),
       job_id: job.id,
       feature,
       provider,
-      tier: tierForLogs,
+      tier: userEntitlement?.tier || 'free',
     });
-
-    // Log usage for analytics with buffering fallback
-    try {
-      const metadata = {
-        feature,
-        tier: tierForLogs,
-        provider,
-        job_id: job.id,
-        width: normalizedPayload.width,
-        height: normalizedPayload.height,
-        output_format: normalizedPayload.output_format,
-        prompt_upsampling: normalizedPayload.prompt_upsampling,
-        safety_tolerance: normalizedPayload.safety_tolerance,
-        source: "edge",
-        status: "enqueued",
-        cost_estimate_usd: costEstimateUsd,
-      };
-
-      const { error: usageError } = await supabaseService.from("usage_logs").insert({
-        user_id: userId,
-        event_type: "image_job_enqueued",
-        model_name: provider,
-        input_tokens: 0,
-        output_tokens: 0,
-        cost_usd: costEstimateUsd,
-        metadata,
-        source: "edge",
-      });
-
-      if (usageError) {
-        console.warn(
-          `[ai-generate-image] Usage log write failed, buffering: ${usageError.message}`
-        );
-        bufferUsageLog({
-          userId,
-          eventType: "image_job_enqueued",
-          modelName: provider,
-          inputTokens: 0,
-          outputTokens: 0,
-          costUsd: costEstimateUsd,
-          metadata: { ...metadata, error: usageError.message },
-          timestamp: Date.now(),
-        });
-      }
-    } catch (usageLogError) {
-      console.error(`[ai-generate-image] Usage logging exception:`, usageLogError);
-      bufferUsageLog({
-        userId,
-        eventType: "image_job_enqueued",
-        modelName: provider,
-        inputTokens: 0,
-        outputTokens: 0,
-        costUsd: costEstimateUsd,
-        metadata: {
-          feature,
-          tier: tierForLogs,
-          provider,
-          job_id: job.id,
-          source: "edge",
-          status: "enqueued",
-          error: usageLogError instanceof Error ? usageLogError.message : String(usageLogError),
-        },
-        timestamp: Date.now(),
-      });
-    }
-
-    await flushUsageLogBuffer();
-    if (usageLogBuffer.size > 0) {
-      scheduleUsageLogFlush();
-    }
 
     // Trigger worker (optional - can also rely on cron)
     // For now, we'll rely on polling from the worker function
 
-    return new Response(
+    return new Response(JSON.stringify({
+      job_id: job.id,
+      status: 'pending',
+      message: 'Image generation job enqueued successfully',
+    }), {
+      status: 202, // Accepted
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  } catch (error: any) {
+    console.error("[ai-generate-image] Exception:", error);
+    return new Response(JSON.stringify({
+      error: "Internal server error",
+      details: error.message,
+    }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" }
+    });
+  }
+});
+          imageUrl = pollResult.imageUrl;
+        } else {
+          error = pollResult.error;
+        }
+      } catch (err: any) {
+        error = err.message || "Flux generation failed";
+      }
+    } else if (provider === "gemini") {
+      // Call Gemini image generation
+      try {
+        const geminiResponse = await fetch(
+          "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=" +
+            GEMINI_API_KEY,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          }
+        );
+
+        console.log(`[ai-generate-image] Gemini API response status: ${geminiResponse.status}`);
+
+        if (!geminiResponse.ok) {
+          const errorText = await geminiResponse.text();
+          console.error(`[ai-generate-image] Gemini API error:`, {
+            status: geminiResponse.status,
+            statusText: geminiResponse.statusText,
+            errorText: errorText.substring(0, 500),
+          });
+
+          // Classify error and potentially trigger circuit breaker
+          let errorCode = "provider_error";
+          let shouldTriggerCircuitBreaker = false;
+
+          if (geminiResponse.status === 429 || geminiResponse.status === 503) {
+            errorCode = "provider_overload";
+            shouldTriggerCircuitBreaker = true;
+          } else if (geminiResponse.status === 402) {
+            errorCode = "billing_failure";
+          } else if (geminiResponse.status >= 500) {
+            errorCode = "provider_error";
+            shouldTriggerCircuitBreaker = true;
+          }
+
+          // Trigger circuit breaker for provider errors
+          if (shouldTriggerCircuitBreaker) {
+            circuitBreakerFailures++;
+            circuitBreakerLastFailure = now;
+            console.error(`[ai-generate-image] Circuit breaker triggered: ${circuitBreakerFailures}/${CIRCUIT_BREAKER_THRESHOLD} failures`);
+          }
+
+          // Log structured error event
+          console.info(
+            JSON.stringify({
+              ev: "ai_image_generation_failed",
+              uid: hashUserId(userId),
+              feature,
+              provider: "gemini",
+              tier: userEntitlement?.tier || 'free',
+              error_code: errorCode,
+              provider_status: geminiResponse.status,
+              timestamp: new Date().toISOString(),
+            })
+          );
+
+          return new Response(
+            JSON.stringify({
+              error: "Image generation failed",
+              code: errorCode,
+              details: errorText.substring(0, 200)
+            }),
+            { status: 502, headers: { "Content-Type": "application/json" } }
+          );
+        }
+
+        const geminiData = await geminiResponse.json();
+        // Extract image URL from response (implementation depends on Gemini response format)
+        if (
+          geminiData.candidates &&
+          geminiData.candidates[0]?.content?.parts
+        ) {
+          const part = geminiData.candidates[0].content.parts[0];
+          if (part.inlineData?.mimeType?.startsWith("image/")) {
+            imageUrl = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+          }
+        }
+      } catch (err: any) {
+        error = err.message || "Gemini generation failed";
+      }
+    } else {
+      error = `Unknown provider: ${provider}`;
+    }
+
+    if (error) {
+      console.error("[ai-generate-image] Generation failed:", error);
+      return new Response(
+        JSON.stringify({ error }),
+        { status: 502, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    // Log success (PII-free)
+    console.info(
       JSON.stringify({
-        job_id: job.id,
-        status: "pending",
-        message: "Image generation job enqueued successfully",
-      }),
+        ev: "ai_image_generated",
+        uid: hashUserId(userId),
+        feature,
+        provider,
+        tier: userEntitlement?.tier || 'free',
+        timestamp: new Date().toISOString(),
+      })
+    );
+
+    // Log quota-aware success
+    console.info(
+      JSON.stringify({
+        ev: "generation_succeeded_with_quota",
+        uid: hashUserId(userId),
+        feature,
+        provider,
+        tier: userEntitlement?.tier || 'free',
+        recipes_remaining: quotaResult.recipes_remaining,
+        images_remaining: quotaResult.images_remaining,
+        timestamp: new Date().toISOString(),
+      })
+    );
+
+    // Log usage to database with fallback buffer
+    try {
+      const costEstimate = provider === 'flux' ? 0.05 : 0.03; // Flux ~$0.05, Gemini ~$0.03 per image
+
+      const { error: usageError } = await supabase
+        .from('usage_logs')
+        .insert({
+          user_id: userId,
+          event_type: 'image_generated',
+          model_name: provider === 'flux' ? 'flux-pro-1.1' : 'gemini-2.5-flash-image-preview',
+          cost_usd: costEstimate,
+          metadata: {
+            feature,
+            provider,
+            tier: userEntitlement?.tier || 'free',
+            source: 'edge'
+          },
+          source: 'edge'
+        });
+
+      if (usageError) {
+        console.warn(`[ai-generate-image] Usage log write failed, buffering: ${usageError.message}`);
+        bufferUsageLog({
+          userId,
+          eventType: 'image_generated',
+          modelName: provider === 'flux' ? 'flux-pro-1.1' : 'gemini-2.5-flash-image-preview',
+          inputTokens: null,
+          outputTokens: null,
+          costUsd: costEstimate,
+          metadata: {
+            feature,
+            provider,
+            tier: userEntitlement?.tier || 'free',
+            source: 'edge',
+            error: usageError.message
+          },
+          timestamp: Date.now()
+        });
+      } else {
+        console.log(`[ai-generate-image] Usage logged successfully for user ${hashUserId(userId)}`);
+      }
+    } catch (usageLogError) {
+      console.error(`[ai-generate-image] Usage logging exception:`, usageLogError);
+      // Buffer even on exception
+      bufferUsageLog({
+        userId,
+        eventType: 'image_generated',
+        modelName: provider === 'flux' ? 'flux-pro-1.1' : 'gemini-2.5-flash-image-preview',
+        inputTokens: null,
+        outputTokens: null,
+        costUsd: provider === 'flux' ? 0.05 : 0.03,
+        metadata: {
+          feature,
+          provider,
+          tier: userEntitlement?.tier || 'free',
+          source: 'edge',
+          error: usageLogError instanceof Error ? usageLogError.message : String(usageLogError)
+        },
+        timestamp: Date.now()
+      });
+    }
+
+    // Reset circuit breaker on successful call
+    if (circuitBreakerFailures > 0) {
+      console.log(`[ai-generate-image] Circuit breaker reset after successful call`);
+      circuitBreakerFailures = 0;
+      circuitBreakerLastFailure = 0;
+    }
+
+    // Include quota information in response for UI updates
+    const responseData = {
+      success: true,
+      imageUrl,
+      quota: {
+        tier: userEntitlement?.tier || 'free',
+        recipes: {
+          remaining: quotaResult.recipes_remaining,
+          limit: userEntitlement?.tier === 'pro' ? null : userEntitlement?.recipes_quota,
+          unlimited: userEntitlement?.tier === 'pro',
+        },
+        images: {
+          remaining: quotaResult.images_remaining,
+          limit: (userEntitlement?.tier === 'pro' || userEntitlement?.unlimited_images) ? null : userEntitlement?.images_quota,
+          unlimited: userEntitlement?.tier === 'pro' || userEntitlement?.unlimited_images,
+        },
+        periodEnd: quotaResult.period_end,
+      }
+    };
+
+    return new Response(
+      JSON.stringify(responseData),
       {
-        status: 202, // Accepted
+        status: 200,
         headers: { "Content-Type": "application/json" },
       }
     );
   } catch (error: any) {
-    console.error("[ai-generate-image] Exception:", error);
-    return createErrorResponse("internal_server_error", 500, {
-      message: "An unexpected error occurred",
-      details: { error: error.message },
-    });
+    console.error("[ai-generate-image] Exception:", error.message);
+    return new Response(
+      JSON.stringify({ error: "Internal server error" }),
+      { status: 500, headers: { "Content-Type": "application/json" } }
+    );
   }
 });
+

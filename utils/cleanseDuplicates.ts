@@ -7,14 +7,6 @@
 
 import { supabase } from '../services/supabase';
 
-declare const __DEV__: boolean;
-
-function ensureDevMode() {
-    if (!__DEV__) {
-        throw new Error('[Cleanse] Duplicate cleansing utilities are only available in development builds.');
-    }
-}
-
 // Levenshtein distance for string similarity
 function levenshteinDistance(str1: string, str2: string): number {
     const len1 = str1.length;
@@ -193,7 +185,6 @@ async function deleteRecipe(recipeId: string): Promise<void> {
  * @returns Analysis result with duplicate groups
  */
 export async function analyzeDuplicates(threshold: number = 0.85): Promise<CleanseResult> {
-    ensureDevMode();
     console.log('[Cleanse] === Recipe Duplicate Analysis ===');
     console.log(`[Cleanse] Similarity threshold: ${threshold * 100}%\n`);
 
@@ -259,7 +250,6 @@ export async function cleanseDuplicateRecipes(
     threshold: number = 0.85,
     dryRun: boolean = true
 ): Promise<CleanseResult> {
-    ensureDevMode();
     if (dryRun) {
         return analyzeDuplicates(threshold);
     }

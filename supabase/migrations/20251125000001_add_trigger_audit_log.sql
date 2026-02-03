@@ -120,6 +120,3 @@ COMMENT ON TABLE trigger_audit_log IS 'Audit log for database trigger executions
 
 
 
-
-
-

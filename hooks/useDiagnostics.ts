@@ -9,7 +9,6 @@ import { validateRecipe } from '@utils/validation';
 import { cleanupUserRecipes } from '@services/cleanup';
 import { resetQuotaState, forceEnableImageGeneration, syncQuotaFromEntitlements } from '@services/quotaState';
 import { useConfirmationDialog } from './useConfirmationDialog';
-import { DIAGNOSTICS_TOKEN } from '@constants/config';
 
 interface UseDiagnosticsProps {
   userId?: string;
@@ -175,26 +174,11 @@ export function useDiagnostics({
       setEnvStatusLoading(true);
       setEnvStatusError(null);
       try {
-        // Pass X-Diagnostics-Token header if available (required by edge function)
-        const headers: Record<string, string> = {};
-        if (DIAGNOSTICS_TOKEN) {
-          headers['X-Diagnostics-Token'] = DIAGNOSTICS_TOKEN;
-        }
-
-        const { data, error } = await supabase.functions.invoke<RemoteEnvStatus>('diagnostics-env-status', {
-          headers,
-        });
+        const { data, error } = await supabase.functions.invoke<RemoteEnvStatus>('diagnostics-env-status');
         if (cancelled) return;
         if (error) {
           setEnvStatus(null);
-          // Provide more specific error message for missing token
-          if (error.message?.includes('Unauthorized') || error.status === 401) {
-            setEnvStatusError(DIAGNOSTICS_TOKEN 
-              ? 'Diagnostics token mismatch. Check EXPO_PUBLIC_DIAGNOSTICS_TOKEN.'
-              : 'Diagnostics token not configured. Set EXPO_PUBLIC_DIAGNOSTICS_TOKEN.');
-          } else {
-            setEnvStatusError(error.message || 'Unknown diagnostics error');
-          }
+          setEnvStatusError(error.message || 'Unknown diagnostics error');
           return;
         }
         setEnvStatus(data);

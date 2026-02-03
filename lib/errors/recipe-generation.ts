@@ -115,7 +115,7 @@ export function categorizeError(error: Error | unknown): ErrorCategory {
 export function getUserFriendlyMessage(category: ErrorCategory, originalMessage?: string): string {
   switch (category) {
     case 'quota-exceeded':
-      return 'Weekly quota reached. Resets Monday UTC. Upgrade for unlimited.';
+      return 'Daily API quota reached. Please try again tomorrow or upgrade your plan.';
     case 'rate-limited':
       return 'You\'re temporarily rate limited. Try again in a minute.';
     case 'service-unavailable':
@@ -190,113 +190,4 @@ export function extractRetryAfterSeconds(error: unknown): number | undefined {
   }
 
   return undefined;
-}
-
-/**
- * Parse edge function error response body to extract structured error details
- * Edge functions return JSON with error, message, and context fields
- */
-function parseEdgeFunctionErrorBody(error: any): {
-  reason?: string;
-  message?: string;
-  status?: number;
-} {
-  // Try to extract response body from various error structures
-  const responseBody = 
-    error?.context?.response?.data ||
-    error?.context?.data ||
-    error?.data ||
-    error?.body;
-
-  if (!responseBody || typeof responseBody !== 'object') {
-    return {};
-  }
-
-  // Parse JSON if it's a string
-  let parsed: any = responseBody;
-  if (typeof responseBody === 'string') {
-    try {
-      parsed = JSON.parse(responseBody);
-    } catch {
-      return {};
-    }
-  }
-
-  return {
-    reason: parsed.error || parsed.reason,
-    message: parsed.message,
-    status: parsed.status || error?.context?.response?.status || error?.status,
-  };
-}
-
-/**
- * Map edge function error reason to error category
- */
-function mapReasonToCategory(reason?: string): ErrorCategory {
-  if (!reason) {
-    return 'generation-failed';
-  }
-
-  const normalized = reason.toLowerCase();
-  
-  switch (normalized) {
-    case 'quota_exceeded':
-    case 'quota-exceeded':
-      return 'quota-exceeded';
-    case 'rate_limited':
-    case 'rate-limited':
-      return 'rate-limited';
-    case 'billing_delinquent':
-    case 'billing-delinquent':
-      return 'billing-delinquent';
-    case 'user_banned':
-    case 'user-banned':
-      return 'user-banned';
-    case 'hard_cap_exceeded':
-    case 'hard-cap-exceeded':
-      return 'hard-cap-exceeded';
-    case 'service_unavailable':
-    case 'service-unavailable':
-      return 'service-unavailable';
-    case 'invalid_input':
-    case 'invalid-input':
-      return 'invalid-input';
-    default:
-      return 'generation-failed';
-  }
-}
-
-/**
- * Map Supabase function errors to standardized errors with status and category
- * Extracts structured error details from edge function response bodies
- */
-export function mapFunctionError(error: any): RecipeGenerationError {
-  // Parse structured error from response body
-  const parsed = parseEdgeFunctionErrorBody(error);
-  const status = parsed.status ?? error?.context?.response?.status ?? error?.status ?? 500;
-  
-  // Use structured message if available, otherwise fall back to error message
-  let message = parsed.message;
-  if (!message) {
-    if (error instanceof Error) {
-      message = error.message;
-    } else if (error && typeof error === 'object' && 'message' in error) {
-      message = String(error.message);
-    } else {
-      message = String(error);
-    }
-  }
-  message = message || 'Generation failed';
-
-  // Map reason to category, or categorize based on status/message
-  const category = parsed.reason 
-    ? mapReasonToCategory(parsed.reason)
-    : categorizeError({ message, status } as Error);
-
-  const originalError = error instanceof Error ? error : new Error(String(error));
-
-  return createRecipeGenerationError(message, category, {
-    status,
-    cause: originalError,
-  });
 }

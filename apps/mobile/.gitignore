@@ -1,0 +1,16 @@
+# Expo
+.expo/
+dist/
+web-build/
+
+# dependencies
+node_modules/
+
+# env (never commit real keys)
+.env
+.env.*.local
+
+# native builds
+ios/
+android/
+

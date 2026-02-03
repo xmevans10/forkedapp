@@ -44,7 +44,6 @@ describe("pickSecondary", () => {
 describe("buildImagePrompt", () => {
   const dishName = "Creamy Palak Paneer";
   const cuisine = "Indian";
-  const ingredients = ["spinach", "paneer", "cream"];
 
   it("includes dish, cuisine, and serving cues", () => {
     const prompt = buildImagePrompt({
@@ -52,15 +51,12 @@ describe("buildImagePrompt", () => {
       servings: 4,
       dishName,
       cuisine,
-      ingredients,
     });
 
     expect(prompt).toContain(dishName);
     expect(prompt).toContain(cuisine);
     expect(prompt).toMatch(/Serving cues/i);
     expect(prompt).toMatch(/large bowl/i);
-    ingredients.forEach((item) => expect(prompt).toContain(item));
-    expect(prompt).toMatch(/finished dish using the listed ingredients/i);
   });
 
   it("omits prohibited terms in the final prompt", () => {
@@ -69,28 +65,12 @@ describe("buildImagePrompt", () => {
       servings: 2,
       dishName,
       cuisine,
-      ingredients,
       additionalCues: ["cozy lighting"],
     });
 
     PROHIBITED_TERMS.forEach((term) => {
       expect(prompt.toLowerCase()).not.toContain(term.toLowerCase());
     });
-  });
-
-  it("enforces single silverware pieces", () => {
-    const prompt = buildImagePrompt({
-      archetypeId: "plated-hero",
-      servings: 2,
-      dishName,
-      cuisine,
-      ingredients,
-    });
-
-    expect(prompt.toLowerCase()).toContain("one fork, one spoon, and one knife");
-    expect(prompt.toLowerCase()).toContain("multiple forks");
-    expect(prompt.toLowerCase()).toContain("multiple spoons");
-    expect(prompt.toLowerCase()).toContain("multiple knives");
   });
 });
 

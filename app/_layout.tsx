@@ -4,9 +4,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts, DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
 import { View, ActivityIndicator, AppState } from 'react-native';
-import { ThemeProvider } from '@contexts';
-import { useAuthStore, useRecipeStore, usePatchNotesStore, useFeatureFlagStore } from '@stores';
-import { useSubscriptionStore } from '@stores/subscriptionStore';
+import { ThemeProvider, SuperwallIdentityBridge } from '@contexts';
+import { useAuthStore, useRecipeStore } from '@stores';
 import { migrateLocalDraftsToDb } from '@stores/recipeStore';
 import { useEffect, useRef } from 'react';
 import { initSentry } from '@services/sentry';
@@ -15,10 +14,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ErrorBoundary } from '@components/base';
 import { initializePushNotifications } from '@services/pushNotifications';
 import { logTelemetry } from '@utils/telemetry';
+import Constants from 'expo-constants';
+import { SuperwallProvider } from 'expo-superwall';
 import { shouldRequireBiometric, authenticateWithBiometric } from '@services/biometric';
-import { PatchNotesOverlay } from '@components';
-import { initializeEventLogger, shutdownEventLogger } from '@services/recommendation/event-logger';
-import { PostHogProvider } from 'posthog-react-native';
 
 import { log, logSafeUserId } from '@lib/logger';
 
@@ -38,11 +36,9 @@ export default function RootLayout() {
   });
 
   const { initialize, isInitialized, isAuthenticated, user, hasCompletedOnboarding } = useAuthStore();
-  const { initialize: initializeIAP, cleanup: cleanupIAP } = useSubscriptionStore();
   const segments = useSegments();
   const router = useRouter();
   const globalSearchParams = useGlobalSearchParams();
-  const loadPatchNotes = usePatchNotesStore((state) => state.loadLatest);
 
   // Track previous navigation state to avoid redundant logging
   const prevNavStateRef = useRef<{
@@ -52,46 +48,13 @@ export default function RootLayout() {
     forceOnboarding: boolean;
   } | null>(null);
 
-  // Track event logger shutdown state to prevent race conditions
-  const eventLoggerShuttingDownRef = useRef(false);
-  
-  // Track if navigation is in progress to prevent rapid state change loops (P1 fix)
-  const isNavigatingRef = useRef(false);
-
   // Check if force query parameter is present
   const forceOnboarding = globalSearchParams.force === 'true';
 
   // Initialize auth store on app startup
-  // Note: PostHog automatically loads feature flags, no manual fetch needed
   useEffect(() => {
     initialize();
   }, []);
-
-  // Fetch patch notes once the app is initialized
-  useEffect(() => {
-    if (!isInitialized) return;
-    loadPatchNotes();
-  }, [isInitialized, loadPatchNotes]);
-
-  // Initialize event logger once the app is initialized
-  useEffect(() => {
-    if (!isInitialized) return;
-    initializeEventLogger();
-  }, [isInitialized]);
-
-  // Initialize IAP when authenticated
-  useEffect(() => {
-    if (isAuthenticated && isInitialized) {
-      initializeIAP();
-    }
-
-    // Cleanup IAP on unmount or logout
-    return () => {
-      if (!isAuthenticated) {
-        cleanupIAP();
-      }
-    };
-  }, [isAuthenticated, isInitialized, initializeIAP, cleanupIAP]);
 
   // Run migration when user is authenticated (one-shot per user per device)
   useEffect(() => {
@@ -215,7 +178,6 @@ export default function RootLayout() {
           });
           // Don't block app usage if biometric check fails
         }
-
       }
     });
 
@@ -223,50 +185,6 @@ export default function RootLayout() {
       subscription?.remove();
     };
   }, [isAuthenticated, user?.id]);
-
-  // Always refresh patch notes on app foreground, even when logged out
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        loadPatchNotes();
-      }
-    });
-
-    return () => subscription.remove();
-  }, [loadPatchNotes]);
-
-  // Shutdown event logger when app goes to background/inactive to flush pending events
-  // Re-initialize when app comes back to foreground
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', async (state) => {
-      if (state === 'background' || state === 'inactive') {
-        // Prevent concurrent shutdown calls
-        if (eventLoggerShuttingDownRef.current) {
-          log.debug('[AppLayout] Event logger shutdown already in progress, skipping');
-          return;
-        }
-
-        eventLoggerShuttingDownRef.current = true;
-        try {
-          await shutdownEventLogger();
-        } catch (error) {
-          log.error('[AppLayout] Error shutting down event logger', { error });
-        } finally {
-          eventLoggerShuttingDownRef.current = false;
-        }
-      } else if (state === 'active') {
-        // Re-initialize when app comes back to foreground
-        // Only initialize if we're not currently shutting down
-        if (!eventLoggerShuttingDownRef.current) {
-          initializeEventLogger();
-        }
-      }
-    });
-
-    return () => {
-      subscription?.remove();
-    };
-  }, []);
 
   // Force flag is now read from global search params (query parameter)
   useEffect(() => {
@@ -280,12 +198,6 @@ export default function RootLayout() {
   useEffect(() => {
     if (!isInitialized) {
       log.debug('[Layout] Navigation check skipped - not initialized');
-      return;
-    }
-    
-    // Skip if navigation is already in progress to prevent rapid state change loops
-    if (isNavigatingRef.current) {
-      log.debug('[Layout] Navigation check skipped - navigation in progress');
       return;
     }
 
@@ -346,43 +258,35 @@ export default function RootLayout() {
       }
 
       // Navigation logic - simplified to prevent loops
-      // Helper function to perform navigation with debouncing/locking
-      const navigateTo = (destination: string, logMessage: string, logData?: Record<string, unknown>) => {
-        if (isNavigatingRef.current) return;
-        
-        isNavigatingRef.current = true;
-        log.debug(logMessage, logData);
-        router.replace(destination);
-        
-        // Reset navigation lock after navigation settles
-        setTimeout(() => {
-          isNavigatingRef.current = false;
-        }, 500);
-      };
-      
       if (isAuthenticated) {
         log.debug('authenticated_navigation_check');
         // Authenticated user logic
         if (shouldShowOnboarding && !inOnboarding && !forceOnboarding) {
-          navigateTo('/onboarding', 'redirect_authenticated_to_onboarding');
+          log.debug('redirect_authenticated_to_onboarding');
+          router.replace('/onboarding');
         } else if (!shouldShowOnboarding && inOnboarding && !forceOnboarding) {
-          navigateTo('/(tabs)', 'redirect_authenticated_to_tabs_from_onboarding');
+          log.debug('redirect_authenticated_to_tabs_from_onboarding');
+          router.replace('/(tabs)');
         } else if (inAuthScreens && !inProtectedRoute && !inLegalScreen) {
           // If authenticated and on auth screens (including callback), redirect to tabs
-          navigateTo('/(tabs)', 'redirect_authenticated_away_from_auth', {
+          log.debug('redirect_authenticated_away_from_auth', {
             segments: segments.join('/'),
             isAuthenticated,
           });
+          router.replace('/(tabs)');
         } else if (!inAuthGroup && !inProtectedRoute && !inLegalScreen && !inOnboarding && segments.length > 0) {
-          navigateTo('/(tabs)', 'redirect_authenticated_unknown_route');
+          log.debug('redirect_authenticated_unknown_route');
+          router.replace('/(tabs)');
         }
       } else {
         log.debug('unauthenticated_navigation_check');
         // Unauthenticated user logic
         if (shouldShowOnboarding && !inOnboarding) {
-          navigateTo('/onboarding', 'redirect_unauthenticated_to_onboarding');
+          log.debug('redirect_unauthenticated_to_onboarding');
+          router.replace('/onboarding');
         } else if (!shouldShowOnboarding && !inAuthScreens && !inLegalScreen) {
-          navigateTo('/auth', 'redirect_unauthenticated_to_auth');
+          log.debug('redirect_unauthenticated_to_auth');
+          router.replace('/auth');
         }
       }
     }
@@ -397,17 +301,24 @@ export default function RootLayout() {
   }
 
   const renderRoot = () => {
+    const superwallKey = Constants.expoConfig?.extra?.superwall?.publicApiKey;
+    if (!superwallKey) {
+      log.warn('[RootLayout] WARNING: EXPO_PUBLIC_SUPERWALL_API_KEY is not configured. Paywalls will not function.');
+    }
+
+    console.log(`[PAYWALL_DEBUG] Superwall API key configured: ${!!superwallKey}`);
+
     return (
-      <PostHogProvider
-        apiKey="phc_DSZGupxsSlreIJxdSzEHhGjnQbRLVtvrSEE2TahVoad"
-        options={{
-          host: 'https://us.i.posthog.com',
-        }}
-      >
-        <GestureHandlerRootView style={{ flex: 1 }}>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SuperwallProvider
+          apiKeys={{
+            ios: superwallKey || '',
+            android: superwallKey || '',
+          }}
+        >
           <ThemeProvider>
             <SafeAreaProvider>
-              <PatchNotesOverlay />
+              <SuperwallIdentityBridge />
               <Stack
                 screenOptions={{
                   headerShown: false,
@@ -426,13 +337,12 @@ export default function RootLayout() {
                 <Stack.Screen name="followers-following/[userId]" options={{ headerShown: false }} />
                 <Stack.Screen name="diagnostics" options={{ headerShown: false }} />
                 <Stack.Screen name="reset-password" options={{ headerShown: false }} />
-                <Stack.Screen name="paywall" options={{ headerShown: false, presentation: 'modal' }} />
                 <Stack.Screen name="index" options={{ headerShown: false }} />
               </Stack>
             </SafeAreaProvider>
           </ThemeProvider>
-        </GestureHandlerRootView>
-      </PostHogProvider>
+        </SuperwallProvider>
+      </GestureHandlerRootView>
     );
   };
 

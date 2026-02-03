@@ -42,7 +42,6 @@ jest.mock('@contexts', () => ({
 
 // Mock cookbook components that render FlashLists, etc.
 jest.mock('@components/cookbook', () => ({
-  __esModule: true,
   CookbookTabs: jest.fn(() => null),
   DraftsSectionEnhanced: jest.fn(() => null),
   SavedSection: jest.fn(() => null),
@@ -56,7 +55,6 @@ jest.mock('@stores', () => ({
 
 // Mock hooks
 jest.mock('@hooks', () => ({
-  __esModule: true,
   useCookbookData: jest.fn(),
   useNotification: jest.fn(),
   useDraftsData: jest.fn(() => ({

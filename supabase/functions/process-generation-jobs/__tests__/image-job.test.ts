@@ -84,7 +84,7 @@ describe('process-generation-jobs Image Jobs', () => {
     });
 
     // Verify storage upload was called
-    expect(mockSupabase.storage.from).toHaveBeenCalledWith('recipe-images');
+    expect(mockSupabase.storage.from).toHaveBeenCalledWith('images');
   });
 
   it('should handle polling timeout', async () => {

@@ -39,9 +39,6 @@ interface QuarantinedRecipe {
 // Removed duplicate function - using import instead
 
 interface RecipeState {
-  // Hydration state tracking - prevents accessing state before AsyncStorage loads (P1 fix)
-  _hasHydrated: boolean;
-  
   // Recipe data
   currentRecipe: GeneratedRecipe | null;
   generatedRecipes: GeneratedRecipe[];
@@ -105,9 +102,6 @@ const GENERATION_STEPS = [
 export const useRecipeStore = create<RecipeState>()(
   persist(
     (set, get) => ({
-      // Hydration state - false until AsyncStorage loads (P1 fix)
-      _hasHydrated: false,
-      
       // Initial state
       currentRecipe: null,
       generatedRecipes: [],
@@ -855,15 +849,9 @@ export const useRecipeStore = create<RecipeState>()(
           }
 
           (state as any).savedRecipes = cleaned as any;
-          
-          // P1 fix: Mark hydration as complete
-          // This allows components to safely wait for hydration before accessing persisted state
-          (state as any)._hasHydrated = true;
         } catch (error) {
           console.error('[RecipeStore] Error during deduplication:', error);
           // Continue gracefully - don't break hydration
-          // Still mark as hydrated even on error so the app doesn't hang
-          (state as any)._hasHydrated = true;
         }
       },
     }
@@ -889,14 +877,3 @@ export async function migrateLocalDraftsToDb(): Promise<{
 
 // Export recipe constants for use in components
 export { RECIPE_STYLES, DIETARY_TAGS };
-
-/**
- * Selector hook to check if the recipe store has finished hydrating from AsyncStorage
- * Use this in components that need savedRecipes or other persisted data to avoid
- * "undefined is not an object" crashes on cold start (P1 fix)
- * 
- * @example
- * const hasHydrated = useRecipeStoreHydrated();
- * if (!hasHydrated) return <LoadingSpinner />;
- */
-export const useRecipeStoreHydrated = () => useRecipeStore((state) => state._hasHydrated);

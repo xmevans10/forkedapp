@@ -1,12 +1,16 @@
 import { useCallback, useState } from 'react';
-import { useLocalSearchParams, router, useFocusEffect } from 'expo-router';
+import { useLocalSearchParams, router } from 'expo-router';
 import { ProfileScreen } from '@components/profile';
 import { useUserProfileScreen } from '@hooks';
 import { useAuthStore } from '@stores';
+import { usePlacement } from 'expo-superwall';
+import { Alert } from 'react-native';
+import { SUPERWALL_PLACEMENTS } from '@constants/paywall';
 
 export default function UserProfilePage() {
   const { username } = useLocalSearchParams<{ username: string }>();
   const { isPro } = useAuthStore();
+  const { registerPlacement } = usePlacement();
   const [isUpgradeLoading, setIsUpgradeLoading] = useState(false);
 
   const {
@@ -31,18 +35,7 @@ export default function UserProfilePage() {
     isFollowLoading,
     handleFollowToggle,
     cookingStats,
-    refreshSection,
   } = useUserProfileScreen(username);
-
-  // Refresh likes section when screen comes into focus (for own profile)
-  useFocusEffect(
-    useCallback(() => {
-      // Only refresh if viewing own profile and likes tab is active
-      if (isViewingOwnProfile && activeSection === 'likes') {
-        refreshSection('likes');
-      }
-    }, [isViewingOwnProfile, activeSection, refreshSection])
-  );
 
   const handleRecipePress = useCallback((recipe: any) => {
     router.push(`/recipe/${recipe.id}`);
@@ -60,9 +53,17 @@ export default function UserProfilePage() {
     }
   }, [profileUser]);
 
-  const handleUpgradePress = useCallback(() => {
-    router.push('/paywall');
-  }, []);
+  const handleUpgradePress = useCallback(async () => {
+    try {
+      setIsUpgradeLoading(true);
+      await registerPlacement({ placement: SUPERWALL_PLACEMENTS.UPGRADE_PRO });
+    } catch (error) {
+      console.error('[UserProfile] Failed to show upgrade paywall:', error);
+      Alert.alert('Upgrade unavailable', 'Unable to open the paywall right now. Please try again later.');
+    } finally {
+      setIsUpgradeLoading(false);
+    }
+  }, [registerPlacement]);
 
   const handleViewHistoryPress = useCallback(() => {
     if (profileUser) {

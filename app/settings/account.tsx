@@ -1,7 +1,6 @@
 import { View, ScrollView, TouchableOpacity, Alert, TextInput, Modal, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, BannerNotification, BannerType } from '@components/base';
-import { ReauthenticationModal } from '@components/auth';
 import { useTheme } from '@contexts';
 import { useAuthStore } from '@stores';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,7 +9,6 @@ import { deleteAccount } from '@services/auth';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { logTelemetry } from '@utils/telemetry';
 import { syncSubscriptionStatus } from '@services/subscriptionState';
-import { getReauthenticationMessage } from '@utils/reauthentication';
 
 export default function AccountSettingsScreen() {
   const { colors } = useTheme();
@@ -18,7 +16,6 @@ export default function AccountSettingsScreen() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
-  const [showReauthModal, setShowReauthModal] = useState(false);
   const { payment } = useLocalSearchParams<{ payment?: string }>();
   const paymentHandledRef = useRef(false);
   const [paymentBanner, setPaymentBanner] = useState<{ message: string; type: BannerType } | null>(null);
@@ -95,14 +92,6 @@ export default function AccountSettingsScreen() {
       Alert.alert('Error', 'Please type "delete" to confirm');
       return;
     }
-
-    // Show 2FA modal for verification
-    setShowReauthModal(true);
-  };
-
-  const handleReauthSuccess = async () => {
-    setShowReauthModal(false);
-    if (!user) return;
 
     setIsDeleting(true);
     try {
@@ -300,18 +289,6 @@ export default function AccountSettingsScreen() {
           </View>
         </View>
       </Modal>
-
-      {/* 2FA Reauthentication Modal */}
-      <ReauthenticationModal
-        visible={showReauthModal}
-        onSuccess={handleReauthSuccess}
-        onCancel={() => {
-          setShowReauthModal(false);
-          setIsDeleting(false);
-        }}
-        title="Verify your identity"
-        description={getReauthenticationMessage(user)}
-      />
     </SafeAreaView>
   );
 }

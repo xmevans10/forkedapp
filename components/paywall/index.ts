@@ -1,1 +1,4 @@
-export { PaywallScreen } from './PaywallScreen';
+export { PaywallGate } from './PaywallGate';
+
+
+

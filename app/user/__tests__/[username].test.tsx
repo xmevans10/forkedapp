@@ -51,7 +51,6 @@ jest.mock('@contexts', () => ({
 
 // Mock ProfileScreen to avoid rendering complex native dependencies
 jest.mock('@components/profile', () => ({
-  __esModule: true,
   ProfileScreen: jest.fn(() => null),
 }));
 
@@ -63,7 +62,6 @@ jest.mock('@stores', () => ({
 
 // Mock hooks
 jest.mock('@hooks', () => ({
-  __esModule: true,
   useUserProfileScreen: jest.fn(),
 }));
 

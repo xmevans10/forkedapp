@@ -5,7 +5,7 @@
 
 import { supabase } from '../supabase';
 import { UUID } from '../../types/database';
-import { getUserInterests, UserInterests, isUserCold } from './user-interests';
+import { getUserInterests, UserInterests } from './user-interests';
 
 interface ScoredRecipe {
     id: UUID;
@@ -14,7 +14,6 @@ interface ScoredRecipe {
         engagement: number;
         recency: number;
         mealMatch: number;
-        popularity: number;
         diversity: number;
     };
 }
@@ -149,16 +148,6 @@ function scoreRecency(recipe: any): number {
 }
 
 /**
- * Score recipe popularity using cached engagement counts
- * Uses log scale to prevent runaway popular items from dominating
- */
-function scorePopularity(recipe: any): number {
-    const likes = recipe.cached_likes_count || 0;
-    // Log scale: 1 like = 0.1, 10 likes = 0.33, 100 likes = 0.67, 1000 likes = 1.0
-    return Math.min(1.0, Math.log10(likes + 1) / 3);
-}
-
-/**
  * Score meal type match based on time of day
  */
 export function scoreMealMatch(recipe: any, mealBoosts: Map<string, number>): number {
@@ -194,7 +183,7 @@ export async function getSimpleFYPFeed(
         const hour = currentHour ?? new Date().getHours();
         const mealBoosts = getMealTypeBoost(hour);
 
-        // Fetch candidate recipes (recent public recipes with popularity data)
+        // Fetch candidate recipes (recent public recipes)
         const { data: recipes, error } = await supabase
             .from('recipes')
             .select(`
@@ -203,12 +192,11 @@ export async function getSimpleFYPFeed(
         title,
         dietary_tags,
         style,
-        created_at,
-        cached_likes_count
+        created_at
       `)
             .eq('is_public', true)
             .order('created_at', { ascending: false })
-            .limit(150); // Fetch 150 candidates for better diversity
+            .limit(100); // Fetch 100 candidates
 
         if (error) {
             console.error('Error fetching recipes for FYP:', error);
@@ -219,38 +207,19 @@ export async function getSimpleFYPFeed(
             return [];
         }
 
-        // Detect cold start users (no engagement history)
-        const isCold = isUserCold(userInterests);
-
-        // Score all recipes with adaptive weights
+        // Score all recipes
         const scoredRecipes: ScoredRecipe[] = recipes.map((recipe: any) => {
             const engagementScore = scoreEngagement(recipe, userInterests);
             const recencyScore = scoreRecency(recipe);
             const mealMatchScore = scoreMealMatch(recipe, mealBoosts);
-            const popularityScore = scorePopularity(recipe);
 
-            // Adaptive weights based on user state:
-            // - Cold users: lean heavily on popularity + recency (no engagement history)
-            // - Engaged users: prioritize personalization, small popularity boost
-            let totalScore: number;
-            if (isCold) {
-                // Cold start: popularity 40%, recency 30%, meal match 20%, diversity 10%
-                totalScore = (
-                    0.40 * popularityScore +
-                    0.30 * recencyScore +
-                    0.20 * (mealMatchScore - 1.0) +
-                    0.10 * 0.5
-                );
-            } else {
-                // Engaged user: engagement 35%, recency 25%, meal 15%, popularity 15%, diversity 10%
-                totalScore = (
-                    0.35 * engagementScore +
-                    0.25 * recencyScore +
-                    0.15 * (mealMatchScore - 1.0) +
-                    0.15 * popularityScore +
-                    0.10 * 0.5
-                );
-            }
+            // Composite score with weights
+            const totalScore = (
+                0.40 * engagementScore +
+                0.30 * recencyScore +
+                0.20 * (mealMatchScore - 1.0) + // Convert boost to score contribution
+                0.10 * 0.5 // Diversity placeholder (implemented in re-ranking)
+            );
 
             return {
                 id: recipe.id,
@@ -259,7 +228,6 @@ export async function getSimpleFYPFeed(
                     engagement: engagementScore,
                     recency: recencyScore,
                     mealMatch: mealMatchScore,
-                    popularity: popularityScore,
                     diversity: 0.5,
                 },
             };

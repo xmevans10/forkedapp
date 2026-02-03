@@ -33,7 +33,6 @@ interface UseUserProfileScreenReturn {
     lastCookedAt: number | null;
     hasHistory: boolean;
   } | null;
-  refreshSection: (section: ProfileSection) => Promise<void>;
 }
 
 export function useUserProfileScreen(username?: string): UseUserProfileScreenReturn {
@@ -127,15 +126,13 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
   }, [username]);
 
   // Lazy load section data when section changes
-  const loadSectionData = useCallback(async (section: ProfileSection, userId: string, forceRefresh: boolean = false) => {
+  const loadSectionData = useCallback(async (section: ProfileSection, userId: string) => {
     switch (section) {
       case 'likes': {
-        // Allow refresh if viewing own profile or if forced
-        const shouldLoad = !likedRecipesLoadedRef.current || (forceRefresh && isViewingOwnProfile);
-        if (shouldLoad) {
+        if (!likedRecipesLoadedRef.current) {
           likedRecipesLoadedRef.current = true;
           try {
-            console.log('[useUserProfileScreen] Fetching liked recipes for user:', userId, forceRefresh ? '(forced refresh)' : '');
+            console.log('[useUserProfileScreen] Fetching liked recipes for user:', userId);
             const { data: likedData } = await getUserLikedRecipes(userId, 20, 0);
             if (likedData && likedData.data) {
               console.log('[useUserProfileScreen] Loaded liked recipes:', likedData.data.length);
@@ -151,8 +148,7 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
         break;
       }
       case 'saved': {
-        const shouldLoad = !savedRecipesLoadedRef.current || (forceRefresh && isViewingOwnProfile);
-        if (shouldLoad) {
+        if (!savedRecipesLoadedRef.current) {
           savedRecipesLoadedRef.current = true;
           try {
             const { data: savedData } = await getUserSavedRecipes(userId, 20, 0);
@@ -167,8 +163,7 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
         break;
       }
       case 'comments': {
-        const shouldLoad = !commentedRecipesLoadedRef.current || (forceRefresh && isViewingOwnProfile);
-        if (shouldLoad) {
+        if (!commentedRecipesLoadedRef.current) {
           commentedRecipesLoadedRef.current = true;
           try {
             console.log('[useUserProfileScreen] Fetching commented recipes for user:', userId);
@@ -187,8 +182,7 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
         break;
       }
       case 'forks': {
-        const shouldLoad = !remixedRecipesLoadedRef.current || (forceRefresh && isViewingOwnProfile);
-        if (shouldLoad) {
+        if (!remixedRecipesLoadedRef.current) {
           remixedRecipesLoadedRef.current = true;
           try {
             console.log('[useUserProfileScreen] Fetching forked recipes for user:', userId);
@@ -207,7 +201,7 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
         break;
       }
     }
-  }, [isViewingOwnProfile]); // Include isViewingOwnProfile in dependencies
+  }, []); // Empty dependency array - use refs instead
 
   useEffect(() => {
     if (username) {
@@ -228,35 +222,9 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
   // Load section data when active section changes
   useEffect(() => {
     if (profileUser && activeSection !== 'recipes') {
-      // Allow refresh for likes section if viewing own profile and already loaded
-      const forceRefresh = activeSection === 'likes' && isViewingOwnProfile && likedRecipesLoadedRef.current;
-      loadSectionData(activeSection, profileUser.id, forceRefresh);
+      loadSectionData(activeSection, profileUser.id);
     }
-  }, [activeSection, profileUser, loadSectionData, isViewingOwnProfile]);
-
-  // Function to refresh a specific section
-  const refreshSection = useCallback(async (section: ProfileSection) => {
-    if (!profileUser) return;
-
-    // Reset the loaded ref for the section to force reload
-    switch (section) {
-      case 'likes':
-        likedRecipesLoadedRef.current = false;
-        break;
-      case 'saved':
-        savedRecipesLoadedRef.current = false;
-        break;
-      case 'comments':
-        commentedRecipesLoadedRef.current = false;
-        break;
-      case 'forks':
-        remixedRecipesLoadedRef.current = false;
-        break;
-    }
-
-    // Reload the section data
-    await loadSectionData(section, profileUser.id, true);
-  }, [profileUser, loadSectionData]);
+  }, [activeSection, profileUser, loadSectionData]);
 
   // EVENT HANDLERS
   const handleRefresh = async () => {
@@ -345,6 +313,5 @@ export function useUserProfileScreen(username?: string): UseUserProfileScreenRet
     isFollowLoading,
     handleFollowToggle,
     cookingStats,
-    refreshSection,
   };
 }

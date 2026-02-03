@@ -22,14 +22,14 @@ export default () => ({
   },
   ios: {
     supportsTablet: true,
-    bundleIdentifier: 'com.forkedapp.app',
+    bundleIdentifier: 'com.forked.app',
     usesAppleSignIn: true,
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       CFBundleURLTypes: [
         {
           CFBundleURLName: 'App URL',
-          CFBundleURLSchemes: ['forked', 'com.forkedapp.app'],
+          CFBundleURLSchemes: ['forked', 'com.forked.app'],
         },
       ],
     },
@@ -43,7 +43,7 @@ export default () => ({
       foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#F9F8F6',
     },
-    package: 'com.forkedapp.app',
+    package: 'com.forked.app',
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
     intentFilters: [
@@ -54,7 +54,7 @@ export default () => ({
             scheme: 'forked',
           },
           {
-            scheme: 'com.forkedapp.app',
+            scheme: 'com.forked.app',
           },
         ],
         category: ['BROWSABLE', 'DEFAULT'],
@@ -72,7 +72,6 @@ export default () => ({
   plugins: [
     'expo-router',
     'expo-notifications',
-    'expo-localization',
     [
       'expo-build-properties',
       {
@@ -88,7 +87,7 @@ export default () => ({
       '@sentry/react-native/expo',
       {
         organization: 'forked-app',
-        project: 'react-native',
+        project: 'forked-app',
       },
     ],
   ],
@@ -98,12 +97,16 @@ export default () => ({
     SUPABASE_URL: readEnv('EXPO_PUBLIC_SUPABASE_URL'),
     SUPABASE_ANON_KEY: readEnv('EXPO_PUBLIC_SUPABASE_ANON_KEY'),
     // OAuth Configuration
-    APPLE_SERVICES_ID: readEnv('EXPO_PUBLIC_APPLE_SERVICES_ID', 'com.forkedapp.app.auth'),
+    APPLE_SERVICES_ID: readEnv('EXPO_PUBLIC_APPLE_SERVICES_ID', 'com.forked.app.auth'),
     // Sentry Configuration
     SENTRY_DSN: readEnv('EXPO_PUBLIC_SENTRY_DSN', ''),
     // EAS Configuration
     eas: {
       projectId: 'aac3cb07-2def-4d70-b8b7-37ca140c8efb',
+    },
+    // Superwall Configuration
+    superwall: {
+      publicApiKey: readEnv('EXPO_PUBLIC_SUPERWALL_API_KEY', ''),
     },
   },
 });

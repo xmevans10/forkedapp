@@ -85,34 +85,6 @@ export const sanitizeState = (raw: any): QuotaState => {
 // In-memory cache to avoid excessive AsyncStorage reads
 export let cachedState: QuotaState | null = null;
 
-// Track last known user ID to detect user changes
-let lastKnownUserId: string | null = null;
-
-/**
- * Check if user has changed and reset quota state if needed
- * This prevents cross-user contamination of auto-disabled state
- */
-export async function checkAndResetForUserChange(userId: string): Promise<void> {
-  if (lastKnownUserId && lastKnownUserId !== userId) {
-    console.log('[QuotaState] User changed, resetting quota state', {
-      previousUser: lastKnownUserId.substring(0, 8) + '...',
-      newUser: userId.substring(0, 8) + '...',
-    });
-    await resetQuotaState();
-    logTelemetry('quota_state_reset_user_change', {
-      timestamp: Date.now(),
-    });
-  }
-  lastKnownUserId = userId;
-}
-
-/**
- * Clear the last known user ID (call on sign out)
- */
-export function clearLastKnownUserId(): void {
-  lastKnownUserId = null;
-}
-
 /**
  * Load quota state from AsyncStorage
  */

@@ -3,7 +3,6 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
-const DIAGNOSTICS_TOKEN = Deno.env.get("DIAGNOSTICS_TOKEN");
 
 interface EnvStatusResponse {
   supabaseUrl: string;
@@ -29,11 +28,6 @@ function getProjectRef(url: string): string | null {
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
-  }
-
-  const providedToken = req.headers.get("X-Diagnostics-Token");
-  if (!DIAGNOSTICS_TOKEN || providedToken !== DIAGNOSTICS_TOKEN) {
-    return new Response("Unauthorized", { status: 401 });
   }
 
   const authHeader = req.headers.get("Authorization");

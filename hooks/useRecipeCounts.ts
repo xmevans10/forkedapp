@@ -4,7 +4,7 @@
  * Provides: Total, Published (DB public), Drafts (DB private), Local Pending
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRecipeStore } from '@stores';
 import { getDraftRecipes, getUserRecipes } from '@services/recipes';
 import { logTelemetry } from '@utils/telemetry';
@@ -23,31 +23,24 @@ export function useRecipeCounts(userId: string | undefined): {
   error: string | null;
   refetch: () => Promise<void>;
 } {
-  const initialCounts: RecipeCounts = {
+  const [counts, setCounts] = useState<RecipeCounts>({
     total: 0,
     published: 0,
     drafts: 0,
     localPending: 0,
     breakdown: '',
-  };
-
-  const [counts, setCounts] = useState<RecipeCounts>({
-    ...initialCounts,
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { savedRecipes = [] } = useRecipeStore();
-  const countsRef = useRef<RecipeCounts>(counts);
-
-  const applyCounts = (next: RecipeCounts) => {
-    countsRef.current = next;
-    setCounts(next);
-  };
 
   const fetchCounts = useCallback(async () => {
     if (!userId) {
-      applyCounts({
-        ...initialCounts,
+      setCounts({
+        total: 0,
+        published: 0,
+        drafts: 0,
+        localPending: 0,
         breakdown: 'No user authenticated',
       });
       setError(null);
@@ -73,7 +66,7 @@ export function useRecipeCounts(userId: string | undefined): {
       const total = draftsCount + publishedCount + localPendingCount;
       const breakdown = `Published: ${publishedCount}, Drafts: ${draftsCount}, Local Pending: ${localPendingCount}`;
 
-      applyCounts({
+      setCounts({
         total,
         published: publishedCount,
         drafts: draftsCount,
@@ -99,8 +92,6 @@ export function useRecipeCounts(userId: string | undefined): {
       const errorMsg = err?.message || 'Failed to fetch counts';
       setError(errorMsg);
       logTelemetry('counts_fetch_failed', { error: errorMsg });
-      // keep previous counts on error to avoid regressions in UI/tests
-      setCounts(countsRef.current);
     } finally {
       setLoading(false);
     }

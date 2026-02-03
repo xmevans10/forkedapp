@@ -3,14 +3,9 @@ import { TouchableOpacity, StyleSheet, View } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
+import { RECIPE_STYLES } from '@services/recipeGeneration';
 
-const IMAGE_STYLES = [
-  { id: 'classic', label: 'Classic' },
-  { id: 'cartoon', label: 'Cartoon' },
-  { id: 'magazine', label: 'Magazine' },
-  { id: 'oil-painting', label: 'Oil Painting' },
-  { id: 'minimalist', label: 'Minimalist' },
-];
+const ALLOWED_STYLE_IDS = ['professional', 'comfort', 'fine', 'street', 'fusion', 'minimalist', 'vintage'];
 
 interface ImageStyleDropdownProps {
   selectedStyle: string;
@@ -23,7 +18,14 @@ export function ImageStyleDropdown({
 }: ImageStyleDropdownProps) {
   const { colors } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
-  const imageStyles = useMemo(() => IMAGE_STYLES, []);
+  const imageStyles = useMemo(
+    () =>
+      RECIPE_STYLES.filter((style) => ALLOWED_STYLE_IDS.includes(style.id)).map((style) => ({
+        id: style.id,
+        label: style.name,
+      })),
+    [],
+  );
   const selectedLabel = imageStyles.find(s => s.id === selectedStyle)?.label || 'Select style';
 
   const handleSelect = (styleId: string) => {
@@ -71,7 +73,7 @@ export function ImageStyleDropdown({
                   backgroundColor:
                     selectedStyle === style.id ? colors.accentPrimary : colors.card,
                   borderBottomColor: colors.divider,
-                  borderBottomWidth: index < imageStyles.length - 1 ? 1 : 0,
+                  borderBottomWidth: index < IMAGE_STYLES.length - 1 ? 1 : 0,
                 },
               ]}
             >

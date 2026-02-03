@@ -17,16 +17,16 @@ export function FeedTabs({ activeTab, onTabChange }: FeedTabsProps) {
       <TouchableOpacity
         style={{
           flex: 1,
-          paddingVertical: 7,
+          paddingVertical: 12,
           alignItems: 'center',
-          borderBottomWidth: activeTab === 'following' ? 1 : 0,
+          borderBottomWidth: activeTab === 'following' ? 2 : 0,
           borderBottomColor: colors.accentPrimary,
         }}
         onPress={() => onTabChange('following')}
         activeOpacity={0.7}
       >
         <Text
-          size="xs"
+          size="base"
           weight={activeTab === 'following' ? 'bold' : 'regular'}
           style={{ color: activeTab === 'following' ? colors.text : colors.textSecondary }}
         >
@@ -37,16 +37,16 @@ export function FeedTabs({ activeTab, onTabChange }: FeedTabsProps) {
       <TouchableOpacity
         style={{
           flex: 1,
-          paddingVertical: 7,
+          paddingVertical: 12,
           alignItems: 'center',
-          borderBottomWidth: activeTab === 'foryou' ? 1 : 0,
+          borderBottomWidth: activeTab === 'foryou' ? 2 : 0,
           borderBottomColor: colors.accentPrimary,
         }}
         onPress={() => onTabChange('foryou')}
         activeOpacity={0.7}
       >
         <Text
-          size="xs"
+          size="base"
           weight={activeTab === 'foryou' ? 'bold' : 'regular'}
           style={{ color: activeTab === 'foryou' ? colors.text : colors.textSecondary }}
         >
