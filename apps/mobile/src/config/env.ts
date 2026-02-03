@@ -5,9 +5,6 @@ const publicEnvSchema = z.object({
   supabaseUrl: z.string().url(),
   supabaseAnonKey: z.string().min(1),
   sentryDsn: z.string().optional().default(''),
-  posthogKey: z.string().optional().default(''),
-  posthogHost: z.string().optional().default('https://us.i.posthog.com'),
-  iapProMonthlySku: z.string().optional().default(''),
 });
 
 export type PublicEnv = z.infer<typeof publicEnvSchema>;
@@ -38,9 +35,6 @@ export function getPublicEnv():
     supabaseUrl: readPublicEnv('EXPO_PUBLIC_SUPABASE_URL'),
     supabaseAnonKey: readPublicEnv('EXPO_PUBLIC_SUPABASE_ANON_KEY'),
     sentryDsn: readPublicEnv('EXPO_PUBLIC_SENTRY_DSN') ?? '',
-    posthogKey: readPublicEnv('EXPO_PUBLIC_POSTHOG_KEY') ?? '',
-    posthogHost: readPublicEnv('EXPO_PUBLIC_POSTHOG_HOST') ?? 'https://us.i.posthog.com',
-    iapProMonthlySku: readPublicEnv('EXPO_PUBLIC_IAP_PRO_MONTHLY') ?? '',
   });
 
   if (!parsed.success) {

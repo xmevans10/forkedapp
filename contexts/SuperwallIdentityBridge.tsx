@@ -9,6 +9,9 @@ import { logTelemetry } from '@utils/telemetry';
  * SuperwallIdentityBridge Component
  * Syncs authentication state with Superwall identity and subscription status
  * Should be placed inside SuperwallProvider
+ * 
+ * Note: This component will fail gracefully if the native module is not available.
+ * The error will be caught by SafeSuperwallProvider's error boundary.
  */
 export function SuperwallIdentityBridge() {
   const { identify, reset, subscriptionStatus } = useSuperwall(state => ({

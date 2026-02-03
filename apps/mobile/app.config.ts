@@ -1,5 +1,5 @@
 const APP_NAME = 'Forked';
-const APP_SLUG = 'forked';
+const APP_SLUG = 'forked-mobile';
 
 const readEnv = (key: string, fallback = '') => process.env[key] ?? fallback;
 
@@ -8,7 +8,7 @@ export default () => ({
   slug: APP_SLUG,
   version: '1.0.0',
   orientation: 'portrait',
-  scheme: 'forked',
+  scheme: 'forked-mobile',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
   newArchEnabled: true,
@@ -30,7 +30,7 @@ export default () => ({
       CFBundleURLTypes: [
         {
           CFBundleURLName: 'App URL',
-          CFBundleURLSchemes: ['forked', 'com.forkedapp.app'],
+          CFBundleURLSchemes: ['forked-mobile', 'com.forkedapp.app'],
         },
       ],
     },
@@ -68,9 +68,9 @@ export default () => ({
     EXPO_PUBLIC_SUPABASE_URL: readEnv('EXPO_PUBLIC_SUPABASE_URL'),
     EXPO_PUBLIC_SUPABASE_ANON_KEY: readEnv('EXPO_PUBLIC_SUPABASE_ANON_KEY'),
     EXPO_PUBLIC_SENTRY_DSN: readEnv('EXPO_PUBLIC_SENTRY_DSN', ''),
-    EXPO_PUBLIC_POSTHOG_KEY: readEnv('EXPO_PUBLIC_POSTHOG_KEY', ''),
-    EXPO_PUBLIC_POSTHOG_HOST: readEnv('EXPO_PUBLIC_POSTHOG_HOST', 'https://us.i.posthog.com'),
-    EXPO_PUBLIC_IAP_PRO_MONTHLY: readEnv('EXPO_PUBLIC_IAP_PRO_MONTHLY', ''),
+    superwall: {
+      publicApiKey: readEnv('EXPO_PUBLIC_SUPERWALL_API_KEY', ''),
+    },
     eas: {
       // Keep in sync with your Expo project (update if you create a new one).
       projectId: readEnv('EXPO_PUBLIC_EAS_PROJECT_ID', 'aac3cb07-2def-4d70-b8b7-37ca140c8efb'),

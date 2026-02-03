@@ -29,8 +29,7 @@ Set at minimum:
 
 Optional:
 - `EXPO_PUBLIC_SENTRY_DSN`
-- `EXPO_PUBLIC_POSTHOG_KEY`
-- `EXPO_PUBLIC_POSTHOG_HOST`
+- `EXPO_PUBLIC_SUPERWALL_API_KEY` (paywall)
 
 ## Run (iOS)
 
@@ -53,7 +52,6 @@ This app depends on:
 
 ## Security model (must-know)
 
-- Client uses **only** `EXPO_PUBLIC_*` variables (public Supabase URL + anon key, Sentry DSN, PostHog key).
+- Client uses **only** `EXPO_PUBLIC_*` variables (public Supabase URL + anon key, Sentry DSN, Superwall public key).
 - Provider keys (Gemini/Flux/Apple shared secret/Supabase service role) must be stored server-side in Supabase secrets.
 - Any endpoint that can spend money or mutate entitlements/quota must be server-side and require auth.
-

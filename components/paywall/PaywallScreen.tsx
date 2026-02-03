@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -13,72 +13,54 @@ import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useSubscriptionStore, PRODUCT_IDS } from '@stores/subscriptionStore';
+import { useSuperwall } from 'expo-superwall';
 import { logTelemetry } from '@utils/telemetry';
 import { useAuthStore } from '@stores/authStore';
 import { fontFamily } from '@constants/typography';
 
 const recipeCardImage = require('../../assets/recipe-card-paywall.png');
 
+const UPGRADE_PLACEMENT = 'upgrade_pro';
+
 export function PaywallScreen() {
   const colorScheme = useColorScheme();
   const { width } = useWindowDimensions();
   const { user, isPro } = useAuthStore();
-  const {
-    products,
-    isLoadingProducts,
-    isPurchasing,
-    purchaseError,
-    purchaseProduct,
-    initialize,
-    isInitialized,
-  } = useSubscriptionStore();
+  const [isStartingPaywall, setIsStartingPaywall] = useState(false);
+  const [paywallError, setPaywallError] = useState<string | null>(null);
 
-  const wasPurchasingRef = useRef(false);
+  const { registerPlacement, isLoading } = useSuperwall(state => ({
+    registerPlacement: state.registerPlacement,
+    isLoading: state.isLoading,
+  }));
+
+  const hasAttemptedUpgradeRef = useRef(false);
 
   useEffect(() => {
-    if (!isInitialized) {
-      initialize();
-    }
-
     logTelemetry('paywall_viewed', { user_id: user?.id });
-  }, [initialize, isInitialized, user?.id]);
+  }, [user?.id]);
 
   useEffect(() => {
-    if (isPurchasing) {
-      wasPurchasingRef.current = true;
-      return;
-    }
+    if (!hasAttemptedUpgradeRef.current) return;
+    if (!isPro) return;
 
-    if (wasPurchasingRef.current && !isPurchasing) {
-      wasPurchasingRef.current = false;
+    logTelemetry('paywall_purchase_completed', { user_id: user?.id });
+    router.back();
+  }, [isPro, user?.id]);
 
-      if (isPro) {
-        logTelemetry('paywall_purchase_completed', { user_id: user?.id });
-        router.back();
-      }
-    }
-  }, [isPro, isPurchasing, user?.id]);
-
-  const monthlyProduct = useMemo(
-    () => products.find(product => product.productId === PRODUCT_IDS.PRO_MONTHLY),
-    [products]
-  );
-
-  // In dev mode, allow the button to work for testing even without IAP
   const isDevMode = __DEV__;
-  const isButtonDisabled = isDevMode 
-    ? isPurchasing 
-    : (!monthlyProduct || isLoadingProducts || isPurchasing || !isInitialized);
-  const errorMessage = purchaseError ? 'Purchase failed. Please try again.' : null;
+  const isButtonDisabled = isStartingPaywall || isLoading;
+  const errorMessage = paywallError ? 'Paywall unavailable. Please try again.' : null;
 
   const handlePurchase = async () => {
     if (isButtonDisabled) return;
 
-    // In dev mode, simulate a successful purchase
+    setPaywallError(null);
+    hasAttemptedUpgradeRef.current = true;
+
+    // In dev mode, allow a simulated unlock without Superwall if needed
     if (isDevMode) {
       logTelemetry('paywall_purchase_initiated_dev', {
-        product_id: PRODUCT_IDS.PRO_MONTHLY,
         user_id: user?.id,
       });
       
@@ -89,12 +71,24 @@ export function PaywallScreen() {
       return;
     }
 
-    const success = await purchaseProduct(PRODUCT_IDS.PRO_MONTHLY);
-    if (success) {
+    try {
+      setIsStartingPaywall(true);
+
       logTelemetry('paywall_purchase_initiated', {
-        product_id: PRODUCT_IDS.PRO_MONTHLY,
+        placement: UPGRADE_PLACEMENT,
         user_id: user?.id,
       });
+
+      await registerPlacement(UPGRADE_PLACEMENT);
+    } catch (error) {
+      setPaywallError(error instanceof Error ? error.message : String(error));
+      logTelemetry('paywall_purchase_error', {
+        placement: UPGRADE_PLACEMENT,
+        error: error instanceof Error ? error.message : String(error),
+        user_id: user?.id,
+      });
+    } finally {
+      setIsStartingPaywall(false);
     }
   };
 
@@ -192,7 +186,7 @@ export function PaywallScreen() {
             (pressed || isButtonDisabled) && styles.purchaseButtonPressed,
           ]}
         >
-          {isPurchasing || (!isDevMode && isLoadingProducts) ? (
+          {isStartingPaywall || (!isDevMode && isLoading) ? (
             <ActivityIndicator size="small" color="#FFFFFF" />
           ) : (
             <Text style={styles.purchaseButtonText}>

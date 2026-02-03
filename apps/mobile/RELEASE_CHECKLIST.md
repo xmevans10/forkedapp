@@ -16,7 +16,7 @@
 - `apps/mobile/.env` contains only `EXPO_PUBLIC_*` values (no secrets)
 - `apps/mobile/app.config.ts` bundle identifier matches App Store Connect (`com.forkedapp.app`)
 - Apple Sign In enabled in Apple Developer + App Store Connect
-- IAP product IDs match App Store Connect (set `EXPO_PUBLIC_IAP_PRO_MONTHLY`, see `apps/mobile/app/paywall.tsx`)
+- Superwall configured (`EXPO_PUBLIC_SUPERWALL_API_KEY` set; placement `upgrade_pro` exists)
 - Sentry DSN configured (optional but recommended)
 
 ## QA (minimum)
@@ -26,7 +26,7 @@
 - Generate recipe → saved as draft → view detail
 - Publish recipe → appears in feed
 - Like/save/share works
-- Purchase flow works on device (sandbox) + receipt validates server-side
+- Paywall presents on device + purchase/restore works (sandbox)
 - App cold-starts without crashing
 
 ## EAS (do not run automatically)

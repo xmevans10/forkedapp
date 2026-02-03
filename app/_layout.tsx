@@ -4,7 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts, DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
 import { View, ActivityIndicator, AppState } from 'react-native';
-import { ThemeProvider, SuperwallIdentityBridge } from '@contexts';
+import { ThemeProvider, SafeSuperwallProvider } from '@contexts';
 import { useAuthStore, useRecipeStore } from '@stores';
 import { migrateLocalDraftsToDb } from '@stores/recipeStore';
 import { useEffect, useRef } from 'react';
@@ -15,7 +15,6 @@ import { ErrorBoundary } from '@components/base';
 import { initializePushNotifications } from '@services/pushNotifications';
 import { logTelemetry } from '@utils/telemetry';
 import Constants from 'expo-constants';
-import { SuperwallProvider } from 'expo-superwall';
 import { shouldRequireBiometric, authenticateWithBiometric } from '@services/biometric';
 
 import { log, logSafeUserId } from '@lib/logger';
@@ -310,7 +309,7 @@ export default function RootLayout() {
 
     return (
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <SuperwallProvider
+        <SafeSuperwallProvider
           apiKeys={{
             ios: superwallKey || '',
             android: superwallKey || '',
@@ -318,7 +317,6 @@ export default function RootLayout() {
         >
           <ThemeProvider>
             <SafeAreaProvider>
-              <SuperwallIdentityBridge />
               <Stack
                 screenOptions={{
                   headerShown: false,
@@ -341,7 +339,7 @@ export default function RootLayout() {
               </Stack>
             </SafeAreaProvider>
           </ThemeProvider>
-        </SuperwallProvider>
+        </SafeSuperwallProvider>
       </GestureHandlerRootView>
     );
   };
