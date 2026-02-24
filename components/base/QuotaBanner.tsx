@@ -12,14 +12,12 @@ import type { UsageData } from './UsageIndicator';
 export interface QuotaBannerProps {
   usageData: UsageData;
   onBillingAction?: () => void;
-  onUpgradeAction?: () => void;
   compact?: boolean;
 }
 
 export const QuotaBanner: React.FC<QuotaBannerProps> = ({
   usageData,
   onBillingAction,
-  onUpgradeAction,
   compact = false,
 }) => {
   const { colors } = useTheme();
@@ -117,16 +115,6 @@ export const QuotaBanner: React.FC<QuotaBannerProps> = ({
             </TouchableOpacity>
           )}
 
-          {isQuotaBanner && onUpgradeAction && (
-            <TouchableOpacity
-              style={[styles.actionButton, { backgroundColor: bannerColor }]}
-              onPress={onUpgradeAction}
-            >
-              <Text size="xs" weight="semibold" style={{ color: 'white' }}>
-                Upgrade Plan
-              </Text>
-            </TouchableOpacity>
-          )}
         </View>
       </View>
     </View>

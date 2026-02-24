@@ -1,9 +1,9 @@
-import { TouchableOpacity, View, StyleSheet } from 'react-native';
-import { Image } from 'expo-image';
+import { TouchableOpacity, View, StyleSheet, PixelRatio } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@contexts';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Text } from '@components/base';
+import { OptimizedImage, Text } from '@components/base';
+import { getImageVariantUrl } from '@utils';
 
 interface RecipeGridItemProps {
   recipe: {
@@ -27,6 +27,13 @@ export const RecipeGridItem: React.FC<RecipeGridItemProps> = ({
   size = 120,
 }) => {
   const { colors } = useTheme();
+  const pixelSize = Math.round(size * PixelRatio.get());
+  const imageUrl = getImageVariantUrl(recipe.image_url, {
+    width: pixelSize,
+    height: pixelSize,
+    quality: 80,
+    resize: 'cover',
+  });
 
   return (
     <TouchableOpacity
@@ -38,14 +45,16 @@ export const RecipeGridItem: React.FC<RecipeGridItemProps> = ({
       accessibilityHint="Double tap to view recipe details"
     >
       <View style={[styles.imageContainer, { backgroundColor: colors.backgroundSecondary }]}>
-        {recipe.image_url ? (
-          <Image
-            source={{ uri: recipe.image_url }}
+        {imageUrl ? (
+          <OptimizedImage
+            source={imageUrl}
             style={StyleSheet.absoluteFillObject}
-            contentFit="cover"
-            transition={200}
-            cachePolicy="memory-disk"
             priority="normal"
+            showRetryButton={false}
+            telemetryContext={{
+              component: 'RecipeGridItem',
+              recipeId: recipe.id,
+            }}
           />
         ) : (
           <View style={styles.fallbackContainer}>

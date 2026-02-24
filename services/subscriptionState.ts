@@ -6,7 +6,6 @@
 import { supabase } from './supabase';
 import { useAuthStore } from '@stores/authStore';
 import { logTelemetry } from '@utils/telemetry';
-import { captureException } from '@services/sentry';
 
 export interface SubscriptionRecord {
   id: string;
@@ -166,16 +165,6 @@ export async function getSubscriptionStatus(userId: string): Promise<{
     };
   } catch (error) {
     console.error('[SubscriptionState] Unexpected error fetching subscription:', error);
-    
-    // Report to Sentry with context
-    if (error instanceof Error) {
-      captureException(error, {
-        subscriptionFetch: true,
-        userId,
-        operation: 'getSubscriptionStatus',
-      });
-    }
-    
     logTelemetry('subscription_fetch_unexpected_error', {
       user_id: userId,
       error: error instanceof Error ? error.message : String(error),
@@ -212,16 +201,6 @@ export async function syncSubscriptionStatus(userId: string): Promise<void> {
     }
   } catch (error) {
     console.error('[SubscriptionState] Error syncing subscription status:', error);
-    
-    // Report to Sentry with context
-    if (error instanceof Error) {
-      captureException(error, {
-        subscriptionSync: true,
-        userId,
-        operation: 'syncSubscriptionStatus',
-      });
-    }
-    
     logTelemetry('subscription_sync_error', {
       user_id: userId,
       error: error instanceof Error ? error.message : String(error),

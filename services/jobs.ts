@@ -33,7 +33,7 @@ export interface GenerationJob {
 export async function pollJobStatus(
   jobId: string,
   maxPollDurationMs: number = 60000,
-  pollIntervalMs: number = 1500
+  pollIntervalMs: number = 2000
 ): Promise<any> {
   const startTime = Date.now();
   let attempts = 0;
@@ -121,33 +121,19 @@ export async function enqueueJob(
       options,
       feature,
       cost,
+      timezone_offset_minutes: getTimezoneOffsetMinutes(),
     },
   });
 
   if (error) {
-    // Log error details for debugging before mapping
-    log.error('[Jobs] Edge function returned error', {
-      jobType,
-      feature,
-      errorStatus: error?.context?.response?.status || error?.status,
-      errorMessage: error?.message,
-      errorData: error?.context?.response?.data || error?.data,
-    });
-    
-    // Map to structured error with parsed response body
     throw mapFunctionError(error);
-  }
-
-  if (!data || !data.job_id) {
-    log.error('[Jobs] Edge function returned success but no job_id', { data });
-    throw createRecipeGenerationError(
-      'Failed to enqueue job: no job ID returned',
-      'generation-failed'
-    );
   }
 
   return data.job_id;
 }
 
+function getTimezoneOffsetMinutes(): number {
+  return new Date().getTimezoneOffset();
+}
 
 

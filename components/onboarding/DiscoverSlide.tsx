@@ -21,15 +21,15 @@ interface DiscoverSlideProps {
   onNext?: () => void;
 }
 
-// Hardcoded recipe data for onboarding demo - recipes from xmevans10
+// Hardcoded recipe data for onboarding demo - recipes from Forked Chef
 const DISCOVER_RECIPES: Recipe[] = [
   {
     id: 'a0378418-d159-434e-ac9e-3b8389f3dd2c',
     title: 'Creamy Tomato & Basil Pasta',
     description: 'A simple and comforting pasta dish featuring a rich tomato sauce, fresh basil, and a touch of cream.',
     imageUrl: 'https://xfredxwoohlabzvopfkw.supabase.co/storage/v1/object/public/recipe-images/cf5db65e-73ed-4d04-a6de-b2ff879ff1d5/a0378418-d159-434e-ac9e-3b8389f3dd2c.jpg',
-    authorName: 'xmevans10',
-    author: 'xmevans10',
+    authorName: 'Forked Chef',
+    author: 'forked-chef',
     prepTime: 10,
     cookTime: 20,
     timeMinutes: 30,
@@ -42,9 +42,9 @@ const DISCOVER_RECIPES: Recipe[] = [
     id: 'af92db99-55dc-4236-84eb-36aff18b9a07',
     title: 'Black Bean Tacos with Chipotle Crema',
     description: 'Flavorful and satisfying black bean tacos topped with a smoky chipotle crema. A quick and easy vegetarian meal perfect for any night of the week.',
-    imageUrl: 'https://bfldeliveryprodeu4.blob.core.windows.net/results/ec/3109726fb50dc2/6fb50dc2543c4eaeacec7617ac74d03e/sample.jpeg?se=2025-10-31T18%3A21%3A51Z&sp=r&sv=2024-11-04&sr=b&rsct=image/jpeg&sig=PGPc3/227jUX971ZauKGR5i66PHPBMa%2B0VpQH43N%2BEU%3D',
-    authorName: 'xmevans10',
-    author: 'xmevans10',
+    imageUrl: 'https://images.unsplash.com/photo-1565299585323-38174c0b5e3c?w=800&h=600&fit=crop',
+    authorName: 'Forked Chef',
+    author: 'forked-chef',
     prepTime: 20,
     cookTime: 20,
     timeMinutes: 40,
@@ -57,9 +57,9 @@ const DISCOVER_RECIPES: Recipe[] = [
     id: '29b00aa4-7985-42a5-8cf1-2eb6fd11a053',
     title: "S'mores Pie",
     description: "A delightful and easy no-bake s'mores pie with a graham cracker crust, a creamy chocolate filling, and toasted marshmallow topping.",
-    imageUrl: 'https://bfldeliveryprodeu4.blob.core.windows.net/results/a0/534998b3af4598/b3af4598b0d7424b99a8b612ece867aa/sample.jpeg?se=2025-11-02T02%3A05%3A35Z&sp=r&sv=2024-11-04&sr=b&rsct=image/jpeg&sig=xTd5Cy4Mf8492kyXZEzVoTxs560SqkgmEI8XcpqE4ho%3D',
-    authorName: 'xmevans10',
-    author: 'xmevans10',
+    imageUrl: 'https://images.unsplash.com/photo-1606312619070-df48bb6f1870?w=800&h=600&fit=crop',
+    authorName: 'Forked Chef',
+    author: 'forked-chef',
     prepTime: 20,
     cookTime: 10,
     timeMinutes: 30,
@@ -98,7 +98,9 @@ export function DiscoverSlide({ isVisible, onNext }: DiscoverSlideProps) {
               // Show continue button 0.5s after last animation completes
               if (onNext) {
                 setTimeout(() => {
-                  setShowContinueButton(true);
+                  if (isVisible) {
+                    setShowContinueButton(true);
+                  }
                 }, 500);
               }
             }

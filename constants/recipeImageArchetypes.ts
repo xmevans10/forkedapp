@@ -111,6 +111,3 @@ export const SERVING_SIZE_PROMPTS: ServingSizePrompt[] = [
 ];
 
 export const PROHIBITED_TERMS = ["sketch", "frame", "notebook", "drawn", "pencil", "meta"];
-
-
-

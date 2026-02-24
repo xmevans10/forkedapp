@@ -109,8 +109,9 @@ describe('ResumeCookingBanner', () => {
 
     render(<ResumeCookingBanner />);
 
-    expect(screen.getByText('Resume Cooking')).toBeTruthy();
-    expect(screen.getByText('Test Recipe • Step 3 of 4')).toBeTruthy();
+    expect(screen.getByText(/resume cooking/i)).toBeTruthy();
+    expect(screen.getByText(/Test Recipe/i)).toBeTruthy();
+    expect(screen.getByText(/Step 3 of 4/i)).toBeTruthy();
   });
 
   it('navigates to recipe detail when pressed', () => {
@@ -124,10 +125,10 @@ describe('ResumeCookingBanner', () => {
 
     render(<ResumeCookingBanner />);
 
-    const banner = screen.getByText('Resume Cooking');
+    const banner = screen.getByText(/resume cooking/i);
     fireEvent.press(banner);
 
-    expect(mockRouter.push).toHaveBeenCalledWith('/recipe/123');
+    expect(mockRouter.push).toHaveBeenCalledWith('/recipe/123?openStepper=true');
   });
 
   it('displays correct step progress', () => {

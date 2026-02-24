@@ -4,13 +4,10 @@
  */
 
 import { render, screen, fireEvent } from '@testing-library/react-native';
-import CreateScreen from '../create';
 
 // Mock dependencies
-const mockUseRecipeStore = jest.fn();
-
-jest.mock('@stores', () => ({
-  useRecipeStore: mockUseRecipeStore,
+jest.mock('@hooks/useRecipeGenerationFlow', () => ({
+  useRecipeGenerationFlow: jest.fn(),
 }));
 
 jest.mock('@hooks/useQuotaState', () => ({
@@ -77,13 +74,22 @@ jest.mock('@components/create', () => ({
       </button>
     </div>
   ),
+  CreateHeader: () => null,
 }));
 
-jest.mock('@components/base', () => ({
-  Logo: () => <div data-testid="logo" />,
-  Text: ({ children }: any) => <span>{children}</span>,
-  BannerNotification: () => null,
-}));
+const CreateScreen = require('../create').default;
+
+jest.mock('@components/base', () => {
+  const React = require('react');
+  const { Text, View } = require('react-native');
+
+  return {
+    Logo: () => React.createElement(View, null),
+    Text,
+    BannerNotification: ({ visible, message }: any) =>
+      visible ? React.createElement(Text, null, message) : null,
+  };
+});
 
 jest.mock('@expo/vector-icons', () => ({
   Ionicons: ({ name }: any) => <span data-testid={`icon-${name}`}>{name}</span>,
@@ -110,131 +116,74 @@ jest.mock('@hooks/useQuotaState', () => ({
   }),
 }));
 
+const { useRecipeGenerationFlow } = require('@hooks/useRecipeGenerationFlow');
+
 describe('CreateScreen - Quota & Rate Limit Banners', () => {
+  const createDefaultFlow = () => ({
+    handleGenerateRecipe: jest.fn(),
+    isGenerating: false,
+    bannerVisible: false,
+    bannerMessage: '',
+    bannerType: 'info',
+    dismissBanner: jest.fn(),
+    isQuotaBlocked: false,
+    isQuotaModalVisible: false,
+    dismissQuotaModal: jest.fn(),
+  });
+
 
   const renderWithProviders = (component: React.ReactElement) => {
     return render(component);
   };
 
   beforeEach(() => {
-    mockUseRecipeStore.mockReturnValue({
-      generateRecipeWithImage: jest.fn().mockResolvedValue(undefined),
-      isGenerating: false,
-      currentRecipe: null,
-      error: null,
-      clearError: jest.fn(),
-      generationProgress: 0,
-      imageSkipped: false,
-      imageSkipReason: null,
-      imageRetryTime: null,
-      selectQuotaExceeded: jest.fn(),
-      selectRateLimited: jest.fn(),
-    });
+    useRecipeGenerationFlow.mockReturnValue(createDefaultFlow());
   });
 
-  it('renders quota exceeded banner when quotaExceeded state is present', () => {
-    mockUseRecipeStore.mockReturnValue({
-      ...mockUseRecipeStore(),
-      selectQuotaExceeded: () => ({
-        title: 'Upgrade to Premium',
-        body: 'You\'ve reached your free recipe limit. Upgrade to Premium to unlock unlimited recipes.',
-      }),
-      selectRateLimited: () => null,
+  it('renders banner when bannerVisible is true', () => {
+    useRecipeGenerationFlow.mockReturnValue({
+      ...createDefaultFlow(),
+      bannerVisible: true,
+      bannerMessage: 'Rate limited. Try again later.',
+      bannerType: 'error',
     });
 
     renderWithProviders(<CreateScreen />);
 
-    // Check that the quota exceeded banner is rendered
-    const banner = screen.getByRole('alert');
-    expect(banner).toBeTruthy();
+    expect(screen.getByText('Rate limited. Try again later.')).toBeTruthy();
   });
 
-  it('renders rate limited banner when rateLimited state is present', () => {
-    mockUseRecipeStore.mockReturnValue({
-      ...mockUseRecipeStore(),
-      selectQuotaExceeded: () => null,
-      selectRateLimited: () => ({
-        title: 'Rate Limited',
-        body: 'You\'re generating too fast. Try again in 2 minutes.',
-      }),
+  it('renders quota modal when quota is blocked', () => {
+    useRecipeGenerationFlow.mockReturnValue({
+      ...createDefaultFlow(),
+      isQuotaModalVisible: true,
     });
 
     renderWithProviders(<CreateScreen />);
 
-    expect(screen.getByText('Rate Limited')).toBeTruthy();
-    expect(screen.getByText('You\'re generating too fast. Try again in 2 minutes.')).toBeTruthy();
-    expect(screen.getByText('Try Later')).toBeTruthy();
-    expect(screen.getByTestId('icon-time')).toBeTruthy();
+    expect(screen.getByText(/sorry!/i)).toBeTruthy();
+    expect(screen.getByText(/more recipes at midnight/i)).toBeTruthy();
   });
 
-  it('renders both banners when both states are present', () => {
-    mockUseRecipeStore.mockReturnValue({
-      ...mockUseRecipeStore(),
-      selectQuotaExceeded: () => ({
-        title: 'Upgrade to Pro',
-        body: 'Quota exceeded.',
-      }),
-      selectRateLimited: () => ({
-        title: 'Rate Limited',
-        body: 'Rate limited.',
-      }),
+  it('does not render banner or quota modal when hidden', () => {
+    renderWithProviders(<CreateScreen />);
+
+    expect(screen.queryByText('Rate limited. Try again later.')).toBeNull();
+    expect(screen.queryByText(/sorry!/i)).toBeNull();
+  });
+
+  it('calls dismissQuotaModal when quota modal CTA is pressed', () => {
+    const mockDismissQuotaModal = jest.fn();
+
+    useRecipeGenerationFlow.mockReturnValue({
+      ...createDefaultFlow(),
+      isQuotaModalVisible: true,
+      dismissQuotaModal: mockDismissQuotaModal,
     });
 
     renderWithProviders(<CreateScreen />);
 
-    expect(screen.getByText('Upgrade to Pro')).toBeTruthy();
-    expect(screen.getByText('Quota exceeded.')).toBeTruthy();
-    expect(screen.getByText('Rate Limited')).toBeTruthy();
-    expect(screen.getByText('Rate limited.')).toBeTruthy();
-  });
-
-  it('does not render banners when states are null', () => {
-    mockUseRecipeStore.mockReturnValue({
-      ...mockUseRecipeStore(),
-      selectQuotaExceeded: () => null,
-      selectRateLimited: () => null,
-    });
-
-    renderWithProviders(<CreateScreen />);
-
-    expect(screen.queryByText('Upgrade to Pro')).toBeNull();
-    expect(screen.queryByText('Rate Limited')).toBeNull();
-  });
-
-  it('calls clearError when rate limit banner CTA is pressed', () => {
-    const mockClearError = jest.fn();
-
-    mockUseRecipeStore.mockReturnValue({
-      ...mockUseRecipeStore(),
-      selectQuotaExceeded: () => null,
-      selectRateLimited: () => ({
-        title: 'Rate Limited',
-        body: 'Rate limited.',
-      }),
-      clearError: mockClearError,
-    });
-
-    renderWithProviders(<CreateScreen />);
-
-    const tryLaterButton = screen.getByText('Try Later');
-    fireEvent.press(tryLaterButton);
-
-    expect(mockClearError).toHaveBeenCalled();
-  });
-
-  it('renders banner with correct content', async () => {
-    mockUseRecipeStore.mockReturnValue({
-      ...mockUseRecipeStore(),
-      selectQuotaExceeded: () => ({
-        title: 'Upgrade to Premium',
-        body: 'You\'ve reached your free recipe limit. Upgrade to Premium to unlock unlimited recipes.',
-      }),
-      selectRateLimited: () => null,
-    });
-
-    renderWithProviders(<CreateScreen />);
-
-    const banner = screen.getByRole('alert');
-    expect(banner).toBeTruthy();
+    fireEvent.press(screen.getByText(/ok/i));
+    expect(mockDismissQuotaModal).toHaveBeenCalled();
   });
 });

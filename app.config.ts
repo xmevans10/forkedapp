@@ -24,12 +24,13 @@ export default () => ({
     supportsTablet: true,
     bundleIdentifier: 'com.forkedapp.app',
     usesAppleSignIn: true,
+    buildNumber: readEnv('EXPO_PUBLIC_IOS_BUILD_NUMBER', '1'),
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       CFBundleURLTypes: [
         {
           CFBundleURLName: 'App URL',
-          CFBundleURLSchemes: ['forked', 'com.forkedapp.app'],
+          CFBundleURLSchemes: ['forked', 'com.forkedapp.app', 'exp+forked'],
         },
       ],
     },
@@ -56,6 +57,9 @@ export default () => ({
           {
             scheme: 'com.forkedapp.app',
           },
+          {
+            scheme: 'exp+forked',
+          },
         ],
         category: ['BROWSABLE', 'DEFAULT'],
       },
@@ -72,7 +76,6 @@ export default () => ({
   plugins: [
     'expo-router',
     'expo-notifications',
-    'expo-localization',
     [
       'expo-build-properties',
       {
@@ -88,7 +91,7 @@ export default () => ({
       '@sentry/react-native/expo',
       {
         organization: 'forked-app',
-        project: 'react-native',
+        project: 'forked-app',
       },
     ],
   ],

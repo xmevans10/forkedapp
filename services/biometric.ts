@@ -6,7 +6,7 @@
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import { useFeatureFlagStore } from '@stores/featureFlagStore';
+import { FEATURES } from '@constants/config';
 
 const BIOMETRIC_ENABLED_KEY = 'forked.biometric.enabled';
 const BIOMETRIC_LAST_AUTH_KEY = 'forked.biometric.lastAuth';
@@ -15,7 +15,7 @@ const BIOMETRIC_LAST_AUTH_KEY = 'forked.biometric.lastAuth';
  * Check if biometric authentication is available on this device
  */
 export async function isBiometricAvailable(): Promise<boolean> {
-  if (!useFeatureFlagStore.getState().getFlag('ENABLE_BIOMETRIC_AUTH')) {
+  if (!FEATURES.ENABLE_BIOMETRIC_AUTH) {
     return false;
   }
 

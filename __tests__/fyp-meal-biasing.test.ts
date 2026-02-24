@@ -1,4 +1,3 @@
-#!/usr/bin/env ts-node
 /**
  * Test script for FYP meal-type biasing
  * Tests feed recommendations at different times of day
@@ -6,6 +5,20 @@
 
 import { getMealTypeBoost, scoreMealMatch, inferMealType, getSimpleFYPFeed } from '../services/recommendation/simple-fyp';
 import { supabase } from '../services/supabase';
+
+jest.mock('../services/supabase', () => ({
+  supabase: {
+    from: jest.fn(),
+  },
+}));
+
+jest.mock('../services/recommendation/simple-fyp', () => {
+  const actual = jest.requireActual('../services/recommendation/simple-fyp');
+  return {
+    ...actual,
+    getSimpleFYPFeed: jest.fn(),
+  };
+});
 
 // Test hours representing different meal times
 const TEST_SCENARIOS = [
@@ -97,10 +110,27 @@ async function testMealBiasing() {
     console.log('✨ Testing Complete\n');
 }
 
-// Run tests
-testMealBiasing()
-    .then(() => process.exit(0))
-    .catch((err) => {
-        console.error('Test failed:', err);
-        process.exit(1);
+describe('FYP meal-type biasing', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    (getSimpleFYPFeed as jest.Mock).mockResolvedValue(['recipe-1', 'recipe-2']);
+
+    const mockSelect = jest.fn(() => ({
+      in: jest.fn().mockResolvedValue({
+        data: [
+          { id: 'recipe-1', title: 'Pancakes', dietary_tags: ['breakfast'], style: 'comfort' },
+          { id: 'recipe-2', title: 'Salad', dietary_tags: ['lunch'], style: 'fresh' },
+        ],
+      }),
+    }));
+
+    (supabase.from as jest.Mock).mockReturnValue({
+      select: mockSelect,
     });
+  });
+
+  it('runs scenarios without exiting', async () => {
+    await testMealBiasing();
+  });
+});

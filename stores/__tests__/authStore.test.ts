@@ -35,6 +35,8 @@ import { createAsyncStorageMock, AsyncStorageMock } from '../../__tests__/utils/
 import * as secureStorage from '@services/secureStorage';
 import * as SecureStore from 'expo-secure-store';
 
+jest.useFakeTimers();
+
 jest.mock('@services/auth', () => ({
   getCurrentUser: jest.fn().mockResolvedValue({ user: null, error: null }),
   signUp: jest.fn().mockResolvedValue({ user: null, error: null }),
@@ -52,11 +54,21 @@ mockAsyncStorage.default = mockAsyncStorage;
 
 
 describe('AuthStore', () => {
+  afterAll(() => {
+    jest.useRealTimers();
+  });
+
   beforeEach(() => {
     mockSupabase.reset();
     mockAsyncStorage.reset();
     jest.clearAllMocks();
     useAuthStore.getState().reset();
+  });
+
+  afterEach(async () => {
+    jest.runAllTimers();
+    await Promise.resolve();
+    jest.clearAllTimers();
   });
 
   describe('initialize', () => {

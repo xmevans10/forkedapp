@@ -18,21 +18,24 @@ import * as Haptics from 'expo-haptics';
 interface ComposeFormProps {
   onGenerate: (prompt: string, imageStyle: string) => Promise<void>;
   isGenerating: boolean;
+  isQuotaBlocked: boolean;
 }
 
 const ALL_IMAGE_STYLES = [
-  { id: 'classic', label: 'Classic' },
+  { id: 'professional', label: 'Professional' },
   { id: 'cartoon', label: 'Cartoon' },
-  { id: 'magazine', label: 'Magazine' },
-  { id: 'oil-painting', label: 'Oil Painting' },
+  { id: 'disposable-camera', label: 'Disposable' },
+  { id: 'sketchbook', label: 'Sketch' },
+  { id: 'watercolor', label: 'Watercolor' },
+  { id: 'vintage', label: 'Vintage' },
   { id: 'minimalist', label: 'Minimalist' },
 ];
 
-export function ComposeForm({ onGenerate, isGenerating }: ComposeFormProps) {
+export function ComposeForm({ onGenerate, isGenerating, isQuotaBlocked }: ComposeFormProps) {
   const { colors } = useTheme();
   const { latestRecipes, refreshLatestRecipes } = useLatestRecipes(3);
   const [prompt, setPrompt] = useState('');
-  const [selectedImageStyle, setSelectedImageStyle] = useState('classic');
+  const [selectedImageStyle, setSelectedImageStyle] = useState('professional');
   const [validationError, setValidationError] = useState('');
   const [characterCount, setCharacterCount] = useState(0);
   const inputRef = useRef<TextInput>(null);
@@ -103,7 +106,11 @@ export function ComposeForm({ onGenerate, isGenerating }: ComposeFormProps) {
               styles.inputCard,
               {
                 backgroundColor: colors.card,
-                borderColor: colors.border,
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: 0.05,
+                shadowRadius: 12,
+                elevation: 4,
               },
             ]}
           >
@@ -124,31 +131,29 @@ export function ComposeForm({ onGenerate, isGenerating }: ComposeFormProps) {
 
             {/* Actions Row: Lucky + Generate */}
             <View style={styles.actionsRow}>
-              {/* I'm Feeling Lucky Button */}
               <TouchableOpacity
                 onPress={handleFeelingLucky}
-                disabled={isGenerating}
+                disabled={isGenerating || isQuotaBlocked}
                 style={styles.luckyButtonActionContainer}
                 activeOpacity={0.7}
                 accessibilityLabel="i'm feeling lucky"
               >
-                <View style={styles.luckyButton}>
-                  <View style={styles.luckyButtonShine} />
-                <Text size="xs" weight="semibold" style={{ color: '#333', zIndex: 2 }}>
-                  I'm Feeling Lucky
-                </Text>
+                <View style={[styles.luckyButton, { backgroundColor: colors.surface }]}>
+                  <Text size="sm" weight="semibold" style={{ color: colors.textSecondary }}>
+                    I'm feeling lucky
+                  </Text>
                 </View>
               </TouchableOpacity>
 
               {/* Generate Recipe Button */}
               <TouchableOpacity
                 onPress={handleGenerate}
-                disabled={!isPromptValid || isGenerating}
+                disabled={!isPromptValid || isGenerating || isQuotaBlocked}
                 style={[
                   styles.generateButtonInline,
                   {
                     backgroundColor:
-                      isPromptValid && !isGenerating
+                      isPromptValid && !isGenerating && !isQuotaBlocked
                         ? colors.accentPrimary
                         : '#E0E0E0',
                   },
@@ -161,7 +166,7 @@ export function ComposeForm({ onGenerate, isGenerating }: ComposeFormProps) {
                   <View style={styles.loadingContainer}>
                     <ActivityIndicator size="small" color="white" />
                     <Text
-                      size="xs"
+                      size="sm"
                       weight="semibold"
                       style={{ color: 'white', marginLeft: 8 }}
                     >
@@ -169,7 +174,7 @@ export function ComposeForm({ onGenerate, isGenerating }: ComposeFormProps) {
                     </Text>
                   </View>
                 ) : (
-                  <Text size="xs" weight="semibold" style={{ color: 'white' }}>
+                  <Text size="sm" weight="semibold" style={{ color: 'white' }}>
                     Generate recipe
                   </Text>
                 )}
@@ -226,10 +231,10 @@ export function ComposeForm({ onGenerate, isGenerating }: ComposeFormProps) {
                 activeOpacity={0.8}
               >
                 <Text
-                  size="xs"
-                  weight={selectedImageStyle === style.id ? 'semibold' : 'medium'}
+                  size="sm"
+                  weight={selectedImageStyle === style.id ? 'bold' : 'medium'}
                   style={{
-                    color: selectedImageStyle === style.id ? 'white' : colors.text,
+                    color: selectedImageStyle === style.id ? 'white' : colors.textSecondary,
                   }}
                 >
                   {style.label}
@@ -273,47 +278,28 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   inputCard: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 16,
-    paddingRight: 12,
+    borderRadius: 16,
+    padding: 20,
     minHeight: 180,
     marginBottom: 8,
     position: 'relative',
     overflow: 'visible',
   },
   input: {
-    fontSize: 16,
+    fontSize: 22,
     fontWeight: '400',
-    lineHeight: 22,
+    lineHeight: 28,
     fontFamily: 'DMSans_400Regular',
-    marginBottom: 16,
+    marginBottom: 20,
     minHeight: 104,
   },
   luckyButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 24,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: 'rgba(0, 0, 0, 0.15)',
-    backgroundColor: 'rgba(255, 255, 255, 0.6)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  luckyButtonShine: {
-    position: 'absolute',
-    top: 2,
-    left: 2,
-    right: 2,
-    height: 8,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.4)',
   },
   counter: {
     marginTop: 8,
@@ -330,10 +316,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   styleChip: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 20,
-    borderWidth: 1,
   },
   trendingSection: {
     marginTop: 12,
@@ -355,17 +340,16 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   luckyButtonActionContainer: {
-    width: 140,
-    height: 44,
+    height: 52,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   generateButtonInline: {
     flex: 1,
-    height: 44,
-    paddingHorizontal: 16,
-    borderRadius: 20,
+    height: 52,
+    paddingHorizontal: 20,
+    borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',

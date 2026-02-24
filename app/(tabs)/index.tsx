@@ -1,7 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
-import { View } from 'react-native';
-
+import { View, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { useTheme } from '@contexts';
 import { useRecipeStore } from '@stores';
 import { useAuthStore } from '@stores/authStore';
@@ -9,11 +8,13 @@ import { useSocialStore } from '@stores/socialStore';
 import { useRouter } from 'expo-router';
 import { ForkModal } from '@components/recipe';
 import { SearchModal as SearchModalBase } from '@components/search';
-import { FeedHeader, FeedTabs, FeedList } from '@components/feed';
+import { FeedTabs, FeedList } from '@components/feed';
 import { useFeedData, useImpressionTracking, useRecipeActions } from '@hooks';
 import { safeArray } from '@utils/validation';
 import { useFocusEffect } from 'expo-router';
 import { logTelemetry } from '@utils/telemetry';
+import { useCallback, useState, useEffect } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 
 export default function FeedScreen() {
   const { colors } = useTheme();
@@ -158,16 +159,30 @@ Keep the same general structure but apply the requested changes.`;
     }
   };
 
-  // Create header component that combines FeedHeader and FeedTabs
-  const headerComponent = (
-    <View>
-      <FeedHeader onSearchPress={() => setIsSearchModalOpen(true)} />
-      <FeedTabs activeTab={activeTab} onTabChange={setActiveTab} />
-    </View>
-  );
-
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
+      <StatusBar style="light" />
+
+      {/* Tabs and Search Row */}
+      <View style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingRight: 16,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+      }}>
+        <View style={{ flex: 1 }}>
+          <FeedTabs activeTab={activeTab} onTabChange={setActiveTab} />
+        </View>
+        <TouchableOpacity
+          onPress={() => setIsSearchModalOpen(true)}
+          style={{ padding: 8 }}
+        >
+          <Ionicons name="search" size={24} color={colors.text} />
+        </TouchableOpacity>
+      </View>
+
       {/* Feed List */}
       <FeedList
         recipes={feedRecipes}
@@ -189,7 +204,6 @@ Keep the same general structure but apply the requested changes.`;
         refreshing={isLoadingFeed}
         isRecipeLiked={isRecipeLiked}
         isRecipeInCookbook={isRecipeInCookbook}
-        headerComponent={headerComponent}
       />
 
       {/* Fork Modal */}

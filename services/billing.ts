@@ -3,18 +3,15 @@
  * Handles usage logging and cost calculation for analytics
  */
 
-import { supabase } from './supabase';
-import type { UsageLogInsert } from 'types/billing';
-import { log } from '@lib/logger';
 
 
 /**
  * Log usage event (recipe or image generation)
  */
 export async function logUsage(
-  userId: string,
-  eventType: 'recipe_generated' | 'image_generated',
-  metadata: {
+  _userId: string,
+  _eventType: 'recipe_generated' | 'image_generated',
+  _metadata: {
     modelName?: string;
     inputTokens?: number;
     outputTokens?: number;
@@ -22,31 +19,9 @@ export async function logUsage(
     [key: string]: any;
   }
 ): Promise<{ error: Error | null }> {
-  try {
-    const usageLog: UsageLogInsert = {
-      user_id: userId,
-      event_type: eventType,
-      model_name: metadata.modelName || null,
-      input_tokens: metadata.inputTokens || null,
-      output_tokens: metadata.outputTokens || null,
-      cost_usd: metadata.costUsd || null,
-      metadata: metadata,
-    };
+  // v1: monetization is disabled, so avoid client usage logging.
+  return { error: null };
 
-    const { error } = await supabase
-      .from('usage_logs')
-      .insert([usageLog]);
-
-    if (error) {
-      throw error;
-    }
-
-    log.debug('[Billing] Logged usage event', { eventType });
-    return { error: null };
-  } catch (error) {
-    log.error('[Billing] Failed to log usage', { error: error instanceof Error ? error.message : String(error) });
-    return { error: error as Error };
-  }
 }
 
 
@@ -71,3 +46,5 @@ export function calculateRecipeCost(inputTokens: number, outputTokens: number): 
 export function calculateImageCost(): number {
   return 0.04;
 }
+
+// Stripe-free monetization: checkout and portal helpers removed.

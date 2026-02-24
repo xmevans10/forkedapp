@@ -28,15 +28,16 @@ import { useProfileData } from '../useProfileData';
 // Mock services
 jest.mock('@services/user', () => ({
   getUserStats: jest.fn(),
-  getUserRecipes: jest.fn(),
+  getUserLikedRecipes: jest.fn(),
 }));
 
-jest.mock('@hooks', () => ({
+jest.mock('../useRecipeCounts', () => ({
   useRecipeCounts: jest.fn(),
 }));
 
-const { getUserStats, getUserRecipes } = require('@services/user');
-const { useRecipeCounts: useRecipeCountsHook } = require('@hooks');
+const { getUserStats, getUserLikedRecipes } = require('@services/user');
+const { mockSupabase } = require('../../__mocks__/supabase');
+const { useRecipeCounts: useRecipeCountsHook } = require('../useRecipeCounts');
 
 describe('useProfileData Hook - Guarded Loads & State Tests', () => {
   const mockStats = {
@@ -54,6 +55,7 @@ describe('useProfileData Hook - Guarded Loads & State Tests', () => {
     published: 2,
     drafts: 0,
     localPending: 0,
+    breakdown: 'Published: 2, Drafts: 0, Local Pending: 0',
   };
 
   beforeEach(() => {
@@ -63,13 +65,20 @@ describe('useProfileData Hook - Guarded Loads & State Tests', () => {
       data: mockStats,
     });
 
-    getUserRecipes.mockResolvedValue(mockRecipes);
+    getUserLikedRecipes.mockResolvedValue({ data: [], error: null });
 
     useRecipeCountsHook.mockReturnValue({
       counts: mockCounts,
       loading: false,
       error: null,
       refetch: jest.fn(),
+    });
+
+    mockSupabase.from.mockReturnValue({
+      select: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
+      order: jest.fn().mockReturnThis(),
+      range: jest.fn().mockResolvedValue({ data: mockRecipes, error: null }),
     });
   });
 
@@ -105,7 +114,7 @@ describe('useProfileData Hook - Guarded Loads & State Tests', () => {
 
       await waitFor(() => {
         expect(getUserStats).not.toHaveBeenCalled();
-        expect(getUserRecipes).not.toHaveBeenCalled();
+        expect(getUserLikedRecipes).not.toHaveBeenCalled();
       });
     });
 
@@ -114,7 +123,7 @@ describe('useProfileData Hook - Guarded Loads & State Tests', () => {
 
       await waitFor(() => {
         expect(getUserStats).toHaveBeenCalledWith('user-123');
-        expect(getUserRecipes).toHaveBeenCalledWith('user-123');
+        expect(getUserLikedRecipes).toHaveBeenCalledWith('user-123');
       });
     });
 
@@ -169,7 +178,7 @@ describe('useProfileData Hook - Guarded Loads & State Tests', () => {
 
     it('should handle partial errors', async () => {
       getUserStats.mockResolvedValue({ data: mockStats });
-      getUserRecipes.mockRejectedValue(new Error('Recipes fetch failed'));
+      getUserLikedRecipes.mockResolvedValue({ data: null, error: new Error('Liked recipes fetch failed') });
 
       const { result } = renderHook(() => useProfileData('user-123'));
 
@@ -220,7 +229,13 @@ describe('useProfileData Hook - Guarded Loads & State Tests', () => {
         { initialProps: { userId: 'user-123' } }
       );
 
-      const newCounts = { total: 5, published: 3, drafts: 2, localPending: 0 };
+      const newCounts = {
+        total: 5,
+        published: 3,
+        drafts: 2,
+        localPending: 0,
+        breakdown: 'Published: 3, Drafts: 2, Local Pending: 0',
+      };
       useRecipeCountsHook.mockReturnValue({
         counts: newCounts,
         loading: false,
@@ -240,7 +255,12 @@ describe('useProfileData Hook - Guarded Loads & State Tests', () => {
         ...mockRecipes,
         { id: 'recipe-3', title: 'Recipe 3', created_at: '2024-01-03' },
       ];
-      getUserRecipes.mockResolvedValue(newRecipes);
+      mockSupabase.from.mockReturnValue({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        order: jest.fn().mockReturnThis(),
+        range: jest.fn().mockResolvedValue({ data: newRecipes, error: null }),
+      });
 
       const { result } = renderHook(() => useProfileData('user-123'));
 

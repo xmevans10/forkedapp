@@ -3,34 +3,23 @@
  * Persists engagement events to the database with efficient batching
  */
 
-import { supabase } from '../supabase';
-import { UUID, EngagementEventInsert } from '@types';
-import { log } from '@lib/logger';
 import NetInfo from '@react-native-community/netinfo';
+import { supabase } from '@services/supabase';
+import { UUID, EngagementEventInsert } from '@types';
 
 class EventLogger {
   private eventQueue: EngagementEventInsert[] = [];
-  private flushInterval: ReturnType<typeof setInterval> | null = null;
+  private flushInterval: NodeJS.Timeout | null = null;
   private maxBatchSize = 50;
   private flushIntervalMs = 30000; // 30 seconds
-  private retryCount = 0;
-  private maxRetries = 5;
-  private isFlushing = false;
 
   /**
    * Initialize event logger with auto-flush
    */
   initialize() {
-    // Prevent multiple initializations
-    if (this.flushInterval !== null) {
-      return;
-    }
     this.flushInterval = setInterval(() => {
       this.flush();
     }, this.flushIntervalMs);
-    log.debug('[EventLogger] Initialized with auto-flush interval', {
-      intervalMs: this.flushIntervalMs,
-    });
   }
 
   /**
@@ -62,90 +51,29 @@ class EventLogger {
    */
   async flush(): Promise<void> {
     if (this.eventQueue.length === 0) return;
-    if (this.isFlushing) {
-      log.debug('[EventLogger] Flush already in progress, skipping');
-      return;
-    }
 
-    // Check network connectivity before attempting flush
-    const netInfo = await NetInfo.fetch();
-    if (!netInfo.isConnected || !netInfo.isInternetReachable) {
-      log.debug('[EventLogger] Skipping flush - no network connection', {
-        queueSize: this.eventQueue.length,
-      });
-      return;
-    }
-
-    this.isFlushing = true;
     const eventsToFlush = [...this.eventQueue];
     this.eventQueue = [];
 
     try {
+      const isNetworkAvailable = await getNetworkAvailability();
+      if (!isNetworkAvailable) {
+        this.eventQueue.push(...eventsToFlush);
+        return;
+      }
+
       const { error } = await supabase
         .from('engagement_events')
         .insert(eventsToFlush);
 
       if (error) {
-        // Re-queue events on failure with retry logic
+        console.error('Error flushing engagement events:', error);
+        // Re-queue events on failure (simple retry)
         this.eventQueue.push(...eventsToFlush);
-        this.retryCount++;
-
-        if (this.retryCount <= this.maxRetries) {
-          const backoffDelay = Math.min(1000 * Math.pow(2, this.retryCount - 1), 30000);
-          log.warn('[EventLogger] Flush failed, will retry', {
-            error: error.message,
-            retryCount: this.retryCount,
-            maxRetries: this.maxRetries,
-            backoffDelayMs: backoffDelay,
-            eventCount: eventsToFlush.length,
-          });
-
-          // Schedule retry with exponential backoff
-          setTimeout(() => {
-            this.flush();
-          }, backoffDelay);
-        } else {
-          log.error('[EventLogger] Flush failed after max retries, dropping events', {
-            error: error.message,
-            retryCount: this.retryCount,
-            eventCount: eventsToFlush.length,
-          });
-          this.retryCount = 0; // Reset for next batch
-        }
-      } else {
-        // Success - reset retry count
-        this.retryCount = 0;
-        log.debug('[EventLogger] Successfully flushed events', {
-          eventCount: eventsToFlush.length,
-        });
       }
     } catch (error) {
-      // Re-queue events on exception
+      console.error('Event logger flush failed:', error);
       this.eventQueue.push(...eventsToFlush);
-      this.retryCount++;
-
-      if (this.retryCount <= this.maxRetries) {
-        const backoffDelay = Math.min(1000 * Math.pow(2, this.retryCount - 1), 30000);
-        log.warn('[EventLogger] Flush exception, will retry', {
-          error: error instanceof Error ? error.message : String(error),
-          retryCount: this.retryCount,
-          backoffDelayMs: backoffDelay,
-          eventCount: eventsToFlush.length,
-        });
-
-        setTimeout(() => {
-          this.flush();
-        }, backoffDelay);
-      } else {
-        log.error('[EventLogger] Flush exception after max retries, dropping events', {
-          error: error instanceof Error ? error.message : String(error),
-          retryCount: this.retryCount,
-          eventCount: eventsToFlush.length,
-        });
-        this.retryCount = 0;
-      }
-    } finally {
-      this.isFlushing = false;
     }
   }
 
@@ -153,29 +81,21 @@ class EventLogger {
    * Shutdown logger and flush remaining events
    */
   async shutdown(): Promise<void> {
-    try {
-      // Clear interval first to prevent new flush attempts
-      if (this.flushInterval) {
-        clearInterval(this.flushInterval);
-        this.flushInterval = null; // CRITICAL: Reset to null so initialize() can work again
-      }
-
-      // Flush remaining events
-      await this.flush();
-      log.debug('[EventLogger] Shutdown complete', {
-        remainingEvents: this.eventQueue.length,
-      });
-    } catch (error) {
-      log.error('[EventLogger] Error during shutdown', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      // Ensure interval is cleared even if flush fails
-      if (this.flushInterval) {
-        clearInterval(this.flushInterval);
-        this.flushInterval = null;
-      }
-      throw error;
+    if (this.flushInterval) {
+      clearInterval(this.flushInterval);
     }
+    await this.flush();
+  }
+}
+
+async function getNetworkAvailability(): Promise<boolean> {
+  try {
+    const state = await NetInfo.fetch();
+    if (state.isConnected === false) return false;
+    if (state.isInternetReachable === false) return false;
+    return true;
+  } catch (error) {
+    return true;
   }
 }
 

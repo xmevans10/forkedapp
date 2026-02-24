@@ -2,18 +2,26 @@
 // Utils will be exported here as they are created
 
 // Export validation utilities
-export { validateRecipe, sanitizeRecipe, safeArray, formatIngredientDisplay, toRecipeInsert, fixIncompleteDescription } from './validation';
+export { validateRecipe, sanitizeRecipe, safeArray, formatIngredientDisplay, toRecipeInsert } from './validation';
 
 // Export telemetry utilities
 export { 
   logTelemetry, 
   logImageRetryClicked, 
   logImageRetrySuccess, 
-  logImageRetryFailed 
+  logImageRetryFailed,
+  logImageLoadStart,
+  logImageLoadEnd,
+  logImageLoadError,
+  logFeedFirstPaint,
+  logFeedScrollJank
 } from './telemetry';
 
 // Export formatting utilities
 export { formatServingsMultiplier, formatLikeCount, formatTimeAgo, formatDuration } from './formatting';
+
+// Export image utilities
+export { getImageVariantUrl, appendCacheVersion } from './image-utils';
 
 // Export security utilities
 export { sanitizeInput, containsPromptInjection, containsSensitiveModelOutput, isEmptyLikePrompt, isNonFoodPrompt, containsInappropriateContent } from './security';

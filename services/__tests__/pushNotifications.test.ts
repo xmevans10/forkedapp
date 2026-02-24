@@ -54,16 +54,6 @@ jest.mock('@utils/telemetry', () => ({
   logPushNotificationPermission: jest.fn(),
   logPushNotificationDelivery: jest.fn(),
 }));
-jest.mock('@stores/featureFlagStore', () => ({
-  useFeatureFlagStore: {
-    getState: () => ({
-      getFlag: (name: string) => {
-        const { FEATURES } = require('@constants/config');
-        return FEATURES[name] ?? false;
-      },
-    }),
-  },
-}));
 
 // Import after mocking
 import { supabase } from '../supabase';

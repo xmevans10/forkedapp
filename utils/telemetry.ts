@@ -3,85 +3,9 @@
  * Centralized logging for key application events
  */
 
-import { log } from '@lib/logger';
-import { supabase } from '@services/supabase';
-import { PostHog } from 'posthog-react-native';
-
-type TelemetryData = Record<string, any> | undefined;
-
-// Warning suppression to prevent log spam from repeated errors
-const warningSuppression = new Map<string, number>();
-const SUPPRESS_DURATION_MS = 5 * 60 * 1000; // 5 minutes
-
-function shouldSuppressWarning(key: string): boolean {
-  const lastLogged = warningSuppression.get(key);
-  if (!lastLogged) return false;
-  return Date.now() - lastLogged < SUPPRESS_DURATION_MS;
-}
-
-function logWarningOnce(key: string, message: string, fields?: Record<string, unknown>): void {
-  if (shouldSuppressWarning(key)) return;
-  warningSuppression.set(key, Date.now());
-  log.warn(message, fields);
-}
-
-function extractUserId(data: TelemetryData): string | undefined {
-  if (!data) return undefined;
-  const userId = data.userId ?? data.user_id;
-  return typeof userId === 'string' && userId.length > 0 ? userId : undefined;
-}
-
-async function persistTelemetry(event: string, data: TelemetryData): Promise<void> {
-  try {
-    if (!supabase || typeof supabase.from !== 'function') {
-      return;
-    }
-
-    const payload: Record<string, any> = {
-      event_type: event,
-      event_data: data ?? null,
-    };
-
-    const userId = extractUserId(data);
-    if (userId) {
-      payload.user_id = userId;
-    }
-
-    const { error } = await supabase.from('analytics_events').insert(payload);
-    if (error) {
-      // Suppress repeated warnings for the same error code
-      const warningKey = `analytics_insert_${error.code || 'unknown'}`;
-      logWarningOnce(warningKey, 'Supabase analytics insert failed', { 
-        event, 
-        error: error.message, 
-        errorCode: error.code 
-      });
-    }
-  } catch (err) {
-    // Suppress repeated warnings for persistence failures
-    const warningKey = 'analytics_persist_failure';
-    logWarningOnce(warningKey, 'Failed to persist analytics event', { 
-      error: err instanceof Error ? err.message : String(err),
-      event 
-    });
-  }
-}
-
-/**
- * Helper to get PostHog instance (works outside React context)
- */
-function getPostHogInstance(): PostHog | null {
-  try {
-    const posthog = PostHog.getInstance?.();
-    return posthog || null;
-  } catch (error) {
-    return null;
-  }
-}
-
 /**
  * Log telemetry event with optional metadata
- * Sends to PostHog, Sentry, and Supabase analytics
+ * Rule: analytics events are breadcrumbs only (not Sentry issues)
  */
 export function logTelemetry(event: string, data?: Record<string, any>) {
   // Log to console in development
@@ -89,26 +13,33 @@ export function logTelemetry(event: string, data?: Record<string, any>) {
     console.log(`[Telemetry] ${event}`, data);
   }
 
-  // Send to PostHog
-  try {
-    const posthog = getPostHogInstance();
-    if (posthog) {
-      posthog.capture(event, data || {});
-    }
-  } catch (e) {
-    // Fail silently if PostHog is not available
-  }
-
-  // Add Sentry breadcrumb for context on actual errors (don't create issues for telemetry)
   try {
     const { addBreadcrumb } = require('@services/sentry');
     addBreadcrumb('telemetry', event, data);
   } catch (e) {
     // Fail silently if Sentry is not available
   }
+}
 
-  // Best-effort persistence to Supabase analytics events
-  void persistTelemetry(event, data);
+/**
+ * Log an error-worthy telemetry event
+ * Rule: use this only for actionable failures (not user behavior)
+ */
+export function logErrorTelemetry(event: string, error?: Error, data?: Record<string, any>) {
+  if (__DEV__) {
+    console.warn(`[Telemetry Error] ${event}`, { error, ...data });
+  }
+
+  try {
+    const { captureException, captureMessage } = require('@services/sentry');
+    if (error) {
+      captureException(error, { event, ...data });
+      return;
+    }
+    captureMessage(event, 'error');
+  } catch (e) {
+    // Fail silently if Sentry is not available
+  }
 }
 
 /**
@@ -142,16 +73,8 @@ export function logTelemetry(event: string, data?: Record<string, any>) {
  * - push_notification_permission_denied: User denied push permission
  * - push_notification_opened: User opened app via push notification
  * - usage_status_viewed: User viewed their usage status
- * - paywall_viewed: Paywall screen opened
- * - paywall_purchase_initiated: Paywall purchase started
- * - paywall_purchase_completed: Paywall purchase completed
- * - paywall_dismissed: Paywall dismissed without purchase
- * - iap_purchase_initiated: IAP purchase started
- * - iap_purchase_success: IAP purchase completed successfully
- * - iap_purchase_cancelled: IAP purchase cancelled by user
- * - iap_restore_initiated: Restore purchases started
- * - iap_restore_completed: Restore purchases completed
- * - iap_restore_no_purchases: Restore found no valid purchases
+ * - paywall_shown_unlimited: Unlimited paywall was displayed
+ * - upgrade_clicked_unlimited: User clicked upgrade to unlimited
  * - generation_blocked_quota: Generation was blocked due to quota limits
  * - generation_succeeded_with_quota: Generation succeeded and returned quota info
  */
@@ -305,6 +228,68 @@ export function logImageRetryFailed(recipeId: string, error: string, latency: nu
     recipeId,
     error,
     latency,
+    timestamp: Date.now(),
+  });
+}
+
+/**
+ * Log image load performance events
+ */
+export function logImageLoadStart(imageUrl: string, context?: Record<string, any>) {
+  logTelemetry('image_load_start', {
+    imageUrl,
+    context,
+    timestamp: Date.now(),
+  });
+}
+
+export function logImageLoadEnd(
+  imageUrl: string,
+  durationMs: number,
+  cacheHitLikely: boolean,
+  context?: Record<string, any>
+) {
+  logTelemetry('image_load_end', {
+    imageUrl,
+    durationMs,
+    cacheHitLikely,
+    context,
+    timestamp: Date.now(),
+  });
+}
+
+export function logImageLoadError(imageUrl: string, error: string, context?: Record<string, any>) {
+  logTelemetry('image_load_error', {
+    imageUrl,
+    error,
+    context,
+    timestamp: Date.now(),
+  });
+}
+
+/**
+ * Log feed performance markers
+ */
+export function logFeedFirstPaint(durationMs: number, itemCount: number, context?: Record<string, any>) {
+  logTelemetry('feed_first_paint', {
+    durationMs,
+    itemCount,
+    context,
+    timestamp: Date.now(),
+  });
+}
+
+export function logFeedScrollJank(
+  totalEvents: number,
+  jankEvents: number,
+  maxFrameMs: number,
+  context?: Record<string, any>
+) {
+  logTelemetry('feed_scroll_jank', {
+    totalEvents,
+    jankEvents,
+    maxFrameMs,
+    context,
     timestamp: Date.now(),
   });
 }

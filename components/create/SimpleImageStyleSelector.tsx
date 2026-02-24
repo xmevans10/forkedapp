@@ -2,26 +2,28 @@ import { TouchableOpacity, StyleSheet, View } from 'react-native';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { useMemo } from 'react';
+import { RECIPE_STYLES } from '@services/recipeGeneration';
 
 interface SimpleImageStyleSelectorProps {
   selectedStyle: string;
   onStyleChange: (style: string) => void;
 }
 
-const IMAGE_STYLES = [
-  { id: 'classic', label: 'Classic' },
-  { id: 'cartoon', label: 'Cartoon' },
-  { id: 'magazine', label: 'Magazine' },
-  { id: 'oil-painting', label: 'Oil Painting' },
-  { id: 'minimalist', label: 'Minimalist' },
-];
+const ALLOWED_STYLE_IDS = ['professional', 'comfort', 'fine', 'street', 'fusion', 'minimalist', 'vintage'];
 
 export function SimpleImageStyleSelector({
   selectedStyle,
   onStyleChange,
 }: SimpleImageStyleSelectorProps) {
   const { colors } = useTheme();
-  const imageStyles = useMemo(() => IMAGE_STYLES, []);
+  const imageStyles = useMemo(
+    () =>
+      RECIPE_STYLES.filter((style) => ALLOWED_STYLE_IDS.includes(style.id)).map((style) => ({
+        id: style.id,
+        label: style.name,
+      })),
+    [],
+  );
 
   return (
     <View style={styles.container}>

@@ -2,50 +2,68 @@
  * Unit tests for subscription validation utilities
  */
 
-import { assertEquals } from "jsr:@std/assert";
-import { hasRequiredTier, canAccessPremiumFeatures, isUnlimited } from "../_shared/subscriptions.ts";
+jest.mock(
+  'jsr:@supabase/supabase-js@2',
+  () => ({
+    createClient: jest.fn(() => ({
+      from: jest.fn(() => ({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        single: jest.fn().mockResolvedValue({ data: null, error: null }),
+      })),
+    })),
+  }),
+  { virtual: true }
+);
 
-Deno.test("hasRequiredTier - returns true for sufficient tier", () => {
-  // Free user cannot access premium
-  assertEquals(hasRequiredTier('free', 'premium'), false);
+let hasRequiredTier: typeof import('../../_shared/subscriptions.ts').hasRequiredTier;
+let canAccessPremiumFeatures: typeof import('../../_shared/subscriptions.ts').canAccessPremiumFeatures;
+let isUnlimited: typeof import('../../_shared/subscriptions.ts').isUnlimited;
 
-  // Premium user can access premium
-  assertEquals(hasRequiredTier('premium', 'premium'), true);
+beforeAll(() => {
+  (globalThis as any).Deno = {
+    env: {
+      get: () => '',
+    },
+  };
 
-  // Unlimited user can access premium
-  assertEquals(hasRequiredTier('unlimited', 'premium'), true);
-
-  // Free user cannot access unlimited
-  assertEquals(hasRequiredTier('free', 'unlimited'), false);
-
-  // Premium user cannot access unlimited
-  assertEquals(hasRequiredTier('premium', 'unlimited'), false);
-
-  // Unlimited user can access unlimited
-  assertEquals(hasRequiredTier('unlimited', 'unlimited'), true);
+  const subscriptions = require('../../_shared/subscriptions.ts');
+  hasRequiredTier = subscriptions.hasRequiredTier;
+  canAccessPremiumFeatures = subscriptions.canAccessPremiumFeatures;
+  isUnlimited = subscriptions.isUnlimited;
 });
 
-Deno.test("canAccessPremiumFeatures - returns true for premium and unlimited tiers", () => {
-  assertEquals(canAccessPremiumFeatures('free'), false);
-  assertEquals(canAccessPremiumFeatures('premium'), true);
-  assertEquals(canAccessPremiumFeatures('unlimited'), true);
+afterAll(() => {
+  delete (globalThis as any).Deno;
 });
 
-Deno.test("isUnlimited - returns true only for unlimited tier", () => {
-  assertEquals(isUnlimited('free'), false);
-  assertEquals(isUnlimited('premium'), false);
-  assertEquals(isUnlimited('unlimited'), true);
+test("hasRequiredTier - returns true for sufficient tier", () => {
+  // Free user cannot access pro
+  expect(hasRequiredTier('free', 'pro')).toBe(false);
+
+  // Pro user can access pro
+  expect(hasRequiredTier('pro', 'pro')).toBe(true);
 });
 
-Deno.test("Subscription validation logic - edge cases", () => {
-  // Test tier hierarchy is correct (free < premium < unlimited)
-  const tiers = ['free', 'premium', 'unlimited'];
+test("canAccessPremiumFeatures - returns true for pro tier", () => {
+  expect(canAccessPremiumFeatures('free')).toBe(false);
+  expect(canAccessPremiumFeatures('pro')).toBe(true);
+});
+
+test("isUnlimited - returns true only for pro tier", () => {
+  expect(isUnlimited('free')).toBe(false);
+  expect(isUnlimited('pro')).toBe(true);
+});
+
+test("Subscription validation logic - edge cases", () => {
+  // Test tier hierarchy is correct (free < pro)
+  const tiers = ['free', 'pro'];
 
   for (let i = 0; i < tiers.length; i++) {
     for (let j = 0; j < tiers.length; j++) {
       const result = hasRequiredTier(tiers[i], tiers[j]);
       const expected = i >= j; // Higher index = higher tier
-      assertEquals(result, expected, `${tiers[i]} should ${expected ? '' : 'not '}have access to ${tiers[j]}`);
+      expect(result).toBe(expected);
     }
   }
 });

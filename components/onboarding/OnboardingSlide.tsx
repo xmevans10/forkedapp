@@ -37,7 +37,9 @@ export function OnboardingSlide({
     if (isLastSlide) {
       // Add 0.5s delay before showing continue button
       setTimeout(() => {
-        setShowContinueButton(true);
+        if (isVisible) {
+          setShowContinueButton(true);
+        }
       }, 500);
     }
   };
@@ -81,14 +83,18 @@ export function OnboardingSlide({
       // Total: 3000ms + 630ms = 3630ms
       // Button appears at: 3630ms + 1000ms = 4630ms
       const timer = setTimeout(() => {
-        setShowContinueButton(true);
+        if (isVisible) {
+          setShowContinueButton(true);
+        }
       }, 4630);
 
       return () => clearTimeout(timer);
     } else {
       // Non-logo slides: show button with 0.5s delay
       const timer = setTimeout(() => {
-        setShowContinueButton(true);
+        if (isVisible) {
+          setShowContinueButton(true);
+        }
       }, 500);
 
       return () => clearTimeout(timer);

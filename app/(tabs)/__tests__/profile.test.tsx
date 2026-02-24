@@ -71,6 +71,14 @@ jest.mock('@hooks', () => ({
   useUserProfileScreen: jest.fn(),
 }));
 
+jest.mock('@stores/selectors/cookingModeSelectors', () => ({
+  calculateCookingStats: jest.fn(),
+}));
+
+jest.mock('@stores/recipe/utils/completionHistory', () => ({
+  filterValidCompletionHistoryItems: jest.fn((items) => items),
+}));
+
 // Mock services
 jest.mock('@services/user', () => ({
   getUserByUsername: jest.fn(),
@@ -81,6 +89,7 @@ jest.mock('@services/user', () => ({
 
 const { useAuthStore, useRecipeStore } = require('@stores');
 const { useUserProfileScreen } = require('@hooks');
+const { calculateCookingStats } = require('@stores/selectors/cookingModeSelectors');
 
 describe('ProfileScreenTab - Own Profile Tab Tests', () => {
   const mockUser = {
@@ -110,11 +119,16 @@ describe('ProfileScreenTab - Own Profile Tab Tests', () => {
       user: mockUser,
     });
 
-    useRecipeStore.mockReturnValue({
-      totalCookedRecipes: 5,
-      currentStreak: 3,
-      lastCookedAt: Date.now() - 86400000, // 1 day ago
-      hasHistory: true,
+    useRecipeStore.mockImplementation((selector) => {
+      const state = { completionHistory: [] };
+      return selector ? selector(state) : state;
+    });
+
+    calculateCookingStats.mockReturnValue({
+      totalCookedRecipes: 0,
+      currentStreak: 0,
+      lastCookedAt: null,
+      hasHistory: false,
     });
 
     useUserProfileScreen.mockReturnValue({
@@ -397,7 +411,11 @@ describe('ProfileScreenTab - Own Profile Tab Tests', () => {
         hasHistory: true,
       };
 
-      useRecipeStore.mockReturnValue(mockCookingStats);
+      useRecipeStore.mockImplementation((selector) => {
+        const state = { completionHistory: [{ historyId: '1' }] };
+        return selector ? selector(state) : state;
+      });
+      calculateCookingStats.mockReturnValue(mockCookingStats);
 
       render(<ProfileScreenTab />);
 
@@ -419,7 +437,11 @@ describe('ProfileScreenTab - Own Profile Tab Tests', () => {
         hasHistory: false,
       };
 
-      useRecipeStore.mockReturnValue(mockCookingStats);
+      useRecipeStore.mockImplementation((selector) => {
+        const state = { completionHistory: [] };
+        return selector ? selector(state) : state;
+      });
+      calculateCookingStats.mockReturnValue(mockCookingStats);
 
       render(<ProfileScreenTab />);
 
@@ -441,7 +463,11 @@ describe('ProfileScreenTab - Own Profile Tab Tests', () => {
         hasHistory: true,
       };
 
-      useRecipeStore.mockReturnValue(mockCookingStats);
+      useRecipeStore.mockImplementation((selector) => {
+        const state = { completionHistory: [{ historyId: '1' }] };
+        return selector ? selector(state) : state;
+      });
+      calculateCookingStats.mockReturnValue(mockCookingStats);
 
       render(<ProfileScreenTab />);
 

@@ -37,7 +37,7 @@ export function AIRecipeForm({ onGenerate, isGenerating, error, trendingRecipes 
 
   const [prompt, setPrompt] = useState('');
   const [validationError, setValidationError] = useState('');
-  const [selectedImageStyle, setSelectedImageStyle] = useState('classic');
+  const [selectedImageStyle, setSelectedImageStyle] = useState('professional');
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [servings, setServings] = useState(4);
   const [dietaryTags, setDietaryTags] = useState<string[]>([]);

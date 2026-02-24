@@ -4,43 +4,13 @@
  */
 
 import { useState } from 'react';
-import { Alert, View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useTheme } from '@contexts';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { analyzeDuplicates, cleanseDuplicateRecipes } from '@utils/cleanseDuplicates';
-import { useDevAccess } from '@hooks';
 
 export default function CleanseDuplicatesScreen() {
     const [loading, setLoading] = useState(false);
     const [result, setResult] = useState<any>(null);
     const [threshold, setThreshold] = useState(0.85);
-    const router = useRouter();
-    const { colors } = useTheme();
-    const hasDevAccess = useDevAccess();
-
-    // Gate access - show fallback if no dev access
-    if (!hasDevAccess) {
-        return (
-            <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-                <View style={styles.header}>
-                    <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-                        <Ionicons name="arrow-back" size={24} color={colors.text} />
-                    </TouchableOpacity>
-                    <Text style={[styles.title, { color: colors.text }]}>Recipe Duplicate Cleansing</Text>
-                </View>
-                <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 }}>
-                    <Text style={[styles.title, { color: colors.text, marginBottom: 12, textAlign: 'center' }]}>
-                        Access Denied
-                    </Text>
-                    <Text style={[styles.subtitle, { color: colors.textSecondary, textAlign: 'center' }]}>
-                        This screen is only available to authorized developers.
-                    </Text>
-                </View>
-            </SafeAreaView>
-        );
-    }
 
     const handleAnalyze = async () => {
         setLoading(true);
@@ -56,58 +26,39 @@ export default function CleanseDuplicatesScreen() {
         }
     };
 
-    const performCleanse = async () => {
+    const handleCleanse = async () => {
+        if (!result || result.recipesDeleted === 0) {
+            alert('Please run analysis first to see what will be deleted');
+            return;
+        }
+
+        const confirmed = confirm(
+            `This will permanently delete ${result.recipesDeleted} duplicate recipes. Are you sure?`
+        );
+
+        if (!confirmed) return;
+
         setLoading(true);
         try {
             const cleanseResult = await cleanseDuplicateRecipes(threshold, false);
             setResult(cleanseResult);
-            Alert.alert('Duplicates removed', `Successfully deleted ${cleanseResult.recipesDeleted} duplicate recipes!`);
+            alert(`Successfully deleted ${cleanseResult.recipesDeleted} duplicate recipes!`);
         } catch (error) {
             console.error('Cleanse failed:', error);
-            const message = error instanceof Error ? error.message : String(error);
-            Alert.alert('Cleanse failed', message);
+            alert(`Cleanse failed: ${error}`);
         } finally {
             setLoading(false);
         }
     };
 
-    const handleCleanse = () => {
-        if (!result || result.recipesDeleted === 0) {
-            Alert.alert('Run analysis first', 'Please run analysis first to see what will be deleted.');
-            return;
-        }
-
-        Alert.alert(
-            'Delete duplicate recipes?',
-            `This will permanently delete ${result.recipesDeleted} duplicate recipes. Are you sure?`,
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: () => {
-                        void performCleanse();
-                    },
-                },
-            ],
-            { cancelable: true }
-        );
-    };
-
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+        <ScrollView style={styles.container}>
             <View style={styles.header}>
-                <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-                    <Ionicons name="arrow-back" size={24} color={colors.text} />
-                </TouchableOpacity>
-                <View style={{ flex: 1 }}>
-                    <Text style={[styles.title, { color: colors.text }]}>Recipe Duplicate Cleansing</Text>
-                    <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-                        Find and remove duplicate recipes based on title similarity
-                    </Text>
-                </View>
+                <Text style={styles.title}>Recipe Duplicate Cleansing</Text>
+                <Text style={styles.subtitle}>
+                    Find and remove duplicate recipes based on title similarity
+                </Text>
             </View>
-            <ScrollView style={styles.content}>
 
             <View style={styles.controls}>
                 <View style={styles.thresholdContainer}>
@@ -204,29 +155,20 @@ export default function CleanseDuplicatesScreen() {
                     )}
                 </View>
             )}
-            </ScrollView>
-        </SafeAreaView>
+        </ScrollView>
     );
 }
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
+        backgroundColor: '#f5f5f5',
     },
     header: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 20,
-        paddingVertical: 16,
+        padding: 20,
+        backgroundColor: '#fff',
         borderBottomWidth: 1,
         borderBottomColor: '#e0e0e0',
-    },
-    backButton: {
-        padding: 4,
-        marginRight: 12,
-    },
-    content: {
-        flex: 1,
     },
     title: {
         fontSize: 24,

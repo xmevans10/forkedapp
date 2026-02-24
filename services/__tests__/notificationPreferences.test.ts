@@ -1,15 +1,5 @@
 import { jest } from '@jest/globals';
-
-// Create mock supabase client
-const mockSupabase = {
-  rpc: jest.fn<any>(),
-  from: jest.fn<any>(),
-};
-
-// Mock the supabase client BEFORE importing the functions
-jest.mock('@services/supabase', () => ({
-  supabase: mockSupabase,
-}));
+import { supabase } from '../supabase';
 
 // Import the functions AFTER the mock is set up
 import {
@@ -21,14 +11,13 @@ import {
 describe('Notification Preferences', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    // Reset mock implementations
-    mockSupabase.rpc.mockReset();
-    mockSupabase.from.mockReset();
+    (supabase as any).rpc = jest.fn();
+    (supabase as any).from = jest.fn();
   });
 
   describe('getNotificationPreferences', () => {
     it('should return default preferences when no custom preferences exist', async () => {
-      mockSupabase.rpc.mockResolvedValueOnce({ data: [], error: null });
+      (supabase as any).rpc.mockResolvedValueOnce({ data: [], error: null });
 
       const result = await getNotificationPreferences('user-123');
 
@@ -56,7 +45,7 @@ describe('Notification Preferences', () => {
         quiet_hours_end: '08:00',
       };
 
-      mockSupabase.rpc.mockResolvedValueOnce({ data: [customPrefs], error: null });
+      (supabase as any).rpc.mockResolvedValueOnce({ data: [customPrefs], error: null });
 
       const result = await getNotificationPreferences('user-123');
 
@@ -64,7 +53,7 @@ describe('Notification Preferences', () => {
     });
 
     it('should handle database errors', async () => {
-      mockSupabase.rpc.mockResolvedValueOnce({
+      (supabase as any).rpc.mockResolvedValueOnce({
         data: null,
         error: new Error('Database error')
       });
@@ -77,7 +66,7 @@ describe('Notification Preferences', () => {
 
   describe('updateNotificationPreferences', () => {
     it('should update preferences successfully', async () => {
-      mockSupabase.from.mockReturnValueOnce({
+      (supabase as any).from.mockReturnValueOnce({
         upsert: jest.fn<any>().mockResolvedValueOnce({ error: null }),
       });
 
@@ -90,7 +79,7 @@ describe('Notification Preferences', () => {
     });
 
     it('should handle update errors', async () => {
-      mockSupabase.from.mockReturnValueOnce({
+      (supabase as any).from.mockReturnValueOnce({
         upsert: jest.fn<any>().mockResolvedValueOnce({
           error: { message: 'Update failed' }
         }),
@@ -106,7 +95,7 @@ describe('Notification Preferences', () => {
 
   describe('shouldSendNotification', () => {
     it('should return true when user has enabled the notification type', async () => {
-      mockSupabase.rpc.mockResolvedValueOnce({
+      (supabase as any).rpc.mockResolvedValueOnce({
         data: true,
         error: null
       });
@@ -117,7 +106,7 @@ describe('Notification Preferences', () => {
     });
 
     it('should return false when user has disabled the notification type', async () => {
-      mockSupabase.rpc.mockResolvedValueOnce({
+      (supabase as any).rpc.mockResolvedValueOnce({
         data: false,
         error: null
       });
@@ -128,7 +117,7 @@ describe('Notification Preferences', () => {
     });
 
     it('should handle RPC errors', async () => {
-      mockSupabase.rpc.mockRejectedValueOnce(new Error('Database error'));
+      (supabase as any).rpc.mockRejectedValueOnce(new Error('Database error'));
 
       const result = await shouldSendNotification('user-123', 'like');
 

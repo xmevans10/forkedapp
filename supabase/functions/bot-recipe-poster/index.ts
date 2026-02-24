@@ -337,7 +337,7 @@ Guidelines:
         - Make it accessible for home cooks
           - Assign difficulty level: "easy"(simple ingredients, basic techniques), "medium"(moderate complexity), or "hard"(advanced techniques, many steps)
             - TITLE REQUIREMENTS: Create a specific, descriptive title that includes key ingredients, cooking methods, or distinctive features.Examples: "Herb-Crusted Mediterranean Chicken with Roasted Vegetables"(good) vs "Mediterranean Recipe"(bad).Include what makes the dish unique.IMPORTANT: Do NOT include the image style name(like "Cartoon", "Professional", "Cartoon-Style", etc.) in the title.The style is only for image generation and should not appear in the recipe title.
-- DESCRIPTION REQUIREMENTS: Write a concise description(maximum 200 characters) that highlights the dish's unique flavors, cooking techniques, texture, appearance, and what makes it special. Make it enticing and informative. Keep it under 200 characters. CRITICAL: The description must be a complete, grammatically correct sentence or sentences. Do NOT end mid-sentence or leave incomplete phrases. Every sentence must have a subject and predicate. Examples: "A rich and flavorful Louisiana classic" (good) vs "A rich and flavorful Louisiana !" (bad - incomplete).
+- DESCRIPTION REQUIREMENTS: Write a concise description(maximum 200 characters) that highlights the dish's unique flavors, cooking techniques, texture, appearance, and what makes it special. Make it enticing and informative. Keep it under 200 characters.
   - INTELLIGENT SERVING SIZE: Determine appropriate servings based on the recipe type and context:
   * Personal snacks / individual items(ice cream sundae, midnight snack, single dessert, personal snack) → 1 serving(IMPORTANT: Use 1 serving for clearly personal snacks or individual items)
   * Romantic / intimate meals(dinner for two, date night) → 2 servings
@@ -500,9 +500,9 @@ serve(async (req: Request) => {
     const isGruelRecipe = recipe.title?.toLowerCase().includes('gruel') ||
       recipe.description?.toLowerCase().includes('bad prompt detected');
 
-    // Gruel fallback image - using a stable, non-expiring placeholder
-    // This is shown for inappropriate/blocked content requests
-    const GRUEL_IMAGE_URL = 'https://images.unsplash.com/photo-1551881192-36d8c914e356?w=800&q=80';
+    // Cached gruel image URL from the first gruel recipe in Supabase
+    // Reused for all gruel recipes to avoid generating duplicate images
+    const GRUEL_IMAGE_URL = 'https://bfldeliveryprodeu4.blob.core.windows.net/results/29/1009626c7e5a08/6c7e5a08c8ec44cfb9eb19d432064b48/sample.jpeg?se=2025-11-06T23%3A45%3A01Z&sp=r&sv=2024-11-04&sr=b&rsct=image/jpeg&sig=wzGOdmuZxRbforxE4Fz4qAVHJRdGfy8SfVhqbOn4scw%3D';
 
     let imageUrl: string | null = null;
     if (isEmptyRecipe) {
@@ -533,46 +533,9 @@ serve(async (req: Request) => {
       }))
       .filter((step: any) => step.instruction.length > 0); // Remove empty steps
 
-    // Helper function to fix incomplete descriptions
-    const fixIncompleteDescription = (desc: string | null | undefined): string | null => {
-      if (!desc || typeof desc !== 'string') return null;
-      let fixed = desc.trim();
-      const cuisinePatterns = [
-        'Louisiana', 'Cajun', 'Creole', 'Southern', 'Italian', 'French', 'Mexican',
-        'Asian', 'Mediterranean', 'American', 'European', 'Indian', 'Thai', 'Chinese',
-        'Japanese', 'Korean', 'Vietnamese', 'Spanish', 'Greek', 'Turkish', 'Moroccan',
-        'Lebanese', 'Ethiopian', 'Caribbean', 'Latin', 'Tex-Mex', 'Southwestern'
-      ];
-      for (const region of cuisinePatterns) {
-        const regex = new RegExp(`\\b${region}\\s*!\\s+([A-Z][a-z])`, 'gi');
-        fixed = fixed.replace(regex, (match, nextWord) => {
-          const fixes: Record<string, string> = {
-            'Louisiana': 'Louisiana classic',
-            'Cajun': 'Cajun classic',
-            'Creole': 'Creole classic',
-            'Southern': 'Southern classic',
-          };
-          const replacement = fixes[region] || `${region} dish`;
-          return `${replacement}. ${nextWord}`;
-        });
-        const endRegex = new RegExp(`\\b${region}\\s*!\\s*$`, 'gi');
-        fixed = fixed.replace(endRegex, () => {
-          const fixes: Record<string, string> = {
-            'Louisiana': 'Louisiana classic',
-            'Cajun': 'Cajun classic',
-            'Creole': 'Creole classic',
-            'Southern': 'Southern classic',
-          };
-          return fixes[region] || `${region} dish`;
-        });
-      }
-      fixed = fixed.replace(/\s+!\s+([A-Z][a-z])/g, '. $1');
-      return fixed.trim().slice(0, 200) || null;
-    };
-
     // Sanitize text fields with length limits
     const sanitizedTitle = String(recipe.title || 'Untitled Recipe').trim().slice(0, 200);
-    const sanitizedDescription = fixIncompleteDescription(recipe.description);
+    const sanitizedDescription = recipe.description ? String(recipe.description).trim().slice(0, 200) : null;
     const sanitizedCaption = recipe.caption ? String(recipe.caption).trim().slice(0, 200) : null;
     const sanitizedPrompt = recipe.prompt ? String(recipe.prompt).trim().slice(0, 500) : null;
     if (generationLogContext) {
@@ -780,7 +743,7 @@ function validateRecipeAgainstPrompt(prompt: string, recipe: GeneratedRecipe): {
 }
 
 async function logGenerationAttempt(
-  supabaseClient: ReturnType<typeof createClient>,
+  supabaseClient: any,
   payload: GenerationLogPayload
 ): Promise<void> {
   const { data, error } = await supabaseClient
@@ -796,6 +759,7 @@ async function logGenerationAttempt(
       raw_response: payload.rawResponse ?? null,
       error_details: payload.errorDetails ?? null
     }])
+    .select()
 
   if (error) {
     console.error('❌ Failed to log generation attempt:', {
@@ -1476,6 +1440,12 @@ DISH PRESENTATION:
 |- Emphasizes ingredients and colors
 |- Allows the food to be the sole focus
 
+SAFEGUARDS:
+|- NO TEXT, LABELS, OR UI ELEMENTS
+|- NO WATERMARKS, LOGOS, OR BUTTONS
+|- NO OVERLAYS OR SOCIAL MEDIA INTERFACE ELEMENTS
+|- NO "SHOP" OR "BUY" BUTTONS
+
 OUTPUT: Ultra-clean minimalist food photograph, pure and sophisticated`;
   }
 
@@ -1508,7 +1478,14 @@ DISH:
 |- Garnish: Fresh herbs or complementary garnish that enhances visual appeal
 |- Temperature: Steam or freshness indicators if appropriate
 
-High-resolution, photorealistic, professional food photography quality, appetizing presentation, Instagram-worthy aesthetic.`
+SAFEGUARDS:
+|- NO TEXT, LABELS, OR UI ELEMENTS
+|- NO WATERMARKS, LOGOS, OR BUTTONS
+|- NO OVERLAYS OR SOCIAL MEDIA INTERFACE ELEMENTS
+|- NO "SHOP" OR "BUY" BUTTONS
+|- SHARP, CLEAN FOOD PRESENTATION WITHOUT ANY GRAPHICAL OVERLAYS
+
+High-resolution, photorealistic, professional food photography quality, appetizing presentation.`
 }
 
 async function pollForFluxResult(
@@ -1533,7 +1510,7 @@ async function pollForFluxResult(
       })
 
       if (!response.ok) {
-        console.error(`[Flux] Polling error: ${response.status}`)
+        console.error(`[Flux] Polling error: ${response.status} `)
         continue
       }
 
@@ -1545,7 +1522,7 @@ async function pollForFluxResult(
         // Download and store the image permanently in Supabase Storage
         return await downloadAndStoreImage(result.sample, requestId)
       } else if (status === 'Error' || status === 'Failed') {
-        console.error(`[Flux] Generation failed: ${error || 'Unknown error'}`)
+        console.error(`[Flux] Generation failed: ${error || 'Unknown error'} `)
         return null
       } else if (status === 'Processing') {
         // Continue polling
@@ -1553,13 +1530,13 @@ async function pollForFluxResult(
       }
 
     } catch (error) {
-      console.error(`[Flux] Error polling for result (attempt ${attempts}):`, error)
+      console.error(`[Flux] Error polling for result(attempt ${attempts}): `, error)
       // Continue polling unless it's a critical error
     }
   }
 
   // Timeout
-  console.error(`[Flux] Timeout waiting for image generation (${maxAttempts} attempts)`)
+  console.error(`[Flux] Timeout waiting for image generation(${maxAttempts} attempts)`)
   return null
 }
 
@@ -1582,7 +1559,7 @@ async function downloadAndStoreImage(signedUrl: string, requestId: string): Prom
     const imageBytes = new Uint8Array(imageBuffer)
 
     // Generate a unique filename
-    const filename = `bot-recipes/${requestId}.jpg`
+    const filename = `bot - recipes / ${requestId}.jpg`
 
     // Upload to Supabase Storage
     const { error } = await supabase.storage

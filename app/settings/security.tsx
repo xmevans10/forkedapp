@@ -1,9 +1,7 @@
 import { View, ScrollView, TouchableOpacity, TextInput, StyleSheet, Alert, ActivityIndicator, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@components/base';
-import { ReauthenticationModal } from '@components/auth';
 import { useTheme } from '@contexts';
-import { useAuthStore } from '@stores';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState, useEffect } from 'react';
@@ -14,11 +12,9 @@ import {
   setBiometricEnabled, 
   getBiometricName 
 } from '@services/biometric';
-import { getReauthenticationMessage } from '@utils/reauthentication';
 
 export default function SecuritySettingsScreen() {
   const { colors } = useTheme();
-  const { user } = useAuthStore();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
@@ -28,7 +24,6 @@ export default function SecuritySettingsScreen() {
   const [biometricName, setBiometricName] = useState('Biometric');
   const [isLoadingBiometric, setIsLoadingBiometric] = useState(true);
   const [isTogglingBiometric, setIsTogglingBiometric] = useState(false);
-  const [showReauthModal, setShowReauthModal] = useState(false);
 
   const handleBack = () => {
     router.back();
@@ -95,13 +90,7 @@ export default function SecuritySettingsScreen() {
 
   const handleUpdatePassword = async () => {
     if (!validatePassword()) return;
-    
-    // Show 2FA modal for verification
-    setShowReauthModal(true);
-  };
 
-  const handleReauthSuccess = async () => {
-    setShowReauthModal(false);
     setIsUpdating(true);
     try {
       const { error } = await updatePassword(newPassword);
@@ -296,15 +285,6 @@ export default function SecuritySettingsScreen() {
           </View>
         </ScrollView>
       </View>
-
-      {/* 2FA Reauthentication Modal */}
-      <ReauthenticationModal
-        visible={showReauthModal}
-        onSuccess={handleReauthSuccess}
-        onCancel={() => setShowReauthModal(false)}
-        title="Verify your identity"
-        description={getReauthenticationMessage(user)}
-      />
     </SafeAreaView>
   );
 }

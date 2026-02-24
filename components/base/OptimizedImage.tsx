@@ -5,11 +5,18 @@
 
 import { Image, ImageProps } from 'expo-image';
 import { View, ActivityIndicator, StyleSheet, TouchableOpacity } from 'react-native';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@contexts';
 import { Text } from './Text';
-import { logImageRetryClicked, logImageRetrySuccess, logImageRetryFailed } from '@utils/telemetry';
+import {
+  logImageRetryClicked,
+  logImageRetrySuccess,
+  logImageRetryFailed,
+  logImageLoadStart,
+  logImageLoadEnd,
+  logImageLoadError,
+} from '@utils/telemetry';
 
 interface OptimizedImageProps extends Omit<ImageProps, 'source'> {
   source: string | null | undefined;
@@ -19,6 +26,7 @@ interface OptimizedImageProps extends Omit<ImageProps, 'source'> {
   onRetry?: () => void;
   maxRetries?: number;
   showRetryButton?: boolean;
+  telemetryContext?: Record<string, any>;
 }
 
 export const OptimizedImage = ({
@@ -29,6 +37,7 @@ export const OptimizedImage = ({
   onRetry,
   maxRetries = 3,
   showRetryButton = true,
+  telemetryContext,
   style,
   ...props
 }: OptimizedImageProps) => {
@@ -37,6 +46,9 @@ export const OptimizedImage = ({
   const [hasError, setHasError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [isRetrying, setIsRetrying] = useState(false);
+  const loadStartRef = useRef<number | null>(null);
+
+  const { onLoad: onLoadProp, onError: onErrorProp, onLoadStart: onLoadStartProp, ...imageProps } = props;
 
   // Determine image source
   const imageSource: ImageProps['source'] | null = source ? { uri: source } : null;
@@ -71,17 +83,36 @@ export const OptimizedImage = ({
     }
   };
 
-  const handleError = () => {
+  const handleError: ImageProps['onError'] = (event) => {
     setIsLoading(false);
     setHasError(true);
     setIsRetrying(false);
+    if (source) {
+      const message = typeof event?.error === 'string' ? event.error : 'unknown_error';
+      logImageLoadError(source, message, telemetryContext);
+    }
+    onErrorProp?.(event);
   };
 
-  const handleLoad = () => {
+  const handleLoad: ImageProps['onLoad'] = (event) => {
     setIsLoading(false);
     setHasError(false);
     setIsRetrying(false);
     setRetryCount(0); // Reset retry count on successful load
+    if (source && loadStartRef.current) {
+      const durationMs = Date.now() - loadStartRef.current;
+      const cacheHitLikely = durationMs < 60;
+      logImageLoadEnd(source, durationMs, cacheHitLikely, telemetryContext);
+    }
+    onLoadProp?.(event);
+  };
+
+  const handleLoadStart: ImageProps['onLoadStart'] = (event) => {
+    loadStartRef.current = Date.now();
+    if (source) {
+      logImageLoadStart(source, telemetryContext);
+    }
+    onLoadStartProp?.(event);
   };
 
   if (!imageSource) {
@@ -113,11 +144,12 @@ export const OptimizedImage = ({
         placeholder={placeholder}
         contentFit="cover"
         transition={200}
+        onLoadStart={handleLoadStart}
         onLoad={handleLoad}
         onError={handleError}
         style={StyleSheet.absoluteFillObject}
         cachePolicy="memory-disk" // Cache in memory and on disk
-        {...props}
+        {...imageProps}
       />
       
       {isLoading && showPlaceholder && (

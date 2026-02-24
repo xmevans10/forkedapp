@@ -1,4 +1,5 @@
-import { View, RefreshControl } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { View, RefreshControl, PixelRatio, useWindowDimensions } from 'react-native';
 import { FlashList, type FlashListProps } from '@shopify/flash-list';
 import { Text, EmptyState } from '@components/base';
 import { RecipeCard, RecipeCardSkeleton } from '@components/recipe';
@@ -6,7 +7,8 @@ import { useTheme } from '@contexts';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { Recipe as RecipeCardRecipe } from '@components/recipe/RecipeCard';
-import type { ReactNode } from 'react';
+import { Image } from 'expo-image';
+import { getImageVariantUrl, logFeedFirstPaint, logFeedScrollJank } from '@utils';
 
 interface FeedRecipe {
   id: string;
@@ -49,7 +51,6 @@ interface FeedListProps {
   refreshing?: boolean;
   isRecipeLiked: (recipeId: string) => boolean;
   isRecipeInCookbook: (recipeId: string) => boolean;
-  headerComponent?: ReactNode;
 }
 
 export function FeedList({
@@ -69,10 +70,92 @@ export function FeedList({
   refreshing = false,
   isRecipeLiked,
   isRecipeInCookbook,
-  headerComponent,
 }: FeedListProps) {
   const { colors } = useTheme();
   const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
+  const prefetchCacheRef = useRef(new Set<string>());
+  const firstPaintStartRef = useRef(Date.now());
+  const hasLoggedFirstPaintRef = useRef(false);
+  const scrollStatsRef = useRef({
+    lastEventTime: 0,
+    totalEvents: 0,
+    jankEvents: 0,
+    maxFrameMs: 0,
+  });
+
+  const targetImageSize = useMemo(() => {
+    const pixelRatio = PixelRatio.get();
+    const baseWidth = Math.max(1, windowWidth - 32);
+    const pixelWidth = Math.round(baseWidth * pixelRatio);
+    return {
+      width: pixelWidth,
+      height: pixelWidth,
+    };
+  }, [windowWidth]);
+
+  const prefetchImages = useCallback((urls: Array<string | undefined>) => {
+    urls.forEach((url) => {
+      if (!url) return;
+      if (prefetchCacheRef.current.has(url)) return;
+      prefetchCacheRef.current.add(url);
+      void Image.prefetch(url);
+    });
+  }, []);
+
+  const handleViewableItemsChanged = useCallback(
+    (info: { viewableItems: Array<{ item: FeedRecipe; isViewable: boolean }>; changed: Array<any> }) => {
+      onViewableItemsChanged?.(info as any);
+      const urls = info.viewableItems.map((viewable: any) =>
+        getImageVariantUrl(viewable.item?.image_url, {
+          width: targetImageSize.width,
+          height: targetImageSize.height,
+          quality: 80,
+          resize: 'cover',
+        })
+      );
+      prefetchImages(urls);
+    },
+    [onViewableItemsChanged, prefetchImages, targetImageSize]
+  );
+
+  const resetScrollStats = useCallback(() => {
+    scrollStatsRef.current = {
+      lastEventTime: 0,
+      totalEvents: 0,
+      jankEvents: 0,
+      maxFrameMs: 0,
+    };
+  }, []);
+
+  const handleScroll = useCallback(() => {
+    const now = Date.now();
+    const stats = scrollStatsRef.current;
+    if (stats.lastEventTime > 0) {
+      const deltaMs = now - stats.lastEventTime;
+      stats.totalEvents += 1;
+      if (deltaMs > 50) stats.jankEvents += 1;
+      if (deltaMs > stats.maxFrameMs) stats.maxFrameMs = deltaMs;
+    }
+    stats.lastEventTime = now;
+  }, []);
+
+  const handleScrollStart = useCallback(() => {
+    resetScrollStats();
+  }, [resetScrollStats]);
+
+  const handleScrollEnd = useCallback(() => {
+    const stats = scrollStatsRef.current;
+    if (stats.totalEvents === 0) return;
+    logFeedScrollJank(stats.totalEvents, stats.jankEvents, stats.maxFrameMs, { activeTab });
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (hasLoggedFirstPaintRef.current) return;
+    if (recipes.length === 0 || isLoading) return;
+    hasLoggedFirstPaintRef.current = true;
+    logFeedFirstPaint(Date.now() - firstPaintStartRef.current, recipes.length, { activeTab });
+  }, [activeTab, isLoading, recipes.length]);
 
   // Loading state with skeletons
   if (isLoading && recipes.length === 0) {
@@ -114,15 +197,17 @@ export function FeedList({
     );
   }
 
+  const FlashListAny = FlashList as any;
+
   return (
-    <FlashList
+    <FlashListAny
       data={recipes}
-      onViewableItemsChanged={onViewableItemsChanged}
+      onViewableItemsChanged={handleViewableItemsChanged as any}
       viewabilityConfig={{
         itemVisiblePercentThreshold: 50,
         minimumViewTime: 500,
       }}
-      ListHeaderComponent={headerComponent}
+      estimatedItemSize={400}
       refreshControl={
         onRefresh ? (
           <RefreshControl
@@ -133,7 +218,7 @@ export function FeedList({
           />
         ) : undefined
       }
-      renderItem={({ item, index }) => {
+      renderItem={({ item, index }: { item: FeedRecipe; index: number }) => {
         // Map database fields to RecipeCard expected format
         const rawDifficulty = typeof item.difficulty === 'string' ? item.difficulty.toLowerCase() : undefined;
         const difficulty: RecipeCardRecipe['difficulty'] =
@@ -141,12 +226,19 @@ export function FeedList({
             ? rawDifficulty
             : undefined;
 
+        const imageUrl = getImageVariantUrl(item.image_url, {
+          width: targetImageSize.width,
+          height: targetImageSize.height,
+          quality: 80,
+          resize: 'cover',
+        });
+
         const mappedRecipe: RecipeCardRecipe = {
           id: item.id,
           title: item.title || 'Untitled Recipe',
           description: item.description || '',
           caption: item.caption || undefined,
-          imageUrl: item.image_url || undefined,
+          imageUrl,
           authorName: item.author_display_name || item.author_username || 'Unknown',
           author: item.author_username || 'unknown',
           authorAvatarUrl: item.author_avatar_url ?? undefined,
@@ -181,16 +273,21 @@ export function FeedList({
           />
         );
       }}
-      keyExtractor={(item) => item.id}
+      keyExtractor={(item: FeedRecipe) => item.id}
       contentContainerStyle={{ paddingTop: 8, paddingBottom: 8 }}
       showsVerticalScrollIndicator={false}
+      onScroll={handleScroll}
+      onScrollBeginDrag={handleScrollStart}
+      onScrollEndDrag={handleScrollEnd}
+      onMomentumScrollEnd={handleScrollEnd}
+      scrollEventThrottle={16}
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}
       ListFooterComponent={() => {
         if (isLoadingMore) {
           return (
             <View style={{ paddingVertical: 8 }}>
-              <RecipeCardSkeleton variant="compact" />
+              <RecipeCardSkeleton variant="default" />
             </View>
           );
         }

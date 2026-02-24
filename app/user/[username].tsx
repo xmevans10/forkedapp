@@ -1,13 +1,10 @@
-import { useCallback, useState } from 'react';
-import { useLocalSearchParams, router, useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
+import { useLocalSearchParams, router } from 'expo-router';
 import { ProfileScreen } from '@components/profile';
 import { useUserProfileScreen } from '@hooks';
-import { useAuthStore } from '@stores';
 
 export default function UserProfilePage() {
   const { username } = useLocalSearchParams<{ username: string }>();
-  const { isPro } = useAuthStore();
-  const [isUpgradeLoading, setIsUpgradeLoading] = useState(false);
 
   const {
     profileUser,
@@ -31,18 +28,7 @@ export default function UserProfilePage() {
     isFollowLoading,
     handleFollowToggle,
     cookingStats,
-    refreshSection,
   } = useUserProfileScreen(username);
-
-  // Refresh likes section when screen comes into focus (for own profile)
-  useFocusEffect(
-    useCallback(() => {
-      // Only refresh if viewing own profile and likes tab is active
-      if (isViewingOwnProfile && activeSection === 'likes') {
-        refreshSection('likes');
-      }
-    }, [isViewingOwnProfile, activeSection, refreshSection])
-  );
 
   const handleRecipePress = useCallback((recipe: any) => {
     router.push(`/recipe/${recipe.id}`);
@@ -59,10 +45,6 @@ export default function UserProfilePage() {
       router.push(`/followers-following/${profileUser.id}?tab=following`);
     }
   }, [profileUser]);
-
-  const handleUpgradePress = useCallback(() => {
-    router.push('/paywall');
-  }, []);
 
   const handleViewHistoryPress = useCallback(() => {
     if (profileUser) {
@@ -86,9 +68,7 @@ export default function UserProfilePage() {
       showBackButton={true}
       showShareButton={true}
       showSettingsButton={false}
-      showUpgradeButton={isViewingOwnProfile && !isPro}
-      upgradeButtonLoading={isViewingOwnProfile ? isUpgradeLoading : false}
-      onUpgradePress={handleUpgradePress}
+      showUpgradeButton={false}
       onViewHistory={handleViewHistoryPress}
       cookingStats={cookingStats || undefined}
       recipesScale={recipesScale}

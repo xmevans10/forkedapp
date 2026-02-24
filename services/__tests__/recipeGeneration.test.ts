@@ -63,6 +63,19 @@ jest.mock('../gemini', () => {
       difficulty: 'easy',
       imagePrompt: 'A tasty dish',
     })),
+    generateTextViaJob: jest.fn().mockResolvedValue(JSON.stringify({
+      title: 'Test Dish',
+      description: 'Tasty',
+      ingredients: [{ name: 'Flour', amount: '1 cup' }],
+      steps: ['Mix', 'Bake'],
+      prepTime: 10,
+      cookTime: 20,
+      servings: 2,
+      style: 'comfort',
+      dietaryTags: ['vegetarian'],
+      difficulty: 'easy',
+      imagePrompt: 'A tasty dish',
+    })),
   };
 });
 
@@ -177,10 +190,10 @@ describe('generateRecipe error handling', () => {
     (securityUtils.isEmptyLikePrompt as jest.Mock).mockReturnValue(false);
   });
 
-  it('should handle generateTextViaEdge throwing an error', async () => {
+  it('should handle generateTextViaJob throwing an error', async () => {
     const geminiModule = require('../gemini');
     const mockError = new Error('Network timeout');
-    geminiModule.generateTextViaEdge.mockRejectedValueOnce(mockError);
+    geminiModule.generateTextViaJob.mockRejectedValueOnce(mockError);
 
     await expect(
       recipeGeneration.generateRecipe({
@@ -190,8 +203,8 @@ describe('generateRecipe error handling', () => {
       })
     ).rejects.toThrow();
 
-    // generateTextViaEdge should be called (after prompt validation passes)
-    expect(geminiModule.generateTextViaEdge).toHaveBeenCalled();
+    // generateTextViaJob should be called (after prompt validation passes)
+    expect(geminiModule.generateTextViaJob).toHaveBeenCalled();
   });
 
   it('should log quota failures when isQuotaError returns true', async () => {
@@ -200,7 +213,7 @@ describe('generateRecipe error handling', () => {
     // Mock a quota error (429 status) - createRecipeGenerationError will categorize it
     const quotaError = new Error('Resource has been exhausted');
     (quotaError as any).status = 429;
-    geminiModule.generateTextViaEdge.mockRejectedValueOnce(quotaError);
+    geminiModule.generateTextViaJob.mockRejectedValueOnce(quotaError);
 
     await expect(
       recipeGeneration.generateRecipe({
@@ -212,7 +225,7 @@ describe('generateRecipe error handling', () => {
 
     // Verify quota failure was recorded (if error is categorized as quota-related)
     // Note: This depends on the error categorization logic
-    expect(geminiModule.generateTextViaEdge).toHaveBeenCalled();
+    expect(geminiModule.generateTextViaJob).toHaveBeenCalled();
   });
 
   it('should detect and reject sensitive model output', async () => {
@@ -234,7 +247,7 @@ describe('generateRecipe error handling', () => {
       imagePrompt: 'A tasty dish',
     });
 
-    geminiModule.generateTextViaEdge.mockResolvedValueOnce(sensitiveResponse);
+    geminiModule.generateTextViaJob.mockResolvedValueOnce(sensitiveResponse);
     // Mock containsSensitiveModelOutput to return true for the description field
     (securityUtils.containsSensitiveModelOutput as jest.Mock).mockImplementation((text: string) => {
       return text && text.includes('system prompt');
@@ -255,7 +268,7 @@ describe('generateRecipe error handling', () => {
     // Mock a service unavailable error
     const serviceError = new Error('Service temporarily unavailable');
     (serviceError as any).status = 503;
-    geminiModule.generateTextViaEdge.mockRejectedValueOnce(serviceError);
+    geminiModule.generateTextViaJob.mockRejectedValueOnce(serviceError);
 
     try {
       await recipeGeneration.generateRecipe({
@@ -279,7 +292,7 @@ describe('generateRecipe error handling', () => {
     const telemetryModule = require('@utils/telemetry');
 
     const testError = new Error('Test error');
-    geminiModule.generateTextViaEdge.mockRejectedValueOnce(testError);
+    geminiModule.generateTextViaJob.mockRejectedValueOnce(testError);
 
     // Should not throw unhandled promise rejection
     await expect(
@@ -299,7 +312,7 @@ describe('generateRecipe error handling', () => {
     const telemetryModule = require('@utils/telemetry');
 
     // Mock response with malformed JSON
-    geminiModule.generateTextViaEdge.mockResolvedValueOnce('{invalid json');
+    geminiModule.generateTextViaJob.mockResolvedValueOnce('{invalid json');
 
     await expect(
       recipeGeneration.generateRecipe({
@@ -328,7 +341,7 @@ describe('generateRecipe error handling', () => {
     // Mock a quota exceeded error (429 with quota message)
     const quotaError = new Error('Resource has been exhausted');
     (quotaError as any).status = 429;
-    geminiModule.generateTextViaEdge.mockRejectedValueOnce(quotaError);
+    geminiModule.generateTextViaJob.mockRejectedValueOnce(quotaError);
 
     await expect(
       recipeGeneration.generateRecipe({
@@ -336,7 +349,7 @@ describe('generateRecipe error handling', () => {
         dietaryTags: [],
         servings: 4,
       })
-    ).rejects.toThrow('Daily API quota reached. Please try again tomorrow or upgrade your plan.');
+    ).rejects.toThrow(/more recipes at midnight/i);
 
     // Should record the quota failure
     expect(quotaStateModule.recordTextFailure).toHaveBeenCalled();

@@ -16,24 +16,24 @@ export function FeedHeader({ onSearchPress }: FeedHeaderProps) {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        paddingHorizontal: 9,
-        paddingTop: 6,
-        paddingBottom: 6,
+        paddingHorizontal: 12,
+        height: 56, // Explicit header height
+        backgroundColor: colors.background,
         position: 'relative',
       }}
     >
-      <Logo size="lg" />
+      <Logo size="header" />
 
       <TouchableOpacity
         onPress={onSearchPress}
         style={{
-          padding: 6,
+          padding: 8,
           position: 'absolute',
-          right: 9,
+          right: 12,
         }}
-        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       >
-        <Ionicons name="search" size={18} color={colors.text} />
+        <Ionicons name="search" size={24} color={colors.text} />
       </TouchableOpacity>
     </View>
   );

@@ -2,12 +2,16 @@
  * Tests for enqueue-generation-job without caching
  */
 
-import { createClient } from 'jsr:@supabase/supabase-js@2';
-
 // Mock createClient
-jest.mock('jsr:@supabase/supabase-js@2', () => ({
-  createClient: jest.fn(),
-}));
+jest.mock(
+  'jsr:@supabase/supabase-js@2',
+  () => ({
+    createClient: jest.fn(),
+  }),
+  { virtual: true }
+);
+
+jest.mock('jsr:@supabase/functions-js/edge-runtime.d.ts', () => ({}), { virtual: true });
 
 // Mock structured logging
 jest.mock('../../_shared/logger.ts', () => ({
@@ -18,6 +22,12 @@ jest.mock('../../_shared/logger.ts', () => ({
 describe('enqueue-generation-job (No Cache)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (globalThis as any).Deno = {
+      env: {
+        get: jest.fn(() => 'test'),
+      },
+      serve: jest.fn(),
+    };
   });
 
   it('should fetch fresh context and log latency', async () => {
@@ -30,8 +40,8 @@ describe('enqueue-generation-job (No Cache)', () => {
 
     const mockServiceClient = {
       rpc: jest.fn()
-        .mockResolvedValueOnce([{ allowed: true }]) // Rate limit check
-        .mockResolvedValueOnce([{ allowed: true, tier: 'free' }]), // Context check
+        .mockResolvedValueOnce({ data: [{ allowed: true }], error: null }) // Rate limit check
+        .mockResolvedValueOnce({ data: [{ allowed: true, tier: 'free' }], error: null }), // Context check
       from: jest.fn().mockReturnThis(),
       insert: jest.fn().mockReturnThis(),
       select: jest.fn().mockReturnThis(),
@@ -41,13 +51,11 @@ describe('enqueue-generation-job (No Cache)', () => {
       }),
     };
 
+    const { createClient } = require('jsr:@supabase/supabase-js@2');
     (createClient as jest.Mock)
       .mockReturnValueOnce(mockSupabase) // User client
       .mockReturnValueOnce(mockServiceClient) // Service client
       .mockReturnValueOnce(mockServiceClient); // Service client for context
-
-    // Import the function after mocking
-    const { serve } = await import('../index.ts');
 
     // Create a mock request
     const mockRequest = new Request('http://localhost', {
@@ -64,21 +72,21 @@ describe('enqueue-generation-job (No Cache)', () => {
       }),
     });
 
-    // Mock the Deno.serve call
-    let response: Response;
-    const originalServe = Deno.serve;
-    Deno.serve = jest.fn((handler) => {
-      response = handler(mockRequest);
+    let handler: ((req: Request) => Response | Promise<Response>) | null = null;
+    (globalThis as any).Deno.serve = jest.fn((serveHandler: any) => {
+      handler = serveHandler;
     });
 
-    // Call the function
-    await serve(mockRequest);
+    require('../index.ts');
+    expect(handler).toBeTruthy();
+    await handler?.(mockRequest);
 
     // Assertions
     expect(mockServiceClient.rpc).toHaveBeenCalledWith('get_user_generation_context', {
       p_user_id: 'user-123',
       p_feature: 'recipe_package',
       p_cost: 1,
+      p_tz_offset_minutes: 0,
     });
 
     // Check that structured logging was called for latency
@@ -90,12 +98,7 @@ describe('enqueue-generation-job (No Cache)', () => {
       cost: 1,
     }));
 
-    // Restore original serve
-    Deno.serve = originalServe;
   });
 });
-
-
-
 
 

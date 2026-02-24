@@ -1,25 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, TouchableOpacity, StyleSheet, Dimensions } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, TouchableOpacity, StyleSheet, Animated, Easing, Dimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, Button } from '@components/base';
 import { useTheme } from '@contexts';
-import { useRecipeStore, useAuthStore } from '@stores';
+import { useRecipeStore } from '@stores';
 import { useRouter } from 'expo-router';
-import { logTelemetry } from '@utils/telemetry';
-import { RecipeAnalytics } from '@utils/analytics';
-import Animated, {
-  Easing,
-  Extrapolate,
-  cancelAnimation,
-  interpolate,
-  runOnJS,
-  useAnimatedReaction,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -38,63 +24,33 @@ const LOADING_MESSAGES_BY_STAGE = {
   early: [
     'selecting the best ingredients',
     'choosing fresh produce',
-    'collecting the produce',
-    'preparing the workstation',
-    'scanning the pantry',
-    'consulting the spice rack',
-    'sharpening the chef\'s knife',
-    'organizing the mise en place',
-    'checking the freshness of the herbs',
-    'preheating the kitchen',
+    'preparing the ingredients',
   ],
   middle: [
-    'preparing ingredients',
+    'chopping vegetables',
     'seasoning to taste',
     'heating the pan',
-    'bringing to a simmer',
-    'sautéing the aromatics',
-    'whisking the base',
-    'simmering to perfection',
-    'marinating for flavor',
-    'browning the surface',
-    'tending to the stove',
+    'bringing to a boil',
   ],
   late: [
     'testing for doneness',
     'garnishing the dish',
-    'adjusting the seasoning',
-    'waiting for the perfect finish',
-    'letting the flavors meld together',
-    'drizzling for excellence',
-    'checking the temperature',
-    'toasting the toppings',
-    'melting to perfection',
-    'refining the texture',
   ],
   final: [
     'crafting your recipe',
     'writing instructions',
     'perfecting the balance',
-    'plating the masterpiece',
-    'wiping the plate edges',
-    'formatting the recipe card',
-    'finalizing the nutritional balance',
-    'ready for the first bite',
-    'polishing the cutlery',
-    'polishing the details',
   ],
 };
 
 /**
  * Selects messages based on current progress percentage.
  * Returns messages from eligible stages, with randomization within each stage.
- * Filters out messages that have already been used in this generation session.
  * 
  * @param progress - Current progress percentage (0-100)
- * @param usedMessages - Set of messages that have already been displayed in this generation
- * @returns Array of messages to display, shuffled within their logical order, excluding used messages
+ * @returns Array of messages to display, shuffled within their logical order
  */
-function selectMessagesByProgress(progress: number, usedMessages: Set<string> = new Set()): string[] {
+function selectMessagesByProgress(progress: number): string[] {
   const eligibleStages: string[] = [];
   const selectedMessages: string[] = [];
 
@@ -138,29 +94,24 @@ function selectMessagesByProgress(progress: number, usedMessages: Set<string> = 
     }
   }
 
-  // Collect messages from eligible stages in order, filtering out used messages
+  // Collect messages from eligible stages in order
   const stageOrder = ['early', 'middle', 'late', 'final'];
   for (const stage of stageOrder) {
     if (eligibleStages.includes(stage)) {
       const stageMessages = LOADING_MESSAGES_BY_STAGE[stage as keyof typeof LOADING_MESSAGES_BY_STAGE];
-      // Filter out messages that have already been used
-      const unusedMessages = stageMessages.filter(msg => !usedMessages.has(msg));
       // Shuffle within stage for variety, but maintain stage order
-      selectedMessages.push(...shuffleArray(unusedMessages));
+      selectedMessages.push(...shuffleArray(stageMessages));
     }
   }
 
-  // If no messages selected (all used or shouldn't happen), fallback to all unused messages
+  // If no messages selected (shouldn't happen), fallback to all messages
   if (selectedMessages.length === 0) {
-    const allMessages = [
+    return shuffleArray([
       ...LOADING_MESSAGES_BY_STAGE.early,
       ...LOADING_MESSAGES_BY_STAGE.middle,
       ...LOADING_MESSAGES_BY_STAGE.late,
       ...LOADING_MESSAGES_BY_STAGE.final,
-    ];
-    const unusedAllMessages = allMessages.filter(msg => !usedMessages.has(msg));
-    // If all messages have been used, reset and use all messages (shouldn't happen in practice)
-    return unusedAllMessages.length > 0 ? shuffleArray(unusedAllMessages) : shuffleArray(allMessages);
+    ]);
   }
 
   return selectedMessages;
@@ -169,209 +120,197 @@ function selectMessagesByProgress(progress: number, usedMessages: Set<string> = 
 // Wallpaper asset provided by the user (project root)
 const WALLPAPER_SOURCE = require('../715f4d0d-32c4-44e6-9217-e389e79e4040.png');
 
-const CYCLE_DURATION_MS = 4000;
-const FADE_OUT_MS = 300;
-const TRANSITION_DELAY_MS = 50;
-const FADE_IN_MS = 300;
-const HOLD_MS = CYCLE_DURATION_MS - FADE_OUT_MS - TRANSITION_DELAY_MS - FADE_IN_MS;
-
-const HOLD_END = HOLD_MS / CYCLE_DURATION_MS;
-const FADE_OUT_END = (HOLD_MS + FADE_OUT_MS) / CYCLE_DURATION_MS;
-const DELAY_END = (HOLD_MS + FADE_OUT_MS + TRANSITION_DELAY_MS) / CYCLE_DURATION_MS;
-
-function getStageFromProgress(progress: number): number {
-  if (progress <= 30) return 0;
-  if (progress <= 60) return 1;
-  if (progress <= 85) return 2;
-  return 3;
+interface CopyItem {
+  id: string;
+  text: string;
+  opacity: Animated.Value;
+  position: Animated.Value;
 }
 
 export default function GeneratingScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { currentRecipe, isGenerating, error, clearCurrentRecipe, originalRecipeId } = useRecipeStore();
-  const user = useAuthStore((state) => state.user);
 
-  const progressValue = useSharedValue(0);
-  const cycleProgress = useSharedValue(0);
-  const backgroundProgress = useSharedValue(0);
-  const swapTrigger = useSharedValue(0);
-
+  // Animation refs
+  const backgroundOffset = useRef(new Animated.Value(0)).current;
+  const animatedProgress = useRef(new Animated.Value(0)).current;
   const [displayProgress, setDisplayProgress] = useState(0);
-  const [messageSet, setMessageSet] = useState<string[]>(() => selectMessagesByProgress(0));
-  const [messageIndex, setMessageIndex] = useState(0);
+  const [copyItems, setCopyItems] = useState<CopyItem[]>([]);
+  const copyIndexRef = useRef(0);
+  const currentProgressRef = useRef(0);
+  const lastProgressStageRef = useRef<number>(-1); // Track last stage to detect significant changes
 
-  const messageSetRef = useRef<string[]>(messageSet);
-  const messageIndexRef = useRef<number>(messageIndex);
-  const pendingMessagesRef = useRef<string[] | null>(null);
-  const lastProgressStageRef = useRef<number>(-1);
-  const generationStartTimeRef = useRef<number | null>(null);
-  const loggedMilestonesRef = useRef<Set<number>>(new Set());
-  const usedMessagesRef = useRef<Set<string>>(new Set());
+  // Time-based progress refs
+  const startTimeRef = useRef<number | null>(null);
+  const timeBasedProgressRef = useRef(0);
+  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const hasCompletedRef = useRef(false);
 
+  /**
+   * Initialize or update copy items based on current progress
+   */
+  const initializeCopyItems = (progress: number) => {
+    const selectedMessages = selectMessagesByProgress(progress);
+    copyIndexRef.current = 0; // Reset animation index
+    const items: CopyItem[] = selectedMessages.map((text, idx) => ({
+      id: `copy-${idx}`,
+      text,
+      opacity: new Animated.Value(idx === 0 ? 1 : 0),
+      position: new Animated.Value(idx === 0 ? 0 : 100),
+    }));
+    setCopyItems(items);
+  };
+
+  // Initialize copy animation items when generation starts
   useEffect(() => {
-    messageSetRef.current = messageSet;
-  }, [messageSet]);
-
-  useEffect(() => {
-    messageIndexRef.current = messageIndex;
-    // Track the currently displayed message as used
-    const currentMessage = messageSet[messageIndex];
-    if (currentMessage) {
-      usedMessagesRef.current.add(currentMessage);
+    if (isGenerating) {
+      initializeCopyItems(0);
+      lastProgressStageRef.current = 0; // Reset stage tracking
+    } else {
+      // Reset stage tracking when generation stops
+      lastProgressStageRef.current = -1;
     }
-  }, [messageIndex, messageSet]);
-
-  function handleMessageSwap() {
-    const pendingMessages = pendingMessagesRef.current;
-    if (pendingMessages && pendingMessages.length > 0) {
-      pendingMessagesRef.current = null;
-      setMessageSet(pendingMessages);
-      setMessageIndex(0);
-      messageSetRef.current = pendingMessages;
-      messageIndexRef.current = 0;
-      // Message tracking happens in useEffect when messageIndex/messageSet changes
-      return;
-    }
-
-    const currentMessages = messageSetRef.current;
-    if (currentMessages.length === 0) return;
-
-    const currentIndex = messageIndexRef.current;
-    const nextIndex = (currentIndex + 1) % currentMessages.length;
-    setMessageIndex(nextIndex);
-    messageIndexRef.current = nextIndex;
-    // Message tracking happens in useEffect when messageIndex changes
-  }
-
-  function startCatchphraseCycle() {
-    cancelAnimation(cycleProgress);
-    swapTrigger.value = 0;
-    cycleProgress.value = DELAY_END;
-    cycleProgress.value = withTiming(
-      1,
-      { duration: FADE_IN_MS, easing: Easing.out(Easing.ease) },
-      (finished) => {
-        if (!finished) return;
-        cycleProgress.value = 0;
-        cycleProgress.value = withRepeat(
-          withTiming(1, { duration: CYCLE_DURATION_MS, easing: Easing.linear }),
-          -1,
-          false
-        );
-      }
-    );
-  }
-
-  function navigateAfterComplete() {
-    setTimeout(() => {
-      if (originalRecipeId) {
-        router.replace('/(tabs)/cookbook?tab=drafts');
-        return;
-      }
-      router.replace('/recipe/current');
-    }, 300);
-  }
+  }, [isGenerating]);
 
   // Background animation - move diagonally upward
   useEffect(() => {
-    backgroundProgress.value = withRepeat(
-      withTiming(1, { duration: 30000, easing: Easing.linear }),
-      -1,
-      false
+    const backgroundAnimation = Animated.loop(
+      Animated.timing(backgroundOffset, {
+        toValue: 1,
+        duration: 10000,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
     );
 
+    backgroundAnimation.start();
+
     return () => {
-      cancelAnimation(backgroundProgress);
-    };
-  }, [backgroundProgress]);
-
-  // Initialize animation cycle and reset copy when generation starts
-  useEffect(() => {
-    if (isGenerating) {
-      const startTime = Date.now();
-      generationStartTimeRef.current = startTime;
-      loggedMilestonesRef.current.clear();
-      usedMessagesRef.current.clear(); // Reset used messages for new generation
-
-      const initialMessages = selectMessagesByProgress(0, usedMessagesRef.current);
-      setMessageSet(initialMessages);
-      setMessageIndex(0);
-      pendingMessagesRef.current = null;
-      lastProgressStageRef.current = 0;
-      startCatchphraseCycle();
-
-      // Track the first message as used
-      if (initialMessages.length > 0) {
-        usedMessagesRef.current.add(initialMessages[0]);
-      }
-
-      // Log generation start
-      logTelemetry('generation_screen_started', {
-        userId: user?.id,
-        timestamp: startTime,
-        isRemix: !!originalRecipeId,
-      });
-    } else {
-      generationStartTimeRef.current = null;
-      loggedMilestonesRef.current.clear();
-      usedMessagesRef.current.clear();
-    }
-  }, [isGenerating, user?.id, originalRecipeId]);
-
-  useEffect(() => {
-    startCatchphraseCycle();
-    return () => {
-      cancelAnimation(cycleProgress);
+      backgroundAnimation.stop();
     };
   }, []);
 
+  // Cycling copy animation
   useEffect(() => {
-    return () => {
-      cancelAnimation(progressValue);
-    };
-  }, [progressValue]);
+    if (copyItems.length === 0) return;
 
-  // Smooth progress: 0-99% while generating, then 100% on completion
-  // Based on Sentry data: median ~6-7s, p95 ~23s, max ~23s
-  // Duration set to 15s to reach 99% - covers p95 cases while not being too slow for typical 5-7s generations
+    const copyInterval = setInterval(() => {
+      const currentIndex = copyIndexRef.current;
+      const nextIndex = (currentIndex + 1) % copyItems.length;
+
+      // Fade out current
+      Animated.timing(copyItems[currentIndex].opacity, {
+        toValue: 0,
+        duration: 500,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }).start();
+
+      Animated.timing(copyItems[currentIndex].position, {
+        toValue: -100,
+        duration: 500,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }).start();
+
+      // Fade in next
+      Animated.timing(copyItems[nextIndex].opacity, {
+        toValue: 1,
+        duration: 500,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }).start();
+
+      Animated.timing(copyItems[nextIndex].position, {
+        toValue: 0,
+        duration: 500,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: true,
+      }).start();
+
+      copyIndexRef.current = nextIndex;
+    }, 4000);
+
+    return () => clearInterval(copyInterval);
+  }, [copyItems]);
+
+  // Reset progress state when generation starts
   useEffect(() => {
-    if (!isGenerating) return;
-    progressValue.value = 0;
-    progressValue.value = withTiming(99, { duration: 15000, easing: Easing.out(Easing.ease) });
-  }, [isGenerating, progressValue]);
+    if (isGenerating) {
+      startTimeRef.current = null;
+      timeBasedProgressRef.current = 0;
+      hasCompletedRef.current = false;
+      currentProgressRef.current = 0;
+      animatedProgress.setValue(0);
+      setDisplayProgress(0);
 
-  // Log errors when they occur
-  useEffect(() => {
-    if (error) {
-      const errorTime = Date.now();
-      const generationDuration = generationStartTimeRef.current
-        ? errorTime - generationStartTimeRef.current
-        : 0;
-
-      logTelemetry('generation_screen_error', {
-        userId: user?.id,
-        error_message: error,
-        duration_ms: generationDuration,
-        timestamp: errorTime,
-        isRemix: !!originalRecipeId,
-      });
-
-      // Also log via RecipeAnalytics if available
-      RecipeAnalytics.trackGeneration({
-        prompt: currentRecipe?.prompt || '',
-        style: undefined,
-        dietary_tags: undefined,
-        servings: undefined,
-        user_id: user?.id,
-        timestamp: errorTime,
-        generation_time_ms: generationDuration,
-        success: false,
-        error_message: error,
-      });
+      // Clean up any existing interval
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
     }
-  }, [error, user?.id, originalRecipeId, currentRecipe?.prompt]);
+  }, [isGenerating]);
+
+  // Time-based progress: 0-80% over 10 seconds while generating
+  useEffect(() => {
+    if (!isGenerating) {
+      // Clean up interval when generation stops
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+      return;
+    }
+
+    // Start timer when generation begins
+    if (startTimeRef.current === null && isGenerating) {
+      startTimeRef.current = Date.now();
+      timeBasedProgressRef.current = 0;
+      hasCompletedRef.current = false;
+    }
+
+    // Set up interval to gradually increase progress to 80% over 10 seconds
+    if (!intervalRef.current && startTimeRef.current !== null) {
+      const DURATION = 10000; // 10 seconds
+      const TARGET_PROGRESS = 80; // Cap at 80% during generation
+      const UPDATE_INTERVAL = 50; // Update every 50ms for smooth animation
+
+      intervalRef.current = setInterval(() => {
+        if (!isGenerating || hasCompletedRef.current) {
+          if (intervalRef.current) {
+            clearInterval(intervalRef.current);
+            intervalRef.current = null;
+          }
+          return;
+        }
+
+        const elapsed = Date.now() - (startTimeRef.current || Date.now());
+        const timeBasedProgress = Math.min(TARGET_PROGRESS, (elapsed / DURATION) * TARGET_PROGRESS);
+        timeBasedProgressRef.current = timeBasedProgress;
+
+        // Animate to the time-based progress
+        const current = currentProgressRef.current ?? 0;
+        if (Math.abs(timeBasedProgress - current) > 0.5) {
+          currentProgressRef.current = timeBasedProgress;
+          Animated.timing(animatedProgress, {
+            toValue: timeBasedProgress,
+            duration: 300,
+            easing: Easing.out(Easing.ease),
+            useNativeDriver: false,
+          }).start();
+        }
+      }, UPDATE_INTERVAL);
+    }
+
+    return () => {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+    };
+  }, [isGenerating]);
 
   // Guard: redirect if no generation is in progress and no current recipe
   useEffect(() => {
@@ -383,145 +322,78 @@ export default function GeneratingScreen() {
 
   // When generation completes, animate to 100%
   useEffect(() => {
-    if (!isGenerating && currentRecipe && !error) {
-      const completionTime = Date.now();
-      const generationDuration = generationStartTimeRef.current
-        ? completionTime - generationStartTimeRef.current
-        : 0;
+    if (!isGenerating && currentRecipe && !error && !hasCompletedRef.current) {
+      hasCompletedRef.current = true;
 
-      // Log generation completion
-      logTelemetry('generation_screen_completed', {
-        userId: user?.id,
-        duration_ms: generationDuration,
-        timestamp: completionTime,
-        recipeTitle: currentRecipe.title,
-        isRemix: !!originalRecipeId,
-      });
-
-      // Also log via RecipeAnalytics if we have the data
-      if (currentRecipe.prompt) {
-        RecipeAnalytics.trackGeneration({
-          prompt: currentRecipe.prompt,
-          style: undefined,
-          dietary_tags: undefined,
-          servings: undefined,
-          user_id: user?.id,
-          timestamp: completionTime,
-          generation_time_ms: generationDuration,
-          success: true,
-        });
+      // Clean up time-based interval
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
       }
 
-      progressValue.value = withTiming(
-        100,
-        { duration: 500, easing: Easing.out(Easing.ease) },
-        (finished) => {
-          if (!finished) return;
-          runOnJS(navigateAfterComplete)();
-        }
-      );
-    }
-  }, [isGenerating, currentRecipe, error, progressValue, user?.id, originalRecipeId]);
-
-  function logProgressMilestone(progress: number) {
-    const milestones = [25, 50, 75, 99];
-    if (milestones.includes(progress) && !loggedMilestonesRef.current.has(progress)) {
-      loggedMilestonesRef.current.add(progress);
-      const elapsed = generationStartTimeRef.current
-        ? Date.now() - generationStartTimeRef.current
-        : 0;
-
-      logTelemetry('generation_progress_milestone', {
-        userId: user?.id,
-        progress,
-        elapsed_ms: elapsed,
-        timestamp: Date.now(),
+      // Animate to 100%
+      currentProgressRef.current = 100;
+      Animated.timing(animatedProgress, {
+        toValue: 100,
+        duration: 500,
+        easing: Easing.out(Easing.ease),
+        useNativeDriver: false,
+      }).start(() => {
+        // Redirect after animation completes
+        setTimeout(() => {
+          // Navigate to cookbook drafts for remixes, otherwise to recipe detail
+          if (originalRecipeId) {
+            router.replace('/(tabs)/cookbook?tab=drafts');
+          } else {
+            router.replace('/recipe/current');
+          }
+        }, 300);
       });
     }
-  }
+  }, [isGenerating, currentRecipe, error, router, originalRecipeId]);
 
-  useAnimatedReaction(
-    () => Math.round(progressValue.value),
-    (value, previous) => {
-      if (value === previous) return;
-      runOnJS(setDisplayProgress)(value);
-      runOnJS(logProgressMilestone)(value);
-    }
-  );
-
+  // Update display progress text and track current progress
+  // Also re-evaluate message selection when progress crosses stage boundaries
   useEffect(() => {
-    const currentStage = getStageFromProgress(displayProgress);
-    if (currentStage !== lastProgressStageRef.current) {
-      // Get new messages excluding already used ones
-      pendingMessagesRef.current = selectMessagesByProgress(displayProgress, usedMessagesRef.current);
-      lastProgressStageRef.current = currentStage;
-    }
-  }, [displayProgress]);
+    const listener = animatedProgress.addListener(({ value }) => {
+      const rounded = Math.round(value);
+      setDisplayProgress(rounded);
+      currentProgressRef.current = value;
 
-  useAnimatedReaction(
-    () => cycleProgress.value,
-    (current, previous) => {
-      if (previous !== null && current < previous) {
-        swapTrigger.value = 0;
-        return;
+      // Re-evaluate message selection when progress crosses stage boundaries
+      // Stage boundaries: 0-30% (early), 30-60% (middle), 60-85% (late), 85-100% (final)
+      const getStage = (progress: number): number => {
+        if (progress <= 30) return 0; // early
+        if (progress <= 60) return 1; // middle
+        if (progress <= 85) return 2; // late
+        return 3; // final
+      };
+
+      const currentStage = getStage(rounded);
+      const lastStage = lastProgressStageRef.current;
+      
+      // Update messages when crossing stage boundaries
+      if (lastStage !== currentStage && isGenerating) {
+        const newMessages = selectMessagesByProgress(rounded);
+        // Create new items, starting with the first message visible
+        const updatedItems: CopyItem[] = newMessages.map((text, idx) => ({
+          id: `copy-${idx}-${Date.now()}`, // Unique ID to force re-render
+          text,
+          opacity: new Animated.Value(idx === 0 ? 1 : 0),
+          position: new Animated.Value(idx === 0 ? 0 : 100),
+        }));
+        setCopyItems(updatedItems);
+        copyIndexRef.current = 0; // Reset to start of new sequence
+        lastProgressStageRef.current = currentStage;
       }
-      if (swapTrigger.value === 0 && current >= FADE_OUT_END) {
-        swapTrigger.value = 1;
-        runOnJS(handleMessageSwap)();
-      }
-    }
-  );
-
-  const wallpaperAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: interpolate(backgroundProgress.value, [0, 1], [0, -200]) },
-      { translateX: interpolate(backgroundProgress.value, [0, 1], [0, -120]) },
-    ],
-  }));
-
-  const copyAnimatedStyle = useAnimatedStyle(() => {
-    const progress = cycleProgress.value;
-    const opacity = interpolate(
-      progress,
-      [0, HOLD_END, FADE_OUT_END, DELAY_END, 1],
-      [1, 1, 0, 0, 1],
-      Extrapolate.CLAMP
-    );
-
-    let translateY = 0;
-    if (progress <= FADE_OUT_END) {
-      translateY = interpolate(progress, [0, HOLD_END, FADE_OUT_END], [0, 0, -20], Extrapolate.CLAMP);
-    } else if (progress <= DELAY_END) {
-      translateY = 20;
-    } else {
-      translateY = interpolate(progress, [DELAY_END, 1], [20, 0], Extrapolate.CLAMP);
-    }
-
-    return {
-      opacity,
-      transform: [{ translateY }],
+    });
+    return () => {
+      animatedProgress.removeListener(listener);
     };
-  });
-
-  const progressFillStyle = useAnimatedStyle(() => ({
-    width: `${Math.min(Math.max(progressValue.value, 0), 100)}%`,
-  }));
+  }, [animatedProgress, isGenerating]);
 
 
   const handleCancel = () => {
-    const cancelTime = Date.now();
-    const generationDuration = generationStartTimeRef.current
-      ? cancelTime - generationStartTimeRef.current
-      : 0;
-
-    logTelemetry('generation_screen_cancelled', {
-      userId: user?.id,
-      duration_ms: generationDuration,
-      progress: displayProgress,
-      timestamp: cancelTime,
-      isRemix: !!originalRecipeId,
-    });
-
     router.back();
   };
 
@@ -578,9 +450,22 @@ export default function GeneratingScreen() {
           resizeMode="repeat"
           style={[
             styles.wallpaperContainer,
-            wallpaperAnimatedStyle,
             {
               opacity: 0.33,
+              transform: [
+                {
+                  translateY: backgroundOffset.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, -200],
+                  }),
+                },
+                {
+                  translateX: backgroundOffset.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, -120],
+                  }),
+                },
+              ],
             },
           ]}
         />
@@ -595,64 +480,83 @@ export default function GeneratingScreen() {
 
         {/* Content */}
         <View style={styles.contentContainer}>
-          {/* Header */}
-          <View style={styles.topSection}>
-            <View style={[styles.header, { paddingHorizontal: 24, justifyContent: 'flex-end' }]}>
-              <TouchableOpacity
-                onPress={handleCancel}
-                style={styles.closeButton}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="close" size={24} color={colors.text} />
-              </TouchableOpacity>
-            </View>
+          {/* Close button */}
+          <View style={[styles.header, { paddingHorizontal: 24 }]}>
+            <View style={{ flex: 1 }} />
+            <TouchableOpacity
+              onPress={handleCancel}
+              style={styles.closeButton}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="close" size={24} color={colors.text} />
+            </TouchableOpacity>
           </View>
 
           {/* Rotating copy */}
           <View style={styles.copyContainer}>
-            <Animated.View style={[styles.copyText, copyAnimatedStyle]}>
-              <Text
-                size="xl"
-                weight="bold"
-                lowercase
-                style={{
-                  color: colors.text,
-                  fontStyle: 'italic',
-                  textAlign: 'center',
-                  letterSpacing: -0.5,
-                }}
+            {copyItems.map((item) => (
+              <Animated.View
+                key={item.id}
+                style={[
+                  styles.copyText,
+                  {
+                    opacity: item.opacity,
+                    transform: [
+                      {
+                        translateY: item.position.interpolate({
+                          inputRange: [-100, 0, 100],
+                          outputRange: [50, 0, -50],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
               >
-                {messageSet[messageIndex] ?? ''}
-              </Text>
-            </Animated.View>
+                <Text
+                  size="xl"
+                  weight="bold"
+                  lowercase
+                  style={{
+                    color: colors.text,
+                    fontStyle: 'italic',
+                    textAlign: 'center',
+                  }}
+                >
+                  {item.text}
+                </Text>
+              </Animated.View>
+            ))}
           </View>
 
-          {/* Bottom progress bar */}
-          <View style={[styles.bottomSection, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-            <Text
-              size="xs"
-              weight="bold"
-              style={{
-                color: colors.textSecondary,
-                letterSpacing: 1,
-                textTransform: 'uppercase',
-                marginBottom: 8,
-                paddingHorizontal: 24,
-              }}
-            >
-              {displayProgress}% complete
-            </Text>
-            <View style={[styles.progressBar, { backgroundColor: `${colors.text}10` }]}>
+          {/* Bottom progress bar section */}
+          <View style={styles.bottomSection}>
+            {/* Minimal progress bar */}
+            <View style={[styles.progressBar, { backgroundColor: colors.backgroundSecondary }]}>
               <Animated.View
                 style={[
                   styles.progressFill,
                   {
                     backgroundColor: colors.accentPrimary,
+                    width: animatedProgress.interpolate({
+                      inputRange: [0, 100],
+                      outputRange: ['0%', '100%'],
+                    }),
                   },
-                  progressFillStyle,
                 ]}
               />
             </View>
+
+            {/* Progress percentage text */}
+            <Text
+              size="sm"
+              style={{
+                color: colors.textSecondary,
+                textAlign: 'center',
+                marginTop: 8,
+              }}
+            >
+              {displayProgress}% complete
+            </Text>
           </View>
         </View>
       </View>
@@ -708,16 +612,6 @@ const styles = StyleSheet.create({
     zIndex: 20,
     justifyContent: 'space-between',
   },
-  topSection: {
-    width: '100%',
-    zIndex: 30,
-    paddingTop: 8,
-  },
-  bottomSection: {
-    width: '100%',
-    zIndex: 30,
-    paddingBottom: 0,
-  },
   copyContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -743,12 +637,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 20,
   },
+  bottomSection: {
+    paddingHorizontal: 24,
+    paddingBottom: 24,
+    zIndex: 10,
+  },
   progressBar: {
     width: '100%',
     height: 3,
+    borderRadius: 1.5,
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
+    borderRadius: 1.5,
   },
 });

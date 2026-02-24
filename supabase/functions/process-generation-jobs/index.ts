@@ -16,7 +16,6 @@ const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
 const BFL_API_KEY = Deno.env.get("BFL_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const GENERATION_WORKER_SECRET = Deno.env.get("GENERATION_WORKER_SECRET");
 
 if (!GEMINI_API_KEY) {
     throw new Error("GEMINI_API_KEY not configured");
@@ -28,7 +27,6 @@ if (!BFL_API_KEY) {
 const MAX_JOBS_PER_RUN = 10; // Process up to 10 jobs per invocation
 const JOB_TIMEOUT_MS = 60000; // 60 seconds per job
 const BFL_API_BASE_URL = "https://api.bfl.ai/v1";
-const IMAGE_BUCKET = Deno.env.get("IMAGE_STORAGE_BUCKET") || "recipe-images";
 
 function hashUserId(userId: string): string {
     let hash = 0;
@@ -146,7 +144,7 @@ async function processTextJob(
         const cost = job.metadata?.cost || 1;
 
         console.log(`[worker] Consuming quota: feature=${feature}, cost=${cost}`);
-        const { error: quotaError } = await supabase.rpc('check_and_consume_usage', {
+        const { data, error: quotaError } = await supabase.rpc('check_and_consume_usage', {
             p_user_id: job.user_id,
             p_feature: feature,
             p_cost: cost,
@@ -155,6 +153,8 @@ async function processTextJob(
 
         if (quotaError) {
             console.warn(`[worker] Quota consumption failed (non-blocking):`, quotaError);
+        } else if (!data) {
+            console.warn(`[worker] Quota consumption returned no data (non-blocking)`);
         }
 
         return {
@@ -172,9 +172,10 @@ async function processTextJob(
     }
 }
 
-async function processImageJob(
+export async function processImageJob(
     supabase: any,
-    job: any
+    job: any,
+    poller: typeof pollFluxResult = pollFluxResult
 ): Promise<{ success: boolean; result?: any; error?: string; shouldRetry?: boolean }> {
     try {
         console.log(`[worker] Processing image job ${job.id}`);
@@ -248,7 +249,7 @@ async function processImageJob(
             console.log(`[worker] Flux job ${job.id} submitted, polling URL: ${polling_url}`);
 
             // Poll for result
-            const pollResult = await pollFluxResult(polling_url, BFL_API_KEY, job.id);
+            const pollResult = await poller(polling_url, BFL_API_KEY, job.id);
 
             if (!pollResult.success) {
                 return {
@@ -278,7 +279,7 @@ async function processImageJob(
 
             // Upload to Supabase Storage
             const { data: uploadData, error: uploadError } = await supabase.storage
-                .from(IMAGE_BUCKET)
+                .from("recipe-images")
                 .upload(filePath, imageBlob, {
                     contentType: 'image/jpeg',
                     upsert: false,
@@ -295,7 +296,7 @@ async function processImageJob(
 
             // Get public URL
             const { data: publicUrlData } = supabase.storage
-                .from(IMAGE_BUCKET)
+                .from("recipe-images")
                 .getPublicUrl(filePath);
 
             const publicUrl = publicUrlData.publicUrl;
@@ -362,6 +363,7 @@ async function processJob(supabase: any, job: any): Promise<void> {
     if (job.retry_count === 0) {
         const feature = job.metadata?.feature || 'recipe_package';
         const cost = job.metadata?.cost || 1;
+        const timezoneOffsetMinutes = job.metadata?.timezone_offset_minutes ?? 0;
 
         console.log(`[worker] Pre-checking quota for job ${job.id}`);
         const { data: contextData, error: contextError } = await supabase.rpc(
@@ -370,11 +372,12 @@ async function processJob(supabase: any, job: any): Promise<void> {
                 p_user_id: job.user_id,
                 p_feature: feature,
                 p_cost: cost,
+                p_tz_offset_minutes: timezoneOffsetMinutes,
             }
         );
 
-        if (contextError || !contextData || contextData.length === 0) {
-            console.error(`[worker] Context check failed:`, contextError);
+        if (contextError || !contextData || contextData.length === 0 || !contextData[0]) {
+            console.error(`[worker] Context check failed or returned no data:`, contextError);
             await supabase
                 .from('generation_jobs')
                 .update({
@@ -499,22 +502,6 @@ async function processJob(supabase: any, job: any): Promise<void> {
 Deno.serve(async (req: Request) => {
     console.log(`[worker] Request received: ${req.method} ${req.url}`);
 
-    const url = new URL(req.url);
-    const authHeader = req.headers.get("Authorization");
-    const headerToken = authHeader ? authHeader.replace(/^Bearer\s+/i, "").trim() : null;
-    const hasServiceRoleAuth = Boolean(headerToken && headerToken === SUPABASE_SERVICE_ROLE_KEY);
-    const requestSecret = url.searchParams.get("secret");
-    const hasSecretAuth = Boolean(
-        GENERATION_WORKER_SECRET && requestSecret && requestSecret === GENERATION_WORKER_SECRET
-    );
-
-    if (!hasServiceRoleAuth && !hasSecretAuth) {
-        return new Response(JSON.stringify({ error: "Unauthorized" }), {
-            status: 401,
-            headers: { "Content-Type": "application/json" },
-        });
-    }
-
     try {
         // Create service-role client
         const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
@@ -610,13 +597,11 @@ Deno.serve(async (req: Request) => {
 
         console.log(`[worker] Found ${jobs.length} pending jobs`);
 
-        // Process jobs with bounded concurrency to avoid overwhelming Gemini/Flux
+        // Process jobs sequentially (to avoid overwhelming Gemini API)
         let processed = 0;
         let failed = 0;
 
-        const inFlight: Promise<void>[] = [];
-
-        async function handleJob(job: any): Promise<void> {
+        for (const job of jobs) {
             try {
                 await processJob(supabase, job);
                 processed++;
@@ -635,27 +620,6 @@ Deno.serve(async (req: Request) => {
                     .eq('id', job.id);
             }
         }
-
-        async function runWithConcurrency(): Promise<void> {
-            for (const job of jobs) {
-                const jobPromise = handleJob(job).finally(() => {
-                    const idx = inFlight.indexOf(jobPromise);
-                    if (idx !== -1) {
-                        inFlight.splice(idx, 1);
-                    }
-                });
-
-                inFlight.push(jobPromise);
-
-                if (inFlight.length >= MAX_JOBS_PER_RUN) {
-                    await Promise.race(inFlight);
-                }
-            }
-
-            await Promise.all(inFlight);
-        }
-
-        await runWithConcurrency();
 
         console.log(`[worker] Processed ${processed} jobs, ${failed} failed`);
 

@@ -198,6 +198,7 @@ export const uploadAvatar = async (
     const { error: uploadError } = await supabase.storage
       .from('avatars')
       .upload(filePath, file, {
+        cacheControl: '31536000, immutable',
         upsert: true,
       });
 

@@ -76,7 +76,10 @@ describe('Cooking Mode Sync', () => {
         completionHistory: [],
       };
 
-      mockGet.mockReturnValue(initialState);
+      mockGet.mockReturnValue({
+        ...initialState,
+        queueCompletionSync: jest.fn(),
+      });
       mockSet.mockImplementation((newState: Partial<CookingModeState>) => {
         // Simulate zustand merging
         Object.assign(initialState, newState);

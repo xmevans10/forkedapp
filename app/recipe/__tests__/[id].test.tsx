@@ -25,6 +25,7 @@ jest.mock('@stores', () => ({
 // Mock hooks
 jest.mock('@hooks', () => ({
   useRecipeDetail: jest.fn(),
+  useRealtimeComments: jest.fn(),
 }));
 
 // Mock services
@@ -48,6 +49,7 @@ jest.mock('@services/recipeGeneration', () => ({
 jest.mock('@utils/index', () => ({
   safeArray: jest.fn((arr) => arr || []),
   formatIngredientDisplay: jest.fn((ing) => ing),
+  isValidUUID: jest.fn(() => false),
 }));
 
 const { useAuthStore, useRecipeStore } = require('@stores');

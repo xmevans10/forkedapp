@@ -2,9 +2,6 @@
   "mcpServers": {
     "superwall-docs": {
       "url": "https://mcp.superwall.com/mcp"
-    },
-    "Sentry": {
-      "url": "https://mcp.sentry.dev/mcp"
     }
   }
 }

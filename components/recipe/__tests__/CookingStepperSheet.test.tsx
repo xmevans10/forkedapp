@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, act } from '@testing-library/react-native';
+import { render, screen, fireEvent } from '@testing-library/react-native';
 import { CookingStepperSheet } from '../CookingStepperSheet';
 
 // Mock the stores
@@ -43,47 +43,23 @@ import { useRecipeStore } from '@stores';
 const mockUseRecipeStore = useRecipeStore as jest.MockedFunction<typeof useRecipeStore>;
 
 describe('CookingStepperSheet Store Integration', () => {
-  beforeAll(() => {
-    jest.useFakeTimers();
-  });
-
-  afterAll(() => {
-    jest.useRealTimers();
-  });
-
-  const flushAnimations = () => {
-    act(() => {
-      jest.runOnlyPendingTimers();
-    });
-  };
-
   const mockStoreActions = {
-    advanceStep: jest.fn(),
-    goToStep: jest.fn(),
-    completeCurrentStep: jest.fn(),
-    undoStep: jest.fn(),
     toggleChecklist: jest.fn(),
-    startTimer: jest.fn(),
-    pauseTimer: jest.fn(),
-    resumeTimer: jest.fn(),
-    resetTimer: jest.fn(),
     markSessionCompleted: jest.fn(),
-    getTimersForStep: jest.fn().mockReturnValue([]),
-    getTimerRemainingMs: jest.fn().mockReturnValue(0),
     updateStepStatus: jest.fn(),
   };
 
   const mockStoreState = {
-    stepIndex: 0,
     steps: [
       { id: 'step_0', text: 'First step', status: 'pending' },
       { id: 'step_1', text: 'Second step', status: 'pending' },
-      { id: 'step_2', text: 'Third step', status: 'pending' },
     ],
     recipeName: 'Test Recipe',
-    ingredientChecklist: {},
-    sessionStatus: 'active',
-    recipeId: '123',
+    recipeDbId: null,
+    ingredientChecklist: {
+      Salt: false,
+      Pepper: false,
+    },
   };
 
   beforeEach(() => {
@@ -98,166 +74,44 @@ describe('CookingStepperSheet Store Integration', () => {
     });
   });
 
-  it('displays current step from store', () => {
+  it('renders recipe title and ingredient list', () => {
     render(<CookingStepperSheet visible={true} onClose={jest.fn()} recipeId="123" />);
 
-    expect(screen.getByText('Test Recipe')).toBeTruthy();
-    expect(screen.getByText('Step 1 of 3')).toBeTruthy();
-    expect(screen.getByText('First step')).toBeTruthy();
+    expect(screen.getByText(/test recipe/i)).toBeTruthy();
+    expect(screen.getByText(/ingredients/i)).toBeTruthy();
+    expect(screen.getByText(/salt/i)).toBeTruthy();
+    expect(screen.getByText(/pepper/i)).toBeTruthy();
   });
 
-  it('calls advanceStep when next button is pressed', async () => {
+  it('toggles ingredient checklist when ingredient is pressed', () => {
     render(<CookingStepperSheet visible={true} onClose={jest.fn()} recipeId="123" />);
 
-    const nextButton = screen.getByTestId('cooking-stepper-next-button');
-    fireEvent.press(nextButton);
-    flushAnimations();
-
-    expect(mockStoreActions.advanceStep).toHaveBeenCalled();
+    fireEvent.press(screen.getByText(/salt/i));
+    expect(mockStoreActions.toggleChecklist).toHaveBeenCalledWith('ingredient', 'Salt');
   });
 
-  it('calls goToStep with previous index when previous button is pressed', async () => {
-    // Set step index to 1 so previous button is enabled
-    mockUseRecipeStore.mockImplementation((selector: any) =>
-      selector({
-        ...mockStoreState,
-        stepIndex: 1,
-        ...mockStoreActions,
-      })
-    );
-
+  it('updates step status when step is pressed', () => {
     render(<CookingStepperSheet visible={true} onClose={jest.fn()} recipeId="123" />);
 
-    const prevButton = screen.getByTestId('cooking-stepper-previous-button');
-    fireEvent.press(prevButton);
-    flushAnimations();
+    fireEvent.press(screen.getByText(/steps/i));
+    fireEvent.press(screen.getByText(/first step/i));
 
-    expect(mockStoreActions.goToStep).toHaveBeenCalledWith(0);
+    expect(mockStoreActions.updateStepStatus).toHaveBeenCalledWith('step_0', 'done');
   });
 
-  it('calls completeCurrentStep when step is marked complete', () => {
-    render(<CookingStepperSheet visible={true} onClose={jest.fn()} recipeId="123" />);
-
-    const stepToggle = screen.getByTestId('cooking-stepper-step-toggle');
-    fireEvent.press(stepToggle);
-
-    expect(mockStoreActions.completeCurrentStep).toHaveBeenCalled();
-  });
-
-  it('calls undoStep when completed step is pressed again', () => {
-    // Mock step as completed
-    mockUseRecipeStore.mockImplementation((selector: any) =>
-      selector({
-        ...mockStoreState,
-        steps: [
-          { id: 'step_0', text: 'First step', status: 'done' },
-          { id: 'step_1', text: 'Second step', status: 'pending' },
-          { id: 'step_2', text: 'Third step', status: 'pending' },
-        ],
-        ...mockStoreActions,
-      })
-    );
-
-    render(<CookingStepperSheet visible={true} onClose={jest.fn()} recipeId="123" />);
-
-    const stepToggle = screen.getByTestId('cooking-stepper-step-toggle');
-    fireEvent.press(stepToggle);
-
-    expect(mockStoreActions.undoStep).toHaveBeenCalled();
-  });
-
-  it('displays completed step status correctly', () => {
-    // Mock step as completed
-    mockUseRecipeStore.mockImplementation((selector: any) =>
-      selector({
-        ...mockStoreState,
-        steps: [
-          { id: 'step_0', text: 'First step', status: 'done' },
-          { id: 'step_1', text: 'Second step', status: 'pending' },
-          { id: 'step_2', text: 'Third step', status: 'pending' },
-        ],
-        ...mockStoreActions,
-      })
-    );
-
-    render(<CookingStepperSheet visible={true} onClose={jest.fn()} recipeId="123" />);
-
-    expect(screen.getByText('tap to undo')).toBeTruthy();
-  });
-
-  it('closes when session recipe ID does not match', () => {
-    const mockOnClose = jest.fn();
-
-    // Mock different recipe ID
-    mockUseRecipeStore.mockImplementation((selector: any) =>
-      selector({
-        ...mockStoreState,
-        recipeId: '999',
-        ...mockStoreActions,
-      })
-    );
-
-    render(<CookingStepperSheet visible={true} onClose={mockOnClose} recipeId="123" />);
-
-    expect(mockOnClose).toHaveBeenCalled();
-  });
-
-  it('does not render when session is not active', () => {
-    mockUseRecipeStore.mockImplementation((selector: any) =>
-      selector({
-        ...mockStoreState,
-        sessionStatus: 'idle',
-        ...mockStoreActions,
-      })
-    );
-
-    const { toJSON } = render(<CookingStepperSheet visible={true} onClose={jest.fn()} recipeId="123" />);
-    expect(toJSON()).toBeNull();
-  });
-
-  it('renders the finished cooking CTA in the footer once all steps are complete', () => {
-    mockUseRecipeStore.mockImplementation((selector: any) =>
-      selector({
-        ...mockStoreState,
-        steps: mockStoreState.steps.map((step) => ({ ...step, status: 'done' })),
-        ...mockStoreActions,
-      })
-    );
-
-    render(<CookingStepperSheet visible={true} onClose={jest.fn()} recipeId="123" />);
-
-    expect(screen.getByTestId('finished-cooking-button')).toBeTruthy();
-    expect(screen.getByText('finished cooking')).toBeTruthy();
-  });
-
-  it('does not render the finished cooking CTA until steps are complete', () => {
-    render(<CookingStepperSheet visible={true} onClose={jest.fn()} recipeId="123" />);
-
-    expect(screen.queryByTestId('finished-cooking-button')).toBeNull();
-  });
-
-  it('invokes markSessionCompleted and onFinishedCooking when finished cooking CTA is pressed', () => {
-    const mockOnClose = jest.fn();
+  it('completes cooking session when finish cooking is pressed', () => {
     const mockOnFinished = jest.fn();
-    mockUseRecipeStore.mockImplementation((selector: any) =>
-      selector({
-        ...mockStoreState,
-        steps: mockStoreState.steps.map((step) => ({ ...step, status: 'done' })),
-        ...mockStoreActions,
-      })
-    );
 
     render(
       <CookingStepperSheet
         visible={true}
-        onClose={mockOnClose}
+        onClose={jest.fn()}
         recipeId="123"
         onFinishedCooking={mockOnFinished}
       />
     );
 
-    const finishedButton = screen.getByTestId('finished-cooking-button');
-    fireEvent.press(finishedButton);
+    fireEvent.press(screen.getByText(/finish cooking/i));
 
     expect(mockStoreActions.markSessionCompleted).toHaveBeenCalledWith({ completionNote: undefined });
     expect(mockOnFinished).toHaveBeenCalled();
