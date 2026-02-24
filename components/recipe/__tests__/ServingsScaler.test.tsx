@@ -95,7 +95,7 @@ describe('ServingsScaler', () => {
   });
 
   it('should handle 1 serving correctly', () => {
-    const { getByText } = render(
+    const { getAllByText } = render(
       <ServingsScaler 
         initialServings={1}
         onServingsChange={mockOnServingsChange} 
@@ -103,16 +103,16 @@ describe('ServingsScaler', () => {
     );
     
     // Test selecting 1 serving (should be 1x multiplier)
-    fireEvent.press(getByText('1'));
+    fireEvent.press(getAllByText('1')[0]);
     expect(mockOnServingsChange).toHaveBeenCalledWith(1, 1); // 1 / 1 = 1
     
     // Test selecting 3 servings from 1 serving (should be 3x multiplier)
-    fireEvent.press(getByText('3'));
+    fireEvent.press(getAllByText('3')[0]);
     expect(mockOnServingsChange).toHaveBeenCalledWith(3, 3); // 3 / 1 = 3
   });
 
   it('should handle odd number servings correctly', () => {
-    const { getByText } = render(
+    const { getAllByText } = render(
       <ServingsScaler 
         initialServings={4}
         onServingsChange={mockOnServingsChange} 
@@ -120,15 +120,15 @@ describe('ServingsScaler', () => {
     );
     
     // Test selecting 3 servings (should be 0.75x multiplier)
-    fireEvent.press(getByText('3'));
+    fireEvent.press(getAllByText('3')[0]);
     expect(mockOnServingsChange).toHaveBeenCalledWith(3, 0.75); // 3 / 4 = 0.75
     
     // Test selecting 5 servings (should be 1.25x multiplier)
-    fireEvent.press(getByText('5'));
+    fireEvent.press(getAllByText('5')[0]);
     expect(mockOnServingsChange).toHaveBeenCalledWith(5, 1.25); // 5 / 4 = 1.25
     
     // Test selecting 7 servings (should be 1.75x multiplier)
-    fireEvent.press(getByText('7'));
+    fireEvent.press(getAllByText('7')[0]);
     expect(mockOnServingsChange).toHaveBeenCalledWith(7, 1.75); // 7 / 4 = 1.75
   });
 });

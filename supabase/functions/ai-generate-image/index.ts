@@ -11,7 +11,7 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { validateSubscriptionForFeature, isUnlimited } from "../_shared/subscriptions.ts";
+import { getUserEntitlement, isUnlimited } from "../_shared/subscriptions.ts";
 import { structuredLog, hashUserId } from "../_shared/logger.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -38,10 +38,6 @@ function normalizeImagePayload(payload: any, provider: string) {
   }
 
   return normalized;
-}
-  if (usageLogBuffer.size > 0) {
-    await flushUsageLogBuffer();
-  }
 }
 
 async function checkRateLimit(
@@ -133,6 +129,7 @@ Deno.serve(async (req: Request) => {
       cost = 1,
       provider = "flux",
       payload,
+      timezone_offset_minutes = 0,
     } = body;
 
     if (!payload || !payload.prompt) {
@@ -151,20 +148,8 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    // Validate subscription/entitlements for premium features
-    const isPremiumFeature = feature === "recipe_package";
-    let userEntitlement = null;
-
-    if (isPremiumFeature) {
-      const { valid, entitlement } = await validateSubscriptionForFeature(userId, feature, 'pro');
-      if (!valid) {
-        return new Response(JSON.stringify({ error: 'pro_subscription_required' }), {
-          status: 402,
-          headers: { 'Content-Type': 'application/json' }
-        });
-      }
-      userEntitlement = entitlement;
-    }
+    // Track entitlement for quota info (free tier allowed)
+    const userEntitlement = await getUserEntitlement(userId);
 
     // Quota pre-check (don't consume yet - worker will consume after success)
     if (!userEntitlement || !isUnlimited(userEntitlement.tier)) {
@@ -172,6 +157,7 @@ Deno.serve(async (req: Request) => {
         p_user_id: userId,
         p_feature: feature,
         p_cost: cost,
+        p_tz_offset_minutes: timezone_offset_minutes,
       });
 
       if (contextError || !contextData || contextData.length === 0) {
@@ -270,237 +256,6 @@ Deno.serve(async (req: Request) => {
       status: 500,
       headers: { "Content-Type": "application/json" }
     });
-  }
-});
-          imageUrl = pollResult.imageUrl;
-        } else {
-          error = pollResult.error;
-        }
-      } catch (err: any) {
-        error = err.message || "Flux generation failed";
-      }
-    } else if (provider === "gemini") {
-      // Call Gemini image generation
-      try {
-        const geminiResponse = await fetch(
-          "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=" +
-            GEMINI_API_KEY,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          }
-        );
-
-        console.log(`[ai-generate-image] Gemini API response status: ${geminiResponse.status}`);
-
-        if (!geminiResponse.ok) {
-          const errorText = await geminiResponse.text();
-          console.error(`[ai-generate-image] Gemini API error:`, {
-            status: geminiResponse.status,
-            statusText: geminiResponse.statusText,
-            errorText: errorText.substring(0, 500),
-          });
-
-          // Classify error and potentially trigger circuit breaker
-          let errorCode = "provider_error";
-          let shouldTriggerCircuitBreaker = false;
-
-          if (geminiResponse.status === 429 || geminiResponse.status === 503) {
-            errorCode = "provider_overload";
-            shouldTriggerCircuitBreaker = true;
-          } else if (geminiResponse.status === 402) {
-            errorCode = "billing_failure";
-          } else if (geminiResponse.status >= 500) {
-            errorCode = "provider_error";
-            shouldTriggerCircuitBreaker = true;
-          }
-
-          // Trigger circuit breaker for provider errors
-          if (shouldTriggerCircuitBreaker) {
-            circuitBreakerFailures++;
-            circuitBreakerLastFailure = now;
-            console.error(`[ai-generate-image] Circuit breaker triggered: ${circuitBreakerFailures}/${CIRCUIT_BREAKER_THRESHOLD} failures`);
-          }
-
-          // Log structured error event
-          console.info(
-            JSON.stringify({
-              ev: "ai_image_generation_failed",
-              uid: hashUserId(userId),
-              feature,
-              provider: "gemini",
-              tier: userEntitlement?.tier || 'free',
-              error_code: errorCode,
-              provider_status: geminiResponse.status,
-              timestamp: new Date().toISOString(),
-            })
-          );
-
-          return new Response(
-            JSON.stringify({
-              error: "Image generation failed",
-              code: errorCode,
-              details: errorText.substring(0, 200)
-            }),
-            { status: 502, headers: { "Content-Type": "application/json" } }
-          );
-        }
-
-        const geminiData = await geminiResponse.json();
-        // Extract image URL from response (implementation depends on Gemini response format)
-        if (
-          geminiData.candidates &&
-          geminiData.candidates[0]?.content?.parts
-        ) {
-          const part = geminiData.candidates[0].content.parts[0];
-          if (part.inlineData?.mimeType?.startsWith("image/")) {
-            imageUrl = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
-          }
-        }
-      } catch (err: any) {
-        error = err.message || "Gemini generation failed";
-      }
-    } else {
-      error = `Unknown provider: ${provider}`;
-    }
-
-    if (error) {
-      console.error("[ai-generate-image] Generation failed:", error);
-      return new Response(
-        JSON.stringify({ error }),
-        { status: 502, headers: { "Content-Type": "application/json" } }
-      );
-    }
-
-    // Log success (PII-free)
-    console.info(
-      JSON.stringify({
-        ev: "ai_image_generated",
-        uid: hashUserId(userId),
-        feature,
-        provider,
-        tier: userEntitlement?.tier || 'free',
-        timestamp: new Date().toISOString(),
-      })
-    );
-
-    // Log quota-aware success
-    console.info(
-      JSON.stringify({
-        ev: "generation_succeeded_with_quota",
-        uid: hashUserId(userId),
-        feature,
-        provider,
-        tier: userEntitlement?.tier || 'free',
-        recipes_remaining: quotaResult.recipes_remaining,
-        images_remaining: quotaResult.images_remaining,
-        timestamp: new Date().toISOString(),
-      })
-    );
-
-    // Log usage to database with fallback buffer
-    try {
-      const costEstimate = provider === 'flux' ? 0.05 : 0.03; // Flux ~$0.05, Gemini ~$0.03 per image
-
-      const { error: usageError } = await supabase
-        .from('usage_logs')
-        .insert({
-          user_id: userId,
-          event_type: 'image_generated',
-          model_name: provider === 'flux' ? 'flux-pro-1.1' : 'gemini-2.5-flash-image-preview',
-          cost_usd: costEstimate,
-          metadata: {
-            feature,
-            provider,
-            tier: userEntitlement?.tier || 'free',
-            source: 'edge'
-          },
-          source: 'edge'
-        });
-
-      if (usageError) {
-        console.warn(`[ai-generate-image] Usage log write failed, buffering: ${usageError.message}`);
-        bufferUsageLog({
-          userId,
-          eventType: 'image_generated',
-          modelName: provider === 'flux' ? 'flux-pro-1.1' : 'gemini-2.5-flash-image-preview',
-          inputTokens: null,
-          outputTokens: null,
-          costUsd: costEstimate,
-          metadata: {
-            feature,
-            provider,
-            tier: userEntitlement?.tier || 'free',
-            source: 'edge',
-            error: usageError.message
-          },
-          timestamp: Date.now()
-        });
-      } else {
-        console.log(`[ai-generate-image] Usage logged successfully for user ${hashUserId(userId)}`);
-      }
-    } catch (usageLogError) {
-      console.error(`[ai-generate-image] Usage logging exception:`, usageLogError);
-      // Buffer even on exception
-      bufferUsageLog({
-        userId,
-        eventType: 'image_generated',
-        modelName: provider === 'flux' ? 'flux-pro-1.1' : 'gemini-2.5-flash-image-preview',
-        inputTokens: null,
-        outputTokens: null,
-        costUsd: provider === 'flux' ? 0.05 : 0.03,
-        metadata: {
-          feature,
-          provider,
-          tier: userEntitlement?.tier || 'free',
-          source: 'edge',
-          error: usageLogError instanceof Error ? usageLogError.message : String(usageLogError)
-        },
-        timestamp: Date.now()
-      });
-    }
-
-    // Reset circuit breaker on successful call
-    if (circuitBreakerFailures > 0) {
-      console.log(`[ai-generate-image] Circuit breaker reset after successful call`);
-      circuitBreakerFailures = 0;
-      circuitBreakerLastFailure = 0;
-    }
-
-    // Include quota information in response for UI updates
-    const responseData = {
-      success: true,
-      imageUrl,
-      quota: {
-        tier: userEntitlement?.tier || 'free',
-        recipes: {
-          remaining: quotaResult.recipes_remaining,
-          limit: userEntitlement?.tier === 'pro' ? null : userEntitlement?.recipes_quota,
-          unlimited: userEntitlement?.tier === 'pro',
-        },
-        images: {
-          remaining: quotaResult.images_remaining,
-          limit: (userEntitlement?.tier === 'pro' || userEntitlement?.unlimited_images) ? null : userEntitlement?.images_quota,
-          unlimited: userEntitlement?.tier === 'pro' || userEntitlement?.unlimited_images,
-        },
-        periodEnd: quotaResult.period_end,
-      }
-    };
-
-    return new Response(
-      JSON.stringify(responseData),
-      {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }
-    );
-  } catch (error: any) {
-    console.error("[ai-generate-image] Exception:", error.message);
-    return new Response(
-      JSON.stringify({ error: "Internal server error" }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
-    );
   }
 });
 

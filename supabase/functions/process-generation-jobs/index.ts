@@ -144,7 +144,7 @@ async function processTextJob(
         const cost = job.metadata?.cost || 1;
 
         console.log(`[worker] Consuming quota: feature=${feature}, cost=${cost}`);
-        const { error: quotaError } = await supabase.rpc('check_and_consume_usage', {
+        const { data, error: quotaError } = await supabase.rpc('check_and_consume_usage', {
             p_user_id: job.user_id,
             p_feature: feature,
             p_cost: cost,
@@ -153,6 +153,8 @@ async function processTextJob(
 
         if (quotaError) {
             console.warn(`[worker] Quota consumption failed (non-blocking):`, quotaError);
+        } else if (!data) {
+            console.warn(`[worker] Quota consumption returned no data (non-blocking)`);
         }
 
         return {
@@ -170,9 +172,10 @@ async function processTextJob(
     }
 }
 
-async function processImageJob(
+export async function processImageJob(
     supabase: any,
-    job: any
+    job: any,
+    poller: typeof pollFluxResult = pollFluxResult
 ): Promise<{ success: boolean; result?: any; error?: string; shouldRetry?: boolean }> {
     try {
         console.log(`[worker] Processing image job ${job.id}`);
@@ -246,7 +249,7 @@ async function processImageJob(
             console.log(`[worker] Flux job ${job.id} submitted, polling URL: ${polling_url}`);
 
             // Poll for result
-            const pollResult = await pollFluxResult(polling_url, BFL_API_KEY, job.id);
+            const pollResult = await poller(polling_url, BFL_API_KEY, job.id);
 
             if (!pollResult.success) {
                 return {
@@ -276,7 +279,7 @@ async function processImageJob(
 
             // Upload to Supabase Storage
             const { data: uploadData, error: uploadError } = await supabase.storage
-                .from("images")
+                .from("recipe-images")
                 .upload(filePath, imageBlob, {
                     contentType: 'image/jpeg',
                     upsert: false,
@@ -293,7 +296,7 @@ async function processImageJob(
 
             // Get public URL
             const { data: publicUrlData } = supabase.storage
-                .from("images")
+                .from("recipe-images")
                 .getPublicUrl(filePath);
 
             const publicUrl = publicUrlData.publicUrl;
@@ -360,6 +363,7 @@ async function processJob(supabase: any, job: any): Promise<void> {
     if (job.retry_count === 0) {
         const feature = job.metadata?.feature || 'recipe_package';
         const cost = job.metadata?.cost || 1;
+        const timezoneOffsetMinutes = job.metadata?.timezone_offset_minutes ?? 0;
 
         console.log(`[worker] Pre-checking quota for job ${job.id}`);
         const { data: contextData, error: contextError } = await supabase.rpc(
@@ -368,11 +372,12 @@ async function processJob(supabase: any, job: any): Promise<void> {
                 p_user_id: job.user_id,
                 p_feature: feature,
                 p_cost: cost,
+                p_tz_offset_minutes: timezoneOffsetMinutes,
             }
         );
 
-        if (contextError || !contextData || contextData.length === 0) {
-            console.error(`[worker] Context check failed:`, contextError);
+        if (contextError || !contextData || contextData.length === 0 || !contextData[0]) {
+            console.error(`[worker] Context check failed or returned no data:`, contextError);
             await supabase
                 .from('generation_jobs')
                 .update({

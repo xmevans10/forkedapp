@@ -154,7 +154,7 @@ export function generateStyleBasedImagePrompt(recipeTitle: string, style: string
   };
 
   const styleConfig = styleMap[style] || styleMap.comfort;
-  
+
   // Generate style-specific prompts with unique structures for each artistic approach
   if (style === 'cartoon') {
     return `Realistic food illustration: ${recipeTitle}
@@ -185,9 +185,16 @@ VISUAL ELEMENTS:
 |- Subtle background elements suggesting a real kitchen environment
 |- Realistic textures: wood grain, fabric, ceramic, food surfaces
 
+SAFEGUARDS:
+|- NO TEXT, LABELS, OR UI ELEMENTS
+|- NO WATERMARKS, LOGOS, OR BUTTONS
+|- NO OVERLAYS OR SOCIAL MEDIA INTERFACE ELEMENTS
+|- NO "SHOP" OR "BUY" BUTTONS
+|- SHARP, CLEAN FOOD PRESENTATION WITHOUT ANY GRAPHICAL OVERLAYS
+
 OUTPUT: Realistic food illustration with natural kitchen setting, authentic and appetizing`;
   }
-  
+
   if (style === 'disposable-camera') {
     return `Disposable camera snapshot: ${recipeTitle}
 
@@ -224,9 +231,15 @@ PROPS & SETTING:
 |- Real household items scattered around
 |- No styled or artificial elements
 
+SAFEGUARDS:
+|- NO TEXT, LABELS, OR UI ELEMENTS
+|- NO WATERMARKS, LOGOS, OR BUTTONS
+|- NO OVERLAYS OR SOCIAL MEDIA INTERFACE ELEMENTS
+|- NO "SHOP" OR "BUY" BUTTONS
+
 OUTPUT: Authentic 1990s disposable camera photo, imperfect and wonderfully nostalgic`;
   }
-  
+
   if (style === 'sketchbook') {
     return `Detailed pencil sketch: ${recipeTitle}
 
@@ -260,6 +273,12 @@ DETAILS:
 |- Realistic material representation (glossy, matte, translucent)
 |- Subtle background elements suggesting kitchen setting
 |- Sketch lines and construction marks visible
+
+SAFEGUARDS:
+|- NO TEXT, LABELS, OR UI ELEMENTS
+|- NO WATERMARKS, LOGOS, OR BUTTONS
+|- NO OVERLAYS OR SOCIAL MEDIA INTERFACE ELEMENTS
+|- NO "SHOP" OR "BUY" BUTTONS
 
 OUTPUT: Beautiful detailed pencil sketch, perfect for fine art food illustration`;
   }
@@ -298,6 +317,12 @@ SETTING:
 |- Vintage 1980s aesthetic and styling
 |- Real household items or simple props
 |- No over-styled or artificial elements
+
+SAFEGUARDS:
+|- NO TEXT, LABELS, OR UI ELEMENTS
+|- NO WATERMARKS, LOGOS, OR BUTTONS
+|- NO OVERLAYS OR SOCIAL MEDIA INTERFACE ELEMENTS
+|- NO "SHOP" OR "BUY" BUTTONS
 
 OUTPUT: Authentic 1980s instant Polaroid photograph, nostalgic and charming`;
   }
@@ -341,6 +366,12 @@ AESTHETIC:
 |- Sophisticated yet approachable
 |- Perfect for food blogs, cookbooks, and art prints
 |- Combines realism with artistic interpretation
+
+SAFEGUARDS:
+|- NO TEXT, LABELS, OR UI ELEMENTS
+|- NO WATERMARKS, LOGOS, OR BUTTONS
+|- NO OVERLAYS OR SOCIAL MEDIA INTERFACE ELEMENTS
+|- NO "SHOP" OR "BUY" BUTTONS
 
 OUTPUT: Beautiful watercolor food illustration, dreamy and artistic`;
   }
@@ -386,6 +417,12 @@ BACKGROUND:
 |- Suggests warm, approachable comfort food era
 |- Sophisticated yet homey aesthetic
 
+SAFEGUARDS:
+|- NO TEXT, LABELS, OR UI ELEMENTS
+|- NO WATERMARKS, LOGOS, OR BUTTONS
+|- NO OVERLAYS OR SOCIAL MEDIA INTERFACE ELEMENTS
+|- NO "SHOP" OR "BUY" BUTTONS
+
 OUTPUT: Authentic 1970s food magazine photograph, warm and nostalgic`;
   }
 
@@ -429,6 +466,12 @@ DISH PRESENTATION:
 |- Textural interest from the food itself
 |- Emphasizes ingredients and colors
 |- Allows the food to be the sole focus
+
+SAFEGUARDS:
+|- NO TEXT, LABELS, OR UI ELEMENTS
+|- NO WATERMARKS, LOGOS, OR BUTTONS
+|- NO OVERLAYS OR SOCIAL MEDIA INTERFACE ELEMENTS
+|- NO "SHOP" OR "BUY" BUTTONS
 
 OUTPUT: Ultra-clean minimalist food photograph, pure and sophisticated`;
   }
@@ -476,11 +519,13 @@ CAMERA:
 |- Angle: 45-degree angle from directly above, maintaining centered composition
 |- Centering: Perfectly centered composition with equal space on all sides
 
+SAFEGUARDS:
+|- NO TEXT, LABELS, OR UI ELEMENTS
+|- NO WATERMARKS, LOGOS, OR BUTTONS
+|- NO OVERLAYS OR SOCIAL MEDIA INTERFACE ELEMENTS
+|- NO "SHOP" OR "BUY" BUTTONS
+|- SHARP, CLEAN FOOD PRESENTATION WITHOUT ANY GRAPHICAL OVERLAYS
 `;
 
   return prompt;
 }
-
-
-
-

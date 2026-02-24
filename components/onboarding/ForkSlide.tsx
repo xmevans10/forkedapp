@@ -27,9 +27,9 @@ const CHOCOLATE_CHIP_RECIPE: Recipe = {
   id: 'dc8c9128-0df3-4aeb-812e-62cbfbed516e',
   title: 'Fluffy Chocolate Chip Banana Pancakes',
   description: 'These fluffy pancakes combine ripe bananas with melty chocolate chips. A simple breakfast treat that\'s both comforting and delicious.',
-  imageUrl: 'https://bfldeliveryprodeu4.blob.core.windows.net/results/13/20635891ce326e/91ce326ed63844a8961cd9fa158899a2/sample.jpeg?se=2025-11-13T04%3A06%3A46Z&sp=r&sv=2024-11-04&sr=b&rsct=image/jpeg&sig=%2BlFvOTvYytSNLT0Gmnhdk1Qu6701Ev3bzjVf8PPvTZs%3D',
-  authorName: 'Forked',
-  author: 'forked',
+  imageUrl: 'https://images.unsplash.com/photo-1528207776546-365bb710ee93?w=800&h=600&fit=crop',
+  authorName: 'Forked Chef',
+  author: 'forked-chef',
   prepTime: 10,
   cookTime: 15,
   timeMinutes: 25,
@@ -39,14 +39,14 @@ const CHOCOLATE_CHIP_RECIPE: Recipe = {
   style: 'professional',
 };
 
-// Actual blueberry pancakes recipe (forked from xmevans10)
+// Actual blueberry pancakes recipe (forked from Forked Chef)
 const BLUEBERRY_RECIPE: Recipe = {
   id: '6546ceed-2095-4b30-a6a2-dc97a24c874e',
   title: 'Forked Fluffy Blueberry Banana Pancakes',
   description: 'Fluffy, flavorful pancakes bursting with sweet blueberries and ripe banana. A delightful and comforting breakfast treat.',
-  imageUrl: 'https://bfldeliverysc.blob.core.windows.net/results/bf/62277166bcbfba/66bcbfba400a440fa901c12ca1d58db4/sample.jpeg?se=2025-11-15T16%3A47%3A03Z&sp=r&sv=2024-11-04&sr=b&rsct=image/jpeg&sig=5GrEGaORebBQfl5B0PKqdusJ9KMDKh7%2BrJ%2BbXpRPllY%3D',
-  authorName: 'xmevans10',
-  author: 'xmevans10',
+  imageUrl: 'https://images.unsplash.com/photo-1528207776546-365bb710ee93?w=800&h=600&fit=crop',
+  authorName: 'Forked Chef',
+  author: 'forked-chef',
   prepTime: 10,
   cookTime: 15,
   timeMinutes: 25,
@@ -87,7 +87,9 @@ export function ForkSlide({ isVisible, onNext }: ForkSlideProps) {
           // Show continue button 0.5s after animation completes
           if (onNext) {
             setTimeout(() => {
-              setShowContinueButton(true);
+              if (isVisible) {
+                setShowContinueButton(true);
+              }
             }, 500);
           }
         });

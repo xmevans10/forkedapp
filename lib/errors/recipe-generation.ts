@@ -115,7 +115,7 @@ export function categorizeError(error: Error | unknown): ErrorCategory {
 export function getUserFriendlyMessage(category: ErrorCategory, originalMessage?: string): string {
   switch (category) {
     case 'quota-exceeded':
-      return 'Daily API quota reached. Please try again tomorrow or upgrade your plan.';
+      return 'sorry! more recipes at midnight';
     case 'rate-limited':
       return 'You\'re temporarily rate limited. Try again in a minute.';
     case 'service-unavailable':

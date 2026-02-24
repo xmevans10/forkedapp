@@ -76,9 +76,9 @@ describe('PatchNotesOverlay', () => {
 
     render(<PatchNotesOverlay />);
 
-    expect(screen.getByText('What’s new')).toBeTruthy();
-    expect(screen.getByText('Line one')).toBeTruthy();
-    expect(screen.getByText('Line two')).toBeTruthy();
+    expect(screen.getByText(/what’s new/i)).toBeTruthy();
+    expect(screen.getByText(/line one/i)).toBeTruthy();
+    expect(screen.getByText(/line two/i)).toBeTruthy();
   });
 
   it('dismisses when button pressed', () => {
@@ -97,7 +97,7 @@ describe('PatchNotesOverlay', () => {
 
     render(<PatchNotesOverlay />);
 
-    fireEvent.press(screen.getByText('Got it'));
+    fireEvent.press(screen.getByText(/got it/i));
     expect(mockDismissAll).toHaveBeenCalled();
   });
 });

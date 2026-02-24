@@ -3,7 +3,8 @@
  * Persists engagement events to the database with efficient batching
  */
 
-import { supabase } from '../supabase';
+import NetInfo from '@react-native-community/netinfo';
+import { supabase } from '@services/supabase';
 import { UUID, EngagementEventInsert } from '@types';
 
 class EventLogger {
@@ -55,6 +56,12 @@ class EventLogger {
     this.eventQueue = [];
 
     try {
+      const isNetworkAvailable = await getNetworkAvailability();
+      if (!isNetworkAvailable) {
+        this.eventQueue.push(...eventsToFlush);
+        return;
+      }
+
       const { error } = await supabase
         .from('engagement_events')
         .insert(eventsToFlush);
@@ -78,6 +85,17 @@ class EventLogger {
       clearInterval(this.flushInterval);
     }
     await this.flush();
+  }
+}
+
+async function getNetworkAvailability(): Promise<boolean> {
+  try {
+    const state = await NetInfo.fetch();
+    if (state.isConnected === false) return false;
+    if (state.isInternetReachable === false) return false;
+    return true;
+  } catch (error) {
+    return true;
   }
 }
 

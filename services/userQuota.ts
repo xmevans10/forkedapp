@@ -44,6 +44,7 @@ export async function checkRecipeQuota(userId: string): Promise<{
       'can_user_generate_recipe',
       {
         p_user_id: userId,
+        p_tz_offset_minutes: getTimezoneOffsetMinutes(),
       }
     );
 
@@ -343,6 +344,7 @@ export async function getQuotaDisplayInfo(userId: string): Promise<{
       'can_user_generate_recipe',
       {
         p_user_id: userId,
+        p_tz_offset_minutes: getTimezoneOffsetMinutes(),
       }
     );
 
@@ -381,6 +383,7 @@ export async function getUsageStatus(userId: string): Promise<UsageData | null> 
   try {
     const { data, error } = await supabase.rpc('get_usage_status_detailed', {
       p_user_id: userId,
+      p_tz_offset_minutes: getTimezoneOffsetMinutes(),
     });
 
     if (error) {
@@ -451,4 +454,8 @@ export function mapEdgeQuotaToUsage(quotaResponse: any): UsageData | null {
     log.error('[UserQuota] Error mapping edge quota', { error });
     return null;
   }
+}
+
+function getTimezoneOffsetMinutes(): number {
+  return new Date().getTimezoneOffset();
 }

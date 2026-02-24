@@ -184,46 +184,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           hasCompletedOnboarding: user?.has_completed_onboarding ?? false,
         });
 
-        // 4a. Sync subscription status from database
         if (user) {
-          try {
-            const { syncSubscriptionStatus } = await import('@services/subscriptionState');
-            await syncSubscriptionStatus(user.id);
-          } catch (error) {
-            console.error('[Auth Store] Error syncing subscription status during init:', error);
-            // Don't block initialization on subscription sync failure
-          }
-
-          // 4b. Set up realtime listeners for subscription changes
-          try {
-            const subscriptionChannel = supabase
-              .channel(`user-subscriptions:${user.id}`)
-              .on(
-                'postgres_changes',
-                {
-                  event: '*',
-                  schema: 'public',
-                  table: 'subscriptions',
-                  filter: `user_id=eq.${user.id}`,
-                },
-                async () => {
-                  console.log('[Auth Store] Subscription change detected, syncing...');
-                  const { syncSubscriptionStatus: sync } = await import('@services/subscriptionState');
-                  await sync(user.id);
-                  logTelemetry('subscription_realtime_sync', { user_id: user.id, source: 'realtime' });
-                }
-              )
-              .subscribe();
-            
-            // Store channel reference for cleanup on sign out
-            (get as any).__subscriptionChannel = subscriptionChannel;
-          } catch (error) {
-            console.error('[Auth Store] Error setting up realtime subscription listener:', error);
-            logTelemetry('subscription_realtime_setup_error', { 
-              user_id: user.id, 
-              error: error instanceof Error ? error.message : String(error) 
-            });
-          }
+          // Subscription sync intentionally disabled for v1 (no monetization).
         }
 
         // 5. Set Sentry user context for error tracking
@@ -265,8 +227,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             // Use a short timeout (1.5 seconds) to avoid blocking the UI
             console.log('🔍 [AuthStore] Fetching user profile before setting authenticated state');
             const getUserPromise = authService.getCurrentUser();
+            let timeoutId: ReturnType<typeof setTimeout> | null = null;
             const timeoutPromise = new Promise<{ user: any; error: any }>((resolve) => {
-              setTimeout(() => {
+              timeoutId = setTimeout(() => {
                 console.warn('⚠️ [AuthStore] getCurrentUser timeout after 1.5s, falling back to session user');
                 resolve({
                   user: null,
@@ -276,6 +239,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             });
 
             const { user: fetchedUser, error: fetchError } = await Promise.race([getUserPromise, timeoutPromise]);
+            if (timeoutId) clearTimeout(timeoutId);
 
             let userToUse;
             if (fetchedUser && !fetchError) {
@@ -312,8 +276,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             if (!fetchedUser || fetchError) {
               console.log('🔄 [AuthStore] Starting background profile sync after fallback');
               const backgroundPromise = authService.getCurrentUser();
+              let backgroundTimeoutId: ReturnType<typeof setTimeout> | null = null;
               const backgroundTimeout = new Promise<{ user: any; error: any }>((resolve) => {
-                setTimeout(() => {
+                backgroundTimeoutId = setTimeout(() => {
                   console.warn('⚠️ [AuthStore] Background getCurrentUser timeout after 2s');
                   resolve({
                     user: userToUse,
@@ -324,6 +289,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
               // Fetch user profile in background (non-blocking)
               Promise.race([backgroundPromise, backgroundTimeout]).then(({ user, error }) => {
+                if (backgroundTimeoutId) clearTimeout(backgroundTimeoutId);
                 if (!error && user) {
                   console.log('✅ [AuthStore] Background user fetch completed, updating state');
 
@@ -347,15 +313,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                           // Clear local storage since it's now in database
                           AsyncStorage.removeItem('hasCompletedOnboarding');
 
-                          // Sync subscription status after onboarding sync
-                          try {
-                            const { syncSubscriptionStatus } = require('@services/subscriptionState');
-                            syncSubscriptionStatus(updatedUser.id).catch((err: any) => {
-                              console.error('[Auth Store] Error syncing subscription status:', err);
-                            });
-                          } catch (error) {
-                            // Ignore import errors
-                          }
                         } else {
                           // Update with fetched user even if onboarding sync fails
                           set({
@@ -387,15 +344,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                         hasCompletedOnboarding: user.has_completed_onboarding ?? false,
                       });
 
-                      // Sync subscription status in background
-                      try {
-                        const { syncSubscriptionStatus } = require('@services/subscriptionState');
-                        syncSubscriptionStatus(user.id).catch((err: any) => {
-                          console.error('[Auth Store] Error syncing subscription status:', err);
-                        });
-                      } catch (error) {
-                        // Ignore import errors
-                      }
                     }
                   }).catch((err) => {
                     console.error('[AuthStore] Error checking local onboarding:', err);
@@ -412,6 +360,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                   console.log('⚠️ [AuthStore] Background user fetch failed, keeping session user');
                 }
               }).catch((err) => {
+                if (backgroundTimeoutId) clearTimeout(backgroundTimeoutId);
                 console.error('[AuthStore] Background user fetch error:', err);
               });
             }
@@ -441,14 +390,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             });
             setSentryUser(user.id, session.user.email, user.username);
             
-            // Sync subscription status when user is updated
-            try {
-              const { syncSubscriptionStatus } = await import('@services/subscriptionState');
-              await syncSubscriptionStatus(user.id);
-            } catch (error) {
-              console.error('[Auth Store] Error syncing subscription status on user update:', error);
-              // Don't block user update on subscription sync failure
-            }
           }
         }
       });
@@ -590,17 +531,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (error) {
         console.error('Sign out error:', error);
         return { error };
-      }
-
-      // Unsubscribe from realtime channels
-      try {
-        const channel = (get as any).__subscriptionChannel;
-        if (channel) {
-          await supabase.removeChannel(channel);
-          (get as any).__subscriptionChannel = null;
-        }
-      } catch (error) {
-        console.error('[Auth Store] Error unsubscribing from realtime:', error);
       }
 
       // Clear state (will also be handled by onAuthStateChange listener)
@@ -782,7 +712,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   reset: () => {
     set({ ...getInitialState() });
-    (get as any).__subscriptionChannel = null;
   },
 }));
 

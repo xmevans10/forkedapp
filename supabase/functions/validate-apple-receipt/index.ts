@@ -226,7 +226,7 @@ Deno.serve(async (req) => {
       .upsert({
         user_id: user.id,
         tier: entitlementTier,
-        recipes_quota: entitlementTier === 'pro' ? 999999 : 10,
+        recipes_quota: entitlementTier === 'pro' ? 999999 : 5,
         images_quota: entitlementTier === 'pro' ? 999999 : 3,
         unlimited_images: entitlementTier === 'pro',
         billing_status: billingStatus,

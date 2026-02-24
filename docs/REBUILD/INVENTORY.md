@@ -1,6 +1,6 @@
 # Rebuild Inventory (Legacy App)
 
-This document inventories the current (legacy) Expo app so we can rebuild a smaller, production‑ready app under `apps/mobile/` while preserving core functionality.
+This document inventories the current Expo app at the repo root. It was originally written to support a parallel rebuild under `apps/mobile/`, but that rebuild has been removed; this inventory is still useful for any future refactor/rewrite planning.
 
 ## App Routes / Screens (from `app/`)
 
@@ -111,4 +111,3 @@ Ops/audit:
 **State/UI**
 - `zustand`, `nativewind`, `@shopify/flash-list`
 - (heavier/optional): `@shopify/react-native-skia`, `react-native-worklets`, `lottie-react-native`
-

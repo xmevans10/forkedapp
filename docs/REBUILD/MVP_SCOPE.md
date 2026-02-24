@@ -1,6 +1,6 @@
-# MVP Scope (Rebuild → iOS Ship)
+# MVP Scope (Archived Rebuild Scope)
 
-Goal: ship a smaller, understandable Expo / React Native iOS app (TestFlight → App Store) while preserving the core product loop.
+Goal (historical): ship a smaller, understandable Expo / React Native iOS app while preserving the core product loop. The current shipping target is the app at the repo root; this scope doc is kept only as future-planning reference.
 
 ## Keep / Cut / Replace (high level)
 
@@ -17,11 +17,11 @@ Goal: ship a smaller, understandable Expo / React Native iOS app (TestFlight →
 | Diagnostics/admin screens | **Cut from production** | Keep dev-only local checks; no privileged endpoints from client. |
 | Skia/complex animations | **Cut** | Reduce native surface area and crash risk. |
 | Analytics | **Keep minimal** | Sentry required; PostHog optional if it stays simple. |
-| Paywall + IAP | **Keep** | Custom paywall + `react-native-iap`; validate receipts server-side only. |
+| Paywall + IAP | **Later** | Reintroduce only after launch, with server-side receipt validation and a clean rollback path. |
 
 ## MVP-for-Release Priorities
 
-### Must (TestFlight/App Store v1)
+### Must (TestFlight/App Store v1) — historical
 - App boots reliably on iOS (dev client + release)
 - Supabase auth: email/password + Apple sign-in
 - Session persistence via SecureStore
@@ -29,7 +29,7 @@ Goal: ship a smaller, understandable Expo / React Native iOS app (TestFlight →
 - Like / Save / Share a recipe (share uses `recipe-share` link)
 - Generate recipe flow (server-side AI via job queue) + save draft to Supabase
 - Cookbook: drafts + saved (basic management)
-- Paywall + IAP purchase/restore + server receipt validation → entitlements
+- (Optional) Paywall + IAP purchase/restore + server receipt validation → entitlements
 - Sentry crash reporting + basic error boundaries
 - EAS config + iOS build settings ready (no builds executed automatically)
 
@@ -44,4 +44,3 @@ Goal: ship a smaller, understandable Expo / React Native iOS app (TestFlight →
 - Cooking history + stats
 - Admin/diagnostics tools (strictly behind trusted automation / dev tooling)
 - Bot recipe poster + automation UI
-

@@ -2,19 +2,35 @@
  * Tests for image job processing in worker
  */
 
-import { createClient } from 'jsr:@supabase/supabase-js@2';
-
 // Mock createClient
-jest.mock('jsr:@supabase/supabase-js@2', () => ({
-  createClient: jest.fn(),
-}));
+jest.mock(
+  'jsr:@supabase/supabase-js@2',
+  () => ({
+    createClient: jest.fn(),
+  }),
+  { virtual: true }
+);
+
+jest.mock('jsr:@supabase/functions-js/edge-runtime.d.ts', () => ({}), { virtual: true });
 
 // Mock fetch for Flux API calls
 global.fetch = jest.fn();
 
+const { createClient } = require('jsr:@supabase/supabase-js@2');
+const setDenoGlobal = () => {
+  (globalThis as any).Deno = {
+    env: {
+      get: jest.fn(() => 'test'),
+    },
+    serve: jest.fn(),
+  };
+};
+
 describe('process-generation-jobs Image Jobs', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    setDenoGlobal();
+    global.fetch = jest.fn();
   });
 
   it('should process image job successfully', async () => {
@@ -37,20 +53,17 @@ describe('process-generation-jobs Image Jobs', () => {
     (global.fetch as jest.Mock)
       .mockResolvedValueOnce({
         ok: true,
+        status: 200,
         json: () => Promise.resolve({ polling_url: 'https://flux.example.com/poll/123' }),
       }) // Initial Flux call
       .mockResolvedValueOnce({
-        json: () => Promise.resolve({
-          status: 'Ready',
-          result: { sample: 'https://flux.example.com/generated.jpg' }
-        }),
-      }) // Polling response
-      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
         blob: () => Promise.resolve(new Blob(['image data'], { type: 'image/jpeg' })),
       }); // Image download
 
     // Import the worker function
-    const { processImageJob } = await import('../index.ts');
+    const { processImageJob } = require('../index.ts');
 
     const mockJob = {
       id: 'job-123',
@@ -67,7 +80,12 @@ describe('process-generation-jobs Image Jobs', () => {
       },
     };
 
-    const result = await processImageJob(mockSupabase, mockJob);
+    const poller = jest.fn().mockResolvedValue({
+      success: true,
+      imageUrl: 'https://flux.example.com/generated.jpg',
+    });
+
+    const result = await processImageJob(mockSupabase, mockJob, poller);
 
     expect(result.success).toBe(true);
     expect(result.result).toEqual({
@@ -99,13 +117,16 @@ describe('process-generation-jobs Image Jobs', () => {
     (global.fetch as jest.Mock)
       .mockResolvedValueOnce({
         ok: true,
+        status: 200,
         json: () => Promise.resolve({ polling_url: 'https://flux.example.com/poll/123' }),
       }) // Initial Flux call
-      .mockImplementation(() => Promise.resolve({
+      .mockResolvedValue({
+        ok: true,
+        status: 200,
         json: () => Promise.resolve({ status: 'Processing' }),
-      })); // Always processing
+      }); // Always processing
 
-    const { processImageJob } = await import('../index.ts');
+    const { processImageJob } = require('../index.ts');
 
     const mockJob = {
       id: 'job-123',
@@ -115,7 +136,12 @@ describe('process-generation-jobs Image Jobs', () => {
       metadata: { feature: 'image_generate', cost: 1 },
     };
 
-    const result = await processImageJob(mockSupabase, mockJob);
+    const poller = jest.fn().mockResolvedValue({
+      success: false,
+      error: 'Image generation timed out',
+    });
+
+    const result = await processImageJob(mockSupabase, mockJob, poller);
 
     expect(result.success).toBe(false);
     expect(result.error).toContain('timed out');

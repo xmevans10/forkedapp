@@ -1,10 +1,10 @@
 /**
  * Create Screen - AI Recipe Generation (X-Style Compose)
  */
-import { KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, Modal, View, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { BannerNotification } from '@components/base';
+import { BannerNotification, Text } from '@components/base';
 import { ComposeForm, CreateHeader } from '@components/create';
 import { useTheme } from '@contexts';
 import { useRouter } from 'expo-router';
@@ -21,6 +21,9 @@ export default function CreateScreen() {
     bannerMessage,
     bannerType,
     dismissBanner,
+    isQuotaBlocked,
+    isQuotaModalVisible,
+    dismissQuotaModal,
   } = useRecipeGenerationFlow();
 
   const handleCancel = () => {
@@ -41,6 +44,7 @@ export default function CreateScreen() {
         <ComposeForm
           onGenerate={handleGenerateRecipe}
           isGenerating={isGenerating}
+          isQuotaBlocked={isQuotaBlocked}
         />
       </KeyboardAvoidingView>
 
@@ -53,6 +57,34 @@ export default function CreateScreen() {
         duration={bannerType === 'error' ? 5000 : 4000}
       />
 
+      <Modal
+        visible={isQuotaModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={dismissQuotaModal}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+            <Text size="lg" weight="bold" style={{ color: colors.text, marginBottom: 8 }}>
+              sorry!
+            </Text>
+            <Text size="sm" style={{ color: colors.textSecondary, textAlign: 'center' }}>
+              more recipes at midnight
+            </Text>
+            <TouchableOpacity
+              onPress={dismissQuotaModal}
+              style={[styles.modalButton, { backgroundColor: colors.accentPrimary }]}
+              accessibilityRole="button"
+              accessibilityLabel="dismiss quota notice"
+            >
+              <Text size="sm" weight="semibold" style={{ color: 'white' }}>
+                ok
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
     </SafeAreaView>
   );
 }
@@ -63,5 +95,27 @@ const styles = StyleSheet.create({
   },
   flex: {
     flex: 1,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  modalContent: {
+    width: '100%',
+    maxWidth: 320,
+    borderRadius: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+    alignItems: 'center',
+    gap: 12,
+  },
+  modalButton: {
+    marginTop: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 12,
   },
 });

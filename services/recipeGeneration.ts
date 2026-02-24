@@ -35,6 +35,67 @@ import {
   type RecipeGenerationError,
 } from '../lib/errors/recipe-generation';
 
+export function sanitizeJsonControlCharacters(text: string): { sanitizedText: string; replacedCharacters: number } {
+  let sanitizedText = '';
+  let replacedCharacters = 0;
+  let isInsideString = false;
+  let isEscaped = false;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+
+    if (isEscaped) {
+      sanitizedText += char;
+      isEscaped = false;
+      continue;
+    }
+
+    if (char === '\\') {
+      sanitizedText += char;
+      isEscaped = true;
+      continue;
+    }
+
+    if (char === '"') {
+      sanitizedText += char;
+      isInsideString = !isInsideString;
+      continue;
+    }
+
+    if (isInsideString) {
+      const code = char.charCodeAt(0);
+      if (code < 0x20) {
+        replacedCharacters += 1;
+        switch (char) {
+          case '\n':
+            sanitizedText += '\\n';
+            break;
+          case '\r':
+            sanitizedText += '\\r';
+            break;
+          case '\t':
+            sanitizedText += '\\t';
+            break;
+          case '\b':
+            sanitizedText += '\\b';
+            break;
+          case '\f':
+            sanitizedText += '\\f';
+            break;
+          default:
+            sanitizedText += `\\u${code.toString(16).padStart(4, '0')}`;
+            break;
+        }
+        continue;
+      }
+    }
+
+    sanitizedText += char;
+  }
+
+  return { sanitizedText, replacedCharacters };
+}
+
 // Feature flag for job-based generation (set to true to enable resilient job queue)
 const USE_JOB_BASED_GENERATION = true;
 
@@ -615,12 +676,11 @@ export async function generateRecipe(options: RecipeGenerationOptions): Promise<
     // Clean the response (remove markdown formatting if present)
     const cleanedText = text.replace(/```json\n?|\n?```/g, '').trim();
 
-    // Strip unescaped control characters that break JSON.parse (e.g. U+0000)
-    const sanitizedText = cleanedText.replace(/[\u0000-\u001F]/g, '');
-    const removedControlChars = cleanedText.length - sanitizedText.length;
-    if (removedControlChars > 0) {
+    // Escape control characters inside JSON strings to preserve valid JSON
+    const { sanitizedText, replacedCharacters } = sanitizeJsonControlCharacters(cleanedText);
+    if (replacedCharacters > 0) {
       log.warn('[RecipeGeneration] Stripped control characters from model output', {
-        removedControlChars
+        removedControlChars: replacedCharacters
       });
     }
 
@@ -796,7 +856,7 @@ export async function generateRecipeWithQuotaCheck(
     } else {
       // Default to quota exceeded
       throw createRecipeGenerationError(
-        'Daily recipe limit reached. Upgrade to Pro for more access.',
+        'sorry! more recipes at midnight',
         'quota-exceeded',
         { status: 429 }
       );

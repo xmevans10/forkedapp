@@ -1,4 +1,13 @@
 import { render, waitFor } from '@testing-library/react-native';
+
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: jest.fn(),
+  router: {
+    push: jest.fn(),
+    back: jest.fn(),
+  },
+}));
+
 import FollowersFollowingScreen from '../[userId]';
 
 // Mock contexts
@@ -38,30 +47,41 @@ describe('FollowersFollowingScreen - Hook Order & State Tests', () => {
 
   const mockFollowers = [
     {
-      id: 'follower-1',
-      username: 'follower1',
-      display_name: 'Follower One',
-      avatar_url: 'https://example.com/avatar1.jpg',
+      follower_id: 'follower-1',
+      users: {
+        id: 'follower-1',
+        username: 'follower1',
+        display_name: 'Follower One',
+        avatar_url: 'https://example.com/avatar1.jpg',
+      },
     },
     {
-      id: 'follower-2',
-      username: 'follower2',
-      display_name: 'Follower Two',
-      avatar_url: 'https://example.com/avatar2.jpg',
+      follower_id: 'follower-2',
+      users: {
+        id: 'follower-2',
+        username: 'follower2',
+        display_name: 'Follower Two',
+        avatar_url: 'https://example.com/avatar2.jpg',
+      },
     },
   ];
 
   const mockFollowing = [
     {
-      id: 'following-1',
-      username: 'following1',
-      display_name: 'Following One',
-      avatar_url: 'https://example.com/avatar3.jpg',
+      following_id: 'following-1',
+      users: {
+        id: 'following-1',
+        username: 'following1',
+        display_name: 'Following One',
+        avatar_url: 'https://example.com/avatar3.jpg',
+      },
     },
   ];
 
   beforeEach(() => {
     jest.clearAllMocks();
+    const { useLocalSearchParams } = require('expo-router');
+    useLocalSearchParams.mockReturnValue({ userId: 'user-123' });
 
     useAuthStore.mockReturnValue({
       user: mockCurrentUser,
@@ -75,12 +95,12 @@ describe('FollowersFollowingScreen - Hook Order & State Tests', () => {
     });
 
     getFollowers.mockResolvedValue({
-      data: mockFollowers,
+      data: { data: mockFollowers, hasMore: false },
       error: null,
     });
 
     getFollowing.mockResolvedValue({
-      data: mockFollowing,
+      data: { data: mockFollowing, hasMore: false },
       error: null,
     });
   });
@@ -125,7 +145,7 @@ describe('FollowersFollowingScreen - Hook Order & State Tests', () => {
           setTimeout(
             () =>
               resolve({
-                data: mockFollowers,
+                data: { data: mockFollowers, hasMore: false },
                 error: null,
               }),
             100
@@ -182,10 +202,10 @@ describe('FollowersFollowingScreen - Hook Order & State Tests', () => {
 
   describe('Pagination', () => {
     it('should support loading more followers', async () => {
-      getFollowers.mockResolvedValue({
-        data: mockFollowers,
-        error: null,
-      });
+    getFollowers.mockResolvedValue({
+      data: { data: mockFollowers, hasMore: false },
+      error: null,
+    });
 
       render(<FollowersFollowingScreen />);
 
@@ -198,10 +218,10 @@ describe('FollowersFollowingScreen - Hook Order & State Tests', () => {
     });
 
     it('should support pagination offset', async () => {
-      getFollowers.mockResolvedValue({
-        data: mockFollowers,
-        error: null,
-      });
+    getFollowers.mockResolvedValue({
+      data: { data: mockFollowers, hasMore: false },
+      error: null,
+    });
 
       render(<FollowersFollowingScreen />);
 
@@ -237,10 +257,10 @@ describe('FollowersFollowingScreen - Hook Order & State Tests', () => {
 
   describe('Error Handling', () => {
     it('should handle fetch errors gracefully', async () => {
-      getFollowers.mockResolvedValue({
-        data: null,
-        error: { message: 'Failed to fetch' },
-      });
+    getFollowers.mockResolvedValue({
+      data: null,
+      error: { message: 'Failed to fetch' },
+    });
 
       const { UNSAFE_root } = render(<FollowersFollowingScreen />);
 

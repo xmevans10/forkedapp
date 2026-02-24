@@ -3,17 +3,15 @@
  * Handles usage logging and cost calculation for analytics
  */
 
-import { supabase } from './supabase';
-import type { UsageLogInsert } from 'types/billing';
 
 
 /**
  * Log usage event (recipe or image generation)
  */
 export async function logUsage(
-  userId: string,
-  eventType: 'recipe_generated' | 'image_generated',
-  metadata: {
+  _userId: string,
+  _eventType: 'recipe_generated' | 'image_generated',
+  _metadata: {
     modelName?: string;
     inputTokens?: number;
     outputTokens?: number;
@@ -21,31 +19,9 @@ export async function logUsage(
     [key: string]: any;
   }
 ): Promise<{ error: Error | null }> {
-  try {
-    const usageLog: UsageLogInsert = {
-      user_id: userId,
-      event_type: eventType,
-      model_name: metadata.modelName || null,
-      input_tokens: metadata.inputTokens || null,
-      output_tokens: metadata.outputTokens || null,
-      cost_usd: metadata.costUsd || null,
-      metadata: metadata,
-    };
+  // v1: monetization is disabled, so avoid client usage logging.
+  return { error: null };
 
-    const { error } = await supabase
-      .from('usage_logs')
-      .insert([usageLog]);
-
-    if (error) {
-      throw error;
-    }
-
-    console.log(`[Billing] Logged ${eventType} for user ${userId}`);
-    return { error: null };
-  } catch (error) {
-    console.error('[Billing] Failed to log usage:', error);
-    return { error: error as Error };
-  }
 }
 
 

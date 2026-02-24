@@ -12,7 +12,7 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { validateSubscriptionForFeature, isUnlimited } from "../_shared/subscriptions.ts";
+import { getUserEntitlement, isUnlimited } from "../_shared/subscriptions.ts";
 
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -259,6 +259,7 @@ Deno.serve(async (req: Request) => {
       feature = "recipe_package",
       cost = 1,
       payload,
+      timezone_offset_minutes = 0,
     } = body;
 
     console.log(`[ai-generate-text] Request params: feature=${feature}, cost=${cost}, payload=${!!payload}`);
@@ -282,28 +283,8 @@ Deno.serve(async (req: Request) => {
     }
     console.log(`[ai-generate-text] Rate limit check passed`);
 
-    // Validate subscription/entitlements for premium features
-    // All recipe generation requires premium subscription (except unlimited)
-    const isPremiumFeature = feature === "recipe_package";
-
-    // Track entitlement for quota information in response
-    let userEntitlement = null;
-
-    if (isPremiumFeature) {
-      console.log(`[ai-generate-text] Validating Premium subscription for feature: ${feature}`);
-      const { valid, entitlement } = await validateSubscriptionForFeature(userId, feature, 'premium');
-
-      if (!valid) {
-        console.log(`[ai-generate-text] Premium subscription validation failed`);
-        return new Response(JSON.stringify({ error: 'premium_subscription_required' }), {
-          status: 402,
-          headers: { 'Content-Type': 'application/json' }
-        });
-      }
-
-      console.log(`[ai-generate-text] Premium subscription validated - tier: ${entitlement?.tier}`);
-      userEntitlement = entitlement;
-    }
+    // Track entitlement for quota information in response (free tier allowed)
+    const userEntitlement = await getUserEntitlement(userId);
 
     // Check and consume quota (skip for Pro users)
     let quotaResult: any = null;
@@ -326,19 +307,20 @@ Deno.serve(async (req: Request) => {
           p_feature: feature,
           p_cost: cost,
           p_return_extended: true,
+          p_tz_offset_minutes: timezone_offset_minutes,
         }
       );
 
-      if (quotaError) {
-        console.error(`[ai-generate-text] Quota check error:`, quotaError);
-        return new Response(JSON.stringify({ error: "quota_check_failed" }), {
+      quotaResult = data;
+      console.log(`[ai-generate-text] Quota check result: ${JSON.stringify(quotaResult)}`);
+
+      if (!quotaResult || typeof quotaResult !== 'object') {
+        console.error(`[ai-generate-text] Invalid quota check result for user ${hashUserId(userId)}:`, quotaResult);
+        return new Response(JSON.stringify({ error: "quota_check_invalid_response" }), {
           status: 500,
           headers: { "Content-Type": "application/json" }
         });
       }
-
-      quotaResult = data;
-      console.log(`[ai-generate-text] Quota check result: ${JSON.stringify(quotaResult)}`);
 
       if (!quotaResult.ok) {
         console.log(`[ai-generate-text] Quota exhausted - returning 402`);
@@ -371,7 +353,7 @@ Deno.serve(async (req: Request) => {
 
     const response = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-lite:generateContent?key=" +
-        GEMINI_API_KEY,
+      GEMINI_API_KEY,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -383,10 +365,18 @@ Deno.serve(async (req: Request) => {
 
     if (!response.ok) {
       const errorText = await response.text();
+      let errorJson = {};
+      try {
+        errorJson = JSON.parse(errorText);
+      } catch (_) {
+        // Not JSON
+      }
+
       console.error(`[ai-generate-text] Gemini API error:`, {
         status: response.status,
         statusText: response.statusText,
-        errorText: errorText.substring(0, 500), // Limit error text length
+        error: errorJson,
+        rawError: errorText.substring(0, 1000), // More detail for debugging
         headers: Object.fromEntries(response.headers.entries())
       });
 

@@ -190,8 +190,8 @@ export function createGenerationSlice(
         if (errorStatus === 402) {
           set({
             quotaExceeded: {
-              title: 'Upgrade to Premium',
-              body: 'You\'ve reached your free recipe limit. Upgrade to Premium to unlock unlimited recipes.',
+              title: 'sorry!',
+              body: 'more recipes at midnight.',
               retryAfterSeconds: undefined,
             },
             error: null,
@@ -412,8 +412,8 @@ export function createGenerationSlice(
         if (errorStatus === 402) {
           set({
             quotaExceeded: {
-              title: 'Upgrade to Premium',
-              body: 'You\'ve reached your free recipe limit. Upgrade to Premium to unlock unlimited recipes.',
+              title: 'sorry!',
+              body: 'more recipes at midnight.',
               retryAfterSeconds: undefined,
             },
             error: null,

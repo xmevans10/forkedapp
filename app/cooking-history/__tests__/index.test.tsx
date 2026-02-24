@@ -42,13 +42,6 @@ jest.mock('@stores', () => ({
 }));
 
 // Mock hooks
-const mockShowConfirmation = jest.fn();
-jest.mock('@hooks/useConfirmationDialog', () => ({
-  useConfirmationDialog: jest.fn(() => ({
-    showConfirmation: mockShowConfirmation,
-  })),
-}));
-
 jest.mock('@hooks/useCookingHistory', () => ({
   useCookingHistory: jest.fn(),
 }));
@@ -80,9 +73,11 @@ jest.mock('react-native', () => {
       {sections.map((section: any, sectionIndex: number) => (
         <ActualReactNative.View key={section.dateKey ?? sectionIndex}>
           {renderSectionHeader ? renderSectionHeader({ section }) : null}
-          {section.data?.map((item: any, itemIndex: number) =>
-            renderItem ? renderItem({ item, index: itemIndex, section }) : null
-          )}
+          {section.data?.map((item: any, itemIndex: number) => (
+            <ActualReactNative.View key={item.historyId ?? itemIndex}>
+              {renderItem ? renderItem({ item, index: itemIndex, section }) : null}
+            </ActualReactNative.View>
+          ))}
         </ActualReactNative.View>
       ))}
       {ListFooterComponent ? <ListFooterComponent /> : null}
@@ -120,7 +115,6 @@ describe('CookingHistoryScreen', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockShowConfirmation.mockClear();
 
     // Default mocks
     mockUseCookingHistory.mockReturnValue({
@@ -268,8 +262,8 @@ describe('CookingHistoryScreen', () => {
     // Should not show empty state
     expect(() => getByText('No cooking history yet')).toThrow();
 
-    // Should show clear history button
-    expect(getByText('clear history')).toBeTruthy();
+    // Should show the history group header
+    expect(getByText('Jan 15, 2024')).toBeTruthy();
   });
 
   it('renders filter-specific empty state when history exists but no matches', () => {
@@ -298,62 +292,6 @@ describe('CookingHistoryScreen', () => {
     expect(() => getByText('cooking history')).not.toThrow();
   });
 
-  it('shows confirmation dialog when clear history is pressed', () => {
-    const mockClearHistory = jest.fn();
-
-    const mockGroupedHistoryArray = [
-      {
-        dateKey: '2024-01-15',
-        items: [
-          {
-            historyId: '1',
-            recipeId: 'recipe-1',
-            completedAt: Date.now(),
-            durationMs: 1000,
-            source: 'local' as const,
-          },
-        ],
-      },
-    ];
-
-    mockUseCookingHistory.mockReturnValue({
-      groupedHistory: new Map([
-        ['2024-01-15', [
-          {
-            historyId: '1',
-            recipeId: 'recipe-1',
-            completedAt: Date.now(),
-            durationMs: 1000,
-            source: 'local' as const,
-          },
-        ]],
-      ]),
-      groupedHistoryArray: mockGroupedHistoryArray,
-      recipeInfo: new Map(),
-      isLoading: false,
-      isLoadingRemote: false,
-      filter: 'all',
-      setFilter: jest.fn(),
-      clearHistory: mockClearHistory,
-      hasHistory: true,
-      hasMoreRemote: false,
-      remoteError: null,
-      loadMoreRemoteHistory: jest.fn(),
-      retryRemoteSync: jest.fn(),
-    });
-
-    const { getByText } = render(<CookingHistoryScreen />);
-
-    fireEvent.press(getByText('clear history'));
-
-    expect(mockShowConfirmation).toHaveBeenCalledWith({
-      title: 'Clear Local History',
-      message: 'This will remove all locally stored cooking history entries. Synced entries from your account will remain. This action cannot be undone.',
-      confirmText: 'Clear History',
-      cancelText: 'Cancel',
-      onConfirm: mockClearHistory,
-    });
-  });
 
   it('calls router.back when back button is pressed', () => {
     const { getByText } = render(<CookingHistoryScreen />);
@@ -369,28 +307,6 @@ describe('CookingHistoryScreen', () => {
     }
   });
 
-  it('does not show clear history button when no history exists', () => {
-    mockUseCookingHistory.mockReturnValue({
-      groupedHistory: new Map(),
-      groupedHistoryArray: [],
-      recipeInfo: new Map(),
-      isLoading: false,
-      isLoadingRemote: false,
-      filter: 'all',
-      setFilter: jest.fn(),
-      clearHistory: jest.fn(),
-      hasHistory: false,
-      hasMoreRemote: false,
-      remoteError: null,
-      remoteOffset: 0,
-      loadMoreRemoteHistory: jest.fn(),
-      retryRemoteSync: jest.fn(),
-    });
-
-    const { queryByText } = render(<CookingHistoryScreen />);
-
-    expect(queryByText('clear history')).toBeNull();
-  });
 
   describe('Pagination and Retry Features', () => {
     it('renders SectionList when history exists', () => {

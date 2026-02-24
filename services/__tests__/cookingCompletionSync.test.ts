@@ -102,6 +102,7 @@ describe('Cooking Completion Sync Service', () => {
         {
           historyId: 'history-1',
           recipeId: 'recipe-1',
+          recipeDbId: 'recipe-db-1',
           completedAt: 1000,
           durationMs: 5000,
           source: 'local',
@@ -123,6 +124,7 @@ describe('Cooking Completion Sync Service', () => {
         {
           historyId: 'history-1',
           recipeId: 'recipe-1',
+          recipeDbId: 'recipe-db-1',
           completedAt: 1000,
           durationMs: 5000,
           source: 'local',
@@ -136,7 +138,10 @@ describe('Cooking Completion Sync Service', () => {
       expect(mockSupabaseUpsert).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: 'test-user-id',
-          recipe_id: 'recipe-1',
+          recipe_id: 'recipe-db-1',
+          history_id: 'history-1',
+          source: 'local',
+          completed_at: new Date(1000).toISOString(),
           duration_ms: 5000,
         }),
         { onConflict: 'user_id,recipe_id,completed_at' }
@@ -152,6 +157,7 @@ describe('Cooking Completion Sync Service', () => {
         {
           historyId: 'history-1',
           recipeId: 'recipe-1',
+          recipeDbId: 'recipe-db-1',
           completedAt: 1000,
           durationMs: 5000,
           source: 'local',
@@ -185,6 +191,7 @@ describe('Cooking Completion Sync Service', () => {
         {
           historyId: 'history-1',
           recipeId: 'recipe-1',
+          recipeDbId: 'recipe-db-1',
           completedAt: 1000,
           durationMs: 5000,
           source: 'local',
@@ -200,7 +207,7 @@ describe('Cooking Completion Sync Service', () => {
 
       expect(log.error).toHaveBeenCalledWith('[CookingCompletionSync] Sync failed', {
         historyId: 'history-1',
-        recipeId: 'recipe-1',
+        recipeId: 'recipe-db-1',
         retryCount: 2,
         error: 'Network error',
       });
@@ -213,6 +220,7 @@ describe('Cooking Completion Sync Service', () => {
         {
           historyId: 'history-1',
           recipeId: 'recipe-1',
+          recipeDbId: 'recipe-db-1',
           completedAt: 1000,
           durationMs: 5000,
           source: 'local',
@@ -222,6 +230,7 @@ describe('Cooking Completion Sync Service', () => {
         {
           historyId: 'history-2',
           recipeId: 'recipe-2',
+          recipeDbId: 'recipe-db-2',
           completedAt: 2000,
           durationMs: 6000,
           source: 'local',
@@ -231,6 +240,7 @@ describe('Cooking Completion Sync Service', () => {
         {
           historyId: 'history-3',
           recipeId: 'recipe-3',
+          recipeDbId: 'recipe-db-3',
           completedAt: 3000,
           durationMs: 7000,
           source: 'local',
@@ -258,6 +268,7 @@ describe('Cooking Completion Sync Service', () => {
         {
           historyId: 'history-1',
           recipeId: 'recipe-1',
+          recipeDbId: 'recipe-db-1',
           completedAt: 1000,
           durationMs: 5000,
           source: 'local',
@@ -270,7 +281,7 @@ describe('Cooking Completion Sync Service', () => {
 
       expect(log.error).toHaveBeenCalledWith('[CookingCompletionSync] Sync failed', {
         historyId: 'history-1',
-        recipeId: 'recipe-1',
+        recipeId: 'recipe-db-1',
         retryCount: 0,
         error: 'Database error',
       });

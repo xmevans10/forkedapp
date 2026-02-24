@@ -115,7 +115,14 @@ describe('useDrafts Hook - Guarded Fetch & Merge Tests', () => {
   describe('Draft Merging', () => {
     it('should merge DB drafts with local pending', async () => {
       const localPending = [
-        { id: 'local-1', title: 'Local Draft', sync_state: 'pending', db_id: null },
+        {
+          id: 'local-1',
+          title: 'Local Draft',
+          sync_state: 'pending',
+          db_id: null,
+          ingredients: [],
+          steps: [],
+        },
       ];
 
       useRecipeStore.mockReturnValue({
@@ -134,7 +141,14 @@ describe('useDrafts Hook - Guarded Fetch & Merge Tests', () => {
 
     it('should deduplicate synced recipes', async () => {
       const syncedLocal = [
-        { id: 'local-1', title: 'Synced Draft', sync_state: 'synced', db_id: 'draft-1' },
+        {
+          id: 'local-1',
+          title: 'Synced Draft',
+          sync_state: 'synced',
+          db_id: 'draft-1',
+          ingredients: [],
+          steps: [],
+        },
       ];
 
       useRecipeStore.mockReturnValue({

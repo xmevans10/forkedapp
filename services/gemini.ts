@@ -106,6 +106,7 @@ export async function generateTextViaEdge(
         feature,
         cost,
         payload,
+        timezone_offset_minutes: getTimezoneOffsetMinutes(),
       },
     });
 
@@ -264,6 +265,7 @@ export async function enqueueGenerationJob(
         options,
         feature,
         cost,
+        timezone_offset_minutes: getTimezoneOffsetMinutes(),
       },
     });
 
@@ -291,6 +293,10 @@ export async function enqueueGenerationJob(
     const category = categorizeError(e);
     throw createRecipeGenerationError(e.message, category, { cause: e });
   }
+}
+
+function getTimezoneOffsetMinutes(): number {
+  return new Date().getTimezoneOffset();
 }
 
 

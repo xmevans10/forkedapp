@@ -17,46 +17,62 @@ jest.mock('@react-native-community/netinfo', () => ({
   },
 }));
 
+jest.mock('@services/supabase', () => require('../../__mocks__/supabase'));
+
+const { mockSupabase } = require('../../__mocks__/supabase') as {
+  mockSupabase: {
+    from: jest.Mock;
+  };
+};
+
 // Mock supabase - capture insert calls to verify events are sent
 let capturedEvents: EngagementEventInsert[] = [];
 let insertCallCount = 0;
-
-const mockFrom = jest.fn((table: string) => {
-  if (table === 'engagement_events') {
-    return {
-      insert: jest.fn((events: EngagementEventInsert[]) => {
-        capturedEvents = events;
-        insertCallCount++;
-        // Supabase insert() returns a Promise<{ data, error }> directly
-        return Promise.resolve({ data: null, error: null });
-      }),
-    };
-  }
-  return {
-    insert: jest.fn().mockResolvedValue({ data: null, error: null }),
-  };
-});
-
-jest.mock('@services/supabase', () => ({
-  supabase: {
-    from: mockFrom,
-  },
-}));
+let insertMock: jest.Mock;
 
 // Mock timers
 jest.useFakeTimers();
+
+async function flushPendingTimers(): Promise<void> {
+  const runOnlyPendingTimersAsync = (jest as any).runOnlyPendingTimersAsync as
+    | undefined
+    | (() => Promise<void>);
+
+  if (runOnlyPendingTimersAsync) {
+    await runOnlyPendingTimersAsync();
+  } else {
+    jest.runOnlyPendingTimers();
+  }
+
+  await Promise.resolve();
+}
 
 describe('Event Logger Service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     capturedEvents = [];
     insertCallCount = 0;
-    mockFrom.mockClear();
+    insertMock = jest.fn((events: EngagementEventInsert[]) => {
+      capturedEvents = events;
+      insertCallCount++;
+      return Promise.resolve({ data: null, error: null });
+    });
+
+    (mockSupabase.from as jest.Mock).mockReturnValue({
+      insert: insertMock,
+    });
+
+    const NetInfo = require('@react-native-community/netinfo');
+    NetInfo.default.fetch.mockResolvedValue({
+      isConnected: true,
+      isInternetReachable: true,
+    });
   });
 
   afterEach(async () => {
     // Clean up any intervals and flush remaining events
     await shutdownEventLogger();
+    await flushPendingTimers();
     jest.clearAllTimers();
   });
 
@@ -72,10 +88,10 @@ describe('Event Logger Service', () => {
 
       // Force flush by advancing timers or waiting
       jest.advanceTimersByTime(30000);
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await flushPendingTimers();
 
       // Verify supabase.from was called with engagement_events
-      expect(mockFrom).toHaveBeenCalledWith('engagement_events');
+      expect(mockSupabase.from).toHaveBeenCalledWith('engagement_events');
     });
 
     it('should handle null userId for anonymous users', async () => {
@@ -88,9 +104,9 @@ describe('Event Logger Service', () => {
 
       // Force flush
       jest.advanceTimersByTime(30000);
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await flushPendingTimers();
 
-      expect(mockFrom).toHaveBeenCalledWith('engagement_events');
+      expect(mockSupabase.from).toHaveBeenCalledWith('engagement_events');
     });
 
     it('should create event with correct EngagementEventInsert structure', async () => {
@@ -104,7 +120,7 @@ describe('Event Logger Service', () => {
 
       // Force flush by shutting down (which flushes remaining events)
       await shutdownEventLogger();
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await flushPendingTimers();
 
       expect(capturedEvents.length).toBeGreaterThan(0);
       const event = capturedEvents[0];
@@ -131,7 +147,7 @@ describe('Event Logger Service', () => {
 
       // Flush all queued events by shutting down
       await shutdownEventLogger();
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await flushPendingTimers();
 
       // Verify all events were sent in one batch
       expect(capturedEvents.length).toBe(3);
@@ -151,11 +167,10 @@ describe('Event Logger Service', () => {
       }
 
       // The flush should have been triggered automatically when batch size was reached
-      // Wait for async operations to complete
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await flushPendingTimers();
 
       expect(insertCallCount).toBeGreaterThan(0);
-      expect(mockFrom).toHaveBeenCalledWith('engagement_events');
+      expect(mockSupabase.from).toHaveBeenCalledWith('engagement_events');
     });
   });
 
@@ -195,7 +210,7 @@ describe('Event Logger Service', () => {
 
       // Shutdown should clear interval and flush
       await shutdownEventLogger();
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await flushPendingTimers();
 
       expect(clearIntervalSpy).toHaveBeenCalled();
       expect(insertCallCount).toBeGreaterThan(0);
@@ -212,18 +227,18 @@ describe('Event Logger Service', () => {
 
       // Fast-forward time by 30 seconds to trigger interval flush
       jest.advanceTimersByTime(30000);
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await flushPendingTimers();
 
       // Verify that insert was called (meaning flush happened)
       expect(insertCallCount).toBeGreaterThan(0);
-      expect(mockFrom).toHaveBeenCalledWith('engagement_events');
+      expect(mockSupabase.from).toHaveBeenCalledWith('engagement_events');
     });
   });
 
   describe('network awareness', () => {
     it('should skip flush when offline', async () => {
       const NetInfo = require('@react-native-community/netinfo');
-      NetInfo.default.fetch.mockResolvedValueOnce({
+      NetInfo.default.fetch.mockResolvedValue({
         isConnected: false,
         isInternetReachable: false,
       });
@@ -233,7 +248,7 @@ describe('Event Logger Service', () => {
 
       // Force flush attempt
       jest.advanceTimersByTime(30000);
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await flushPendingTimers();
 
       // Should not have called insert when offline
       expect(insertCallCount).toBe(0);
@@ -251,7 +266,7 @@ describe('Event Logger Service', () => {
 
       // Force flush attempt
       jest.advanceTimersByTime(30000);
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await flushPendingTimers();
 
       // Should have called insert when online
       expect(insertCallCount).toBeGreaterThan(0);
@@ -267,7 +282,7 @@ describe('Event Logger Service', () => {
 
       // Shutdown (simulating app going to background)
       await shutdownEventLogger();
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await flushPendingTimers();
 
       // Verify events were flushed
       expect(capturedEvents.length).toBe(2);
@@ -276,7 +291,7 @@ describe('Event Logger Service', () => {
       // Reset counters
       capturedEvents = [];
       insertCallCount = 0;
-      mockFrom.mockClear();
+      (mockSupabase.from as jest.Mock).mockClear();
 
       // Re-initialize (simulating app coming back to foreground)
       initializeEventLogger();
@@ -284,7 +299,7 @@ describe('Event Logger Service', () => {
 
       // Verify new interval is working
       jest.advanceTimersByTime(30000);
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await flushPendingTimers();
 
       // Should have flushed the new event
       expect(capturedEvents.length).toBe(1);

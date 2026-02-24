@@ -22,50 +22,62 @@ export default function AuthCallbackScreen() {
   const pathname = usePathname();
   const params = useLocalSearchParams();
   const processedRef = useRef(false);
+
+  function logDebug(...args: any[]) {
+    if (__DEV__) {
+      console.log(...args);
+    }
+  }
+
+  function logWarn(...args: any[]) {
+    if (__DEV__) {
+      console.warn(...args);
+    }
+  }
   
   // Debug: Log component mount and all URL-related info
   useEffect(() => {
-    console.log('[Callback] 🎯 Component mounted');
-    console.log('[Callback] 📍 Pathname:', pathname);
-    console.log('[Callback] 🔗 URL from useURL():', url);
-    console.log('[Callback] 📦 Params from useLocalSearchParams():', Object.keys(params));
-    console.log('[Callback] 🔐 isAuthenticated:', isAuthenticated);
-    console.log('[Callback] ⚙️ isInitialized:', isInitialized);
+    logDebug('[Callback] 🎯 Component mounted');
+    logDebug('[Callback] 📍 Pathname:', pathname);
+    logDebug('[Callback] 🔗 URL from useURL():', url);
+    logDebug('[Callback] 📦 Params from useLocalSearchParams():', Object.keys(params));
+    logDebug('[Callback] 🔐 isAuthenticated:', isAuthenticated);
+    logDebug('[Callback] ⚙️ isInitialized:', isInitialized);
   }, []);
   
   // Process deep link URL immediately on mount and when URL changes
   useEffect(() => {
-    console.log('[Callback] 🔄 URL effect triggered, url:', url ? url.substring(0, 100) : 'null');
-    console.log('[Callback] 🔄 processedRef.current:', processedRef.current);
+    logDebug('[Callback] 🔄 URL effect triggered, url:', url ? url.substring(0, 100) : 'null');
+    logDebug('[Callback] 🔄 processedRef.current:', processedRef.current);
     
     if (url && url.includes('auth/callback') && !processedRef.current) {
       processedRef.current = true;
-      console.log('[Callback] ✅ Processing deep link URL:', url.substring(0, 100));
+      logDebug('[Callback] ✅ Processing deep link URL:', url.substring(0, 100));
       handleOAuthCallback(url).catch((error) => {
         console.error('[Callback] ❌ Error processing callback:', error);
         // On error, redirect to auth screen after a short delay
         setTimeout(() => {
-          console.log('[Callback] 🔙 Redirecting to /auth due to error');
+          logDebug('[Callback] 🔙 Redirecting to /auth due to error');
           router.replace('/auth');
         }, 1000);
       });
     } else if (!url) {
-      console.warn('[Callback] ⚠️ No URL from useURL() hook');
+      logWarn('[Callback] ⚠️ No URL from useURL() hook');
     } else if (!url.includes('auth/callback')) {
-      console.warn('[Callback] ⚠️ URL does not contain "auth/callback":', url?.substring(0, 100));
+      logWarn('[Callback] ⚠️ URL does not contain "auth/callback":', url?.substring(0, 100));
     } else if (processedRef.current) {
-      console.log('[Callback] ℹ️ URL already processed, skipping');
+      logDebug('[Callback] ℹ️ URL already processed, skipping');
     }
   }, [url, router]);
   
   // Wait for auth state to update and navigate
   useEffect(() => {
-    console.log('[Callback] 🔐 Auth state effect triggered');
-    console.log('[Callback] 🔐 isAuthenticated:', isAuthenticated);
-    console.log('[Callback] ⚙️ isInitialized:', isInitialized);
+    logDebug('[Callback] 🔐 Auth state effect triggered');
+    logDebug('[Callback] 🔐 isAuthenticated:', isAuthenticated);
+    logDebug('[Callback] ⚙️ isInitialized:', isInitialized);
     
     if (isAuthenticated) {
-      console.log('[Callback] ✅ Authenticated, redirecting to app');
+      logDebug('[Callback] ✅ Authenticated, redirecting to app');
       router.replace('/(tabs)');
       return;
     }
@@ -73,13 +85,13 @@ export default function AuthCallbackScreen() {
     // Wait up to 10 seconds for auth to complete
     const timer = setTimeout(() => {
       if (!isAuthenticated) {
-        console.warn('[Callback] ⚠️ Auth not completed after 10s, redirecting to auth');
+        logWarn('[Callback] ⚠️ Auth not completed after 10s, redirecting to auth');
         router.replace('/auth');
       }
     }, 10000);
 
     return () => {
-      console.log('[Callback] 🧹 Cleaning up auth state timer');
+      logDebug('[Callback] 🧹 Cleaning up auth state timer');
       clearTimeout(timer);
     };
   }, [isAuthenticated, isInitialized, router]);

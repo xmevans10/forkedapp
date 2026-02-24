@@ -743,7 +743,7 @@ function validateRecipeAgainstPrompt(prompt: string, recipe: GeneratedRecipe): {
 }
 
 async function logGenerationAttempt(
-  supabaseClient: ReturnType<typeof createClient>,
+  supabaseClient: any,
   payload: GenerationLogPayload
 ): Promise<void> {
   const { data, error } = await supabaseClient
@@ -759,6 +759,7 @@ async function logGenerationAttempt(
       raw_response: payload.rawResponse ?? null,
       error_details: payload.errorDetails ?? null
     }])
+    .select()
 
   if (error) {
     console.error('❌ Failed to log generation attempt:', {
@@ -1439,6 +1440,12 @@ DISH PRESENTATION:
 |- Emphasizes ingredients and colors
 |- Allows the food to be the sole focus
 
+SAFEGUARDS:
+|- NO TEXT, LABELS, OR UI ELEMENTS
+|- NO WATERMARKS, LOGOS, OR BUTTONS
+|- NO OVERLAYS OR SOCIAL MEDIA INTERFACE ELEMENTS
+|- NO "SHOP" OR "BUY" BUTTONS
+
 OUTPUT: Ultra-clean minimalist food photograph, pure and sophisticated`;
   }
 
@@ -1471,7 +1478,14 @@ DISH:
 |- Garnish: Fresh herbs or complementary garnish that enhances visual appeal
 |- Temperature: Steam or freshness indicators if appropriate
 
-High-resolution, photorealistic, professional food photography quality, appetizing presentation, Instagram-worthy aesthetic.`
+SAFEGUARDS:
+|- NO TEXT, LABELS, OR UI ELEMENTS
+|- NO WATERMARKS, LOGOS, OR BUTTONS
+|- NO OVERLAYS OR SOCIAL MEDIA INTERFACE ELEMENTS
+|- NO "SHOP" OR "BUY" BUTTONS
+|- SHARP, CLEAN FOOD PRESENTATION WITHOUT ANY GRAPHICAL OVERLAYS
+
+High-resolution, photorealistic, professional food photography quality, appetizing presentation.`
 }
 
 async function pollForFluxResult(
@@ -1496,7 +1510,7 @@ async function pollForFluxResult(
       })
 
       if (!response.ok) {
-        console.error(`[Flux] Polling error: ${response.status}`)
+        console.error(`[Flux] Polling error: ${response.status} `)
         continue
       }
 
@@ -1508,7 +1522,7 @@ async function pollForFluxResult(
         // Download and store the image permanently in Supabase Storage
         return await downloadAndStoreImage(result.sample, requestId)
       } else if (status === 'Error' || status === 'Failed') {
-        console.error(`[Flux] Generation failed: ${error || 'Unknown error'}`)
+        console.error(`[Flux] Generation failed: ${error || 'Unknown error'} `)
         return null
       } else if (status === 'Processing') {
         // Continue polling
@@ -1516,13 +1530,13 @@ async function pollForFluxResult(
       }
 
     } catch (error) {
-      console.error(`[Flux] Error polling for result (attempt ${attempts}):`, error)
+      console.error(`[Flux] Error polling for result(attempt ${attempts}): `, error)
       // Continue polling unless it's a critical error
     }
   }
 
   // Timeout
-  console.error(`[Flux] Timeout waiting for image generation (${maxAttempts} attempts)`)
+  console.error(`[Flux] Timeout waiting for image generation(${maxAttempts} attempts)`)
   return null
 }
 
@@ -1545,7 +1559,7 @@ async function downloadAndStoreImage(signedUrl: string, requestId: string): Prom
     const imageBytes = new Uint8Array(imageBuffer)
 
     // Generate a unique filename
-    const filename = `bot-recipes/${requestId}.jpg`
+    const filename = `bot - recipes / ${requestId}.jpg`
 
     // Upload to Supabase Storage
     const { error } = await supabase.storage

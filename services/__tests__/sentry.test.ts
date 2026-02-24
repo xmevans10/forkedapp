@@ -79,20 +79,24 @@ describe('Sentry Service', () => {
       initSentry();
 
       // Should have called Sentry.init with correct config
-      expect(mockSentry.init).toHaveBeenCalledWith({
-        dsn: 'https://example@sentry.io/123',
-        enableAutoSessionTracking: true,
-        sessionTrackingIntervalMillis: 10000,
-        tracesSampleRate: 1,
-        sampleRate: 1,
-        enableNative: true,
-        enableAppHangTracking: true,
-        debug: true,
-        environment: 'development',
-        release: '1.0.0',
-        dist: '1',
-        beforeSend: expect.any(Function),
-      });
+      expect(mockSentry.init).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dsn: 'https://example@sentry.io/123',
+          sendDefaultPii: false,
+          enableAutoSessionTracking: true,
+          sessionTrackingIntervalMillis: 10000,
+          tracesSampleRate: 1,
+          sampleRate: 1,
+          enableNative: true,
+          enableAppHangTracking: true,
+          debug: true,
+          environment: 'development',
+          release: '1.0.0',
+          dist: '1',
+          beforeSend: expect.any(Function),
+          beforeBreadcrumb: expect.any(Function),
+        })
+      );
 
       // Should log success message
       expect(consoleSpy).toHaveBeenCalledWith('✅ Sentry initialized successfully');

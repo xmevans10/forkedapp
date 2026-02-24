@@ -3,7 +3,14 @@
  * Tests the billing and quota enforcement logic
  */
 
-import { assertEquals, assertExists } from "jsr:@std/assert";
+function expectExists(value: unknown, message?: string): void {
+  if (value === undefined || value === null) {
+    throw new Error(message ?? 'Expected value to exist');
+  }
+
+  expect(value).not.toBeUndefined();
+  expect(value).not.toBeNull();
+}
 
 // Mock Supabase client for testing
 interface MockSupabaseClient {
@@ -44,6 +51,14 @@ const mockUserEntitlements = {
     period_start: '2025-01-01T00:00:00Z',
     period_end: '2025-01-31T23:59:59Z',
     banned: true
+  },
+  over_quota: {
+    tier: 'premium',
+    billing_status: 'active',
+    recipes_quota: 100,
+    images_quota: 50,
+    period_start: '2025-01-01T00:00:00Z',
+    period_end: '2025-01-31T23:59:59Z'
   }
 };
 
@@ -148,95 +163,95 @@ async function mockGetUsageStatusDetailed(userId: string, tier: keyof typeof moc
 }
 
 // Test cases for can_user_generate_recipe RPC
-Deno.test("can_user_generate_recipe - allows free tier within quota", async () => {
+test("can_user_generate_recipe - allows free tier within quota", async () => {
   const result = await mockCanUserGenerateRecipe('user-123', 'free');
 
-  assertEquals(result.can_generate, true);
-  assertEquals(result.reason, null);
-  assertEquals(result.billing_status, 'active');
-  assertEquals(result.is_over_quota, false);
+  expect(result.can_generate).toBe(true);
+  expect(result.reason).toBeNull();
+  expect(result.billing_status).toBe('active');
+  expect(result.is_over_quota).toBe(false);
 });
 
-Deno.test("can_user_generate_recipe - allows premium tier within quota", async () => {
+test("can_user_generate_recipe - allows premium tier within quota", async () => {
   const result = await mockCanUserGenerateRecipe('user-123', 'premium');
 
-  assertEquals(result.can_generate, true);
-  assertEquals(result.reason, null);
-  assertEquals(result.billing_status, 'active');
-  assertEquals(result.is_over_quota, false);
+  expect(result.can_generate).toBe(true);
+  expect(result.reason).toBeNull();
+  expect(result.billing_status).toBe('active');
+  expect(result.is_over_quota).toBe(false);
 });
 
-Deno.test("can_user_generate_recipe - blocks delinquent billing status", async () => {
+test("can_user_generate_recipe - blocks delinquent billing status", async () => {
   const result = await mockCanUserGenerateRecipe('user-123', 'delinquent');
 
-  assertEquals(result.can_generate, false);
-  assertEquals(result.reason, 'billing_delinquent');
-  assertEquals(result.billing_status, 'delinquent');
-  assertEquals(result.is_over_quota, false);
+  expect(result.can_generate).toBe(false);
+  expect(result.reason).toBe('billing_delinquent');
+  expect(result.billing_status).toBe('delinquent');
+  expect(result.is_over_quota).toBe(false);
 });
 
-Deno.test("can_user_generate_recipe - blocks banned users", async () => {
+test("can_user_generate_recipe - blocks banned users", async () => {
   const result = await mockCanUserGenerateRecipe('user-123', 'banned');
 
-  assertEquals(result.can_generate, false);
-  assertEquals(result.reason, 'user_banned');
-  assertEquals(result.billing_status, 'active');
-  assertEquals(result.is_over_quota, false);
+  expect(result.can_generate).toBe(false);
+  expect(result.reason).toBe('user_banned');
+  expect(result.billing_status).toBe('active');
+  expect(result.is_over_quota).toBe(false);
 });
 
-Deno.test("can_user_generate_recipe - blocks hard cap exceeded", async () => {
+test("can_user_generate_recipe - blocks hard cap exceeded", async () => {
   // Mock high usage for hard cap test
   const highUsageResult = await mockCanUserGenerateRecipe('user-123', 'premium');
 
   // This test assumes usage is within limits, but in a real scenario
   // we'd need to mock 1000+ recipes used
-  assertEquals(highUsageResult.can_generate, true);
+  expect(highUsageResult.can_generate).toBe(true);
 });
 
 // Test cases for get_usage_status_detailed RPC
-Deno.test("get_usage_status_detailed - returns complete usage data for free tier", async () => {
+test("get_usage_status_detailed - returns complete usage data for free tier", async () => {
   const result = await mockGetUsageStatusDetailed('user-123', 'free');
 
-  assertEquals(result.tier, 'free');
-  assertExists(result.period_start);
-  assertExists(result.period_end);
-  assertEquals(typeof result.recipes_used, 'number');
-  assertEquals(typeof result.images_used, 'number');
-  assertEquals(result.recipes_limit, 7);
-  assertEquals(result.images_limit, 5);
-  assertExists(result.next_reset_time);
-  assertEquals(typeof result.overage_cost_estimate, 'number');
-  assertEquals(result.billing_status, 'active');
-  assertEquals(result.is_over_quota, false);
+  expect(result.tier).toBe('free');
+  expectExists(result.period_start);
+  expectExists(result.period_end);
+  expect(typeof result.recipes_used).toBe('number');
+  expect(typeof result.images_used).toBe('number');
+  expect(result.recipes_limit).toBe(7);
+  expect(result.images_limit).toBe(5);
+  expectExists(result.next_reset_time);
+  expect(typeof result.overage_cost_estimate).toBe('number');
+  expect(result.billing_status).toBe('active');
+  expect(result.is_over_quota).toBe(false);
 });
 
-Deno.test("get_usage_status_detailed - returns complete usage data for premium tier", async () => {
+test("get_usage_status_detailed - returns complete usage data for premium tier", async () => {
   const result = await mockGetUsageStatusDetailed('user-123', 'premium');
 
-  assertEquals(result.tier, 'premium');
-  assertEquals(result.recipes_limit, 100);
-  assertEquals(result.images_limit, 50);
-  assertEquals(result.billing_status, 'active');
-  assertEquals(result.is_over_quota, false);
+  expect(result.tier).toBe('premium');
+  expect(result.recipes_limit).toBe(100);
+  expect(result.images_limit).toBe(50);
+  expect(result.billing_status).toBe('active');
+  expect(result.is_over_quota).toBe(false);
 });
 
-Deno.test("get_usage_status_detailed - shows over quota for delinquent billing", async () => {
+test("get_usage_status_detailed - shows over quota for delinquent billing", async () => {
   const result = await mockGetUsageStatusDetailed('user-123', 'delinquent');
 
-  assertEquals(result.billing_status, 'delinquent');
-  assertEquals(result.is_over_quota, true);
+  expect(result.billing_status).toBe('delinquent');
+  expect(result.is_over_quota).toBe(true);
 });
 
-Deno.test("get_usage_status_detailed - calculates overage cost estimate", async () => {
+test("get_usage_status_detailed - calculates overage cost estimate", async () => {
   const result = await mockGetUsageStatusDetailed('user-123', 'over_quota');
 
-  assertEquals(result.is_over_quota, true);
-  assertEquals(result.overage_cost_estimate > 0, true);
+  expect(result.is_over_quota).toBe(true);
+  expect(result.overage_cost_estimate > 0).toBe(true);
   // With 110 recipes used and 100 limit, overage should be 10 recipes * $0.01 = $0.10
-  assertEquals(result.overage_cost_estimate, 0.1);
+  expect(result.overage_cost_estimate).toBe(0.1);
 });
 
-Deno.test("get_usage_status_detailed - includes all required fields", async () => {
+test("get_usage_status_detailed - includes all required fields", async () => {
   const result = await mockGetUsageStatusDetailed('user-123', 'premium');
 
   const requiredFields = [
@@ -246,41 +261,41 @@ Deno.test("get_usage_status_detailed - includes all required fields", async () =
   ];
 
   for (const field of requiredFields) {
-    assertExists(result[field], `Missing required field: ${field}`);
+    expectExists(result[field], `Missing required field: ${field}`);
   }
 });
 
 // Test for ISO week boundary behavior (free tier)
-Deno.test("Free tier uses ISO week boundary for quota resets", async () => {
+test("Free tier uses ISO week boundary for quota resets", async () => {
   const result = await mockGetUsageStatusDetailed('user-free', 'free');
 
   // Verify free tier gets 7 recipes per ISO week
-  assertEquals(result.recipes_limit, 7);
-  assertEquals(result.tier, 'free');
+  expect(result.recipes_limit).toBe(7);
+  expect(result.tier).toBe('free');
 
   // Note: In a real test, we'd verify that period_end aligns with ISO week boundary
   // (Monday 00:00 UTC), but this mock test focuses on the quota value change
 });
 
 // Integration test simulating real usage patterns
-Deno.test("RPC Integration - complete billing and quota workflow", async () => {
+test("RPC Integration - complete billing and quota workflow", async () => {
   // Test normal user flow
   let canGenerate = await mockCanUserGenerateRecipe('user-normal', 'premium');
-  assertEquals(canGenerate.can_generate, true);
+  expect(canGenerate.can_generate).toBe(true);
 
   let usage = await mockGetUsageStatusDetailed('user-normal', 'premium');
-  assertEquals(usage.is_over_quota, false);
+  expect(usage.is_over_quota).toBe(false);
 
   // Test delinquent user flow
   canGenerate = await mockCanUserGenerateRecipe('user-delinquent', 'delinquent');
-  assertEquals(canGenerate.can_generate, false);
-  assertEquals(canGenerate.reason, 'billing_delinquent');
+  expect(canGenerate.can_generate).toBe(false);
+  expect(canGenerate.reason).toBe('billing_delinquent');
 
   usage = await mockGetUsageStatusDetailed('user-delinquent', 'delinquent');
-  assertEquals(usage.is_over_quota, true);
+  expect(usage.is_over_quota).toBe(true);
 
   // Test banned user flow
   canGenerate = await mockCanUserGenerateRecipe('user-banned', 'banned');
-  assertEquals(canGenerate.can_generate, false);
-  assertEquals(canGenerate.reason, 'user_banned');
+  expect(canGenerate.can_generate).toBe(false);
+  expect(canGenerate.reason).toBe('user_banned');
 });

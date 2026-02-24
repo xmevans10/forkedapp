@@ -9,6 +9,116 @@ import Constants from 'expo-constants';
 // Get Sentry DSN from environment (read dynamically to allow testing)
 let getSentryDSN = () => Constants.expoConfig?.extra?.SENTRY_DSN || '';
 
+const REDACTED_VALUE = '[redacted]';
+
+const SENSITIVE_KEYS = [
+  'authorization',
+  'cookie',
+  'password',
+  'token',
+  'access_token',
+  'refresh_token',
+  'id_token',
+  'code',
+  'secret',
+  'api_key',
+  'apikey',
+  'session',
+];
+
+function redactString(value: string): string {
+  if (!value) return value;
+  const redactedEmail = value.replace(
+    /([a-zA-Z0-9._%+-]+)@([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g,
+    REDACTED_VALUE
+  );
+
+  const redactedTokens = redactedEmail.replace(
+    /(access_token|refresh_token|id_token|token|code)=([^&\s]+)/gi,
+    (_, key) => `${key}=${REDACTED_VALUE}`
+  );
+
+  return redactedTokens.replace(
+    /(Bearer|Token)\s+[A-Za-z0-9._-]+/gi,
+    (_, scheme) => `${scheme} ${REDACTED_VALUE}`
+  );
+}
+
+function sanitizeKeyValue(key: string, value: unknown): unknown {
+  const lowerKey = key.toLowerCase();
+  if (SENSITIVE_KEYS.some((sensitiveKey) => lowerKey.includes(sensitiveKey))) {
+    return REDACTED_VALUE;
+  }
+
+  if (typeof value === 'string') return redactString(value);
+  return sanitizeValue(value);
+}
+
+function sanitizeValue(value: unknown, depth: number = 0): unknown {
+  if (depth > 5) return value;
+  if (typeof value === 'string') return redactString(value);
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeValue(item, depth + 1));
+  }
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>);
+    return entries.reduce<Record<string, unknown>>((acc, [key, val]) => {
+      acc[key] = sanitizeKeyValue(key, val);
+      return acc;
+    }, {});
+  }
+  return value;
+}
+
+function sanitizeUrl(url?: string): string | undefined {
+  if (!url) return url;
+  try {
+    const parsedUrl = new URL(url);
+    parsedUrl.search = '';
+    return parsedUrl.toString();
+  } catch {
+    return redactString(url);
+  }
+}
+
+function sanitizeEvent(event: Sentry.Event): Sentry.Event {
+  const sanitized = { ...event } as Sentry.Event;
+
+  if (sanitized.request?.url) {
+    sanitized.request = {
+      ...sanitized.request,
+      url: sanitizeUrl(sanitized.request.url),
+      headers: sanitizeValue(sanitized.request.headers) as Record<string, string>,
+      cookies: undefined,
+    };
+  }
+
+  if (sanitized.user) {
+    sanitized.user = {
+      id: sanitized.user.id,
+      username: sanitized.user.username,
+    };
+  }
+
+  if (sanitized.breadcrumbs) {
+    sanitized.breadcrumbs = sanitized.breadcrumbs.map((breadcrumb) => ({
+      ...breadcrumb,
+      message: breadcrumb.message ? redactString(breadcrumb.message) : breadcrumb.message,
+      data: sanitizeValue(breadcrumb.data) as Record<string, unknown>,
+    }));
+  }
+
+  if (sanitized.extra) {
+    sanitized.extra = sanitizeValue(sanitized.extra) as Record<string, unknown>;
+  }
+
+  if (sanitized.contexts) {
+    sanitized.contexts = sanitizeValue(sanitized.contexts) as Record<string, unknown>;
+  }
+
+  return sanitized;
+}
+
 // Export for testing - allows overriding the DSN getter in tests
 export const __testSetSentryDSN = (dsn: string) => {
   getSentryDSN = () => dsn;
@@ -55,6 +165,7 @@ export function initSentry(dsn?: string) {
 
   Sentry.init({
     dsn: SENTRY_DSN,
+    sendDefaultPii: false,
 
     // Enable automatic session tracking
     enableAutoSessionTracking: true,
@@ -101,11 +212,20 @@ export function initSentry(dsn?: string) {
         }
       }
 
-      return event;
+      return sanitizeEvent(event);
+    },
+    beforeBreadcrumb(breadcrumb) {
+      return {
+        ...breadcrumb,
+        message: breadcrumb.message ? redactString(breadcrumb.message) : breadcrumb.message,
+        data: sanitizeValue(breadcrumb.data) as Record<string, unknown>,
+      };
     },
   });
 
-  console.log('✅ Sentry initialized successfully');
+  if (__DEV__) {
+    console.log('✅ Sentry initialized successfully');
+  }
 }
 
 /**
@@ -114,7 +234,6 @@ export function initSentry(dsn?: string) {
 export function setSentryUser(userId: string, email?: string, username?: string) {
   Sentry.setUser({
     id: userId,
-    email,
     username,
   });
 }

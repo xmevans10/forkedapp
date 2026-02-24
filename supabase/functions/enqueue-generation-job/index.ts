@@ -13,21 +13,12 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-function hashUserId(userId: string): string {
-    let hash = 0;
-    for (let i = 0; i < userId.length; i++) {
-        const char = userId.charCodeAt(i);
-        hash = ((hash << 5) - hash) + char;
-        hash = hash & hash;
-    }
-    return "uid_" + Math.abs(hash).toString(36).substring(0, 8);
-}
-
 async function getGenerationContext(
     supabase: any,
     userId: string,
     feature: string,
-    cost: number
+    cost: number,
+    timezoneOffsetMinutes: number
 ): Promise<any> {
     // Create service-role client for RPC call
     const supabaseService = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
@@ -72,6 +63,7 @@ async function getGenerationContext(
         p_user_id: userId,
         p_feature: feature,
         p_cost: cost,
+        p_tz_offset_minutes: timezoneOffsetMinutes,
     });
     const durationMs = Date.now() - startTime;
 
@@ -88,11 +80,18 @@ async function getGenerationContext(
         throw new Error(`Failed to get generation context: ${error.message}`);
     }
 
-    if (!data || data.length === 0) {
+    if (!data || data.length === 0 || !data[0]) {
+        console.error(`[enqueue] Empty context returned for user ${hashUserId(userId)}`);
         throw new Error('No generation context returned');
     }
 
     const context = data[0];
+
+    // Add safety check for the expected 'allowed' property
+    if (context.allowed === undefined) {
+        console.error(`[enqueue] Malformed context returned:`, context);
+        throw new Error('Invalid generation context structure');
+    }
 
     return context;
 }
@@ -131,10 +130,22 @@ Deno.serve(async (req: Request) => {
         const {
             job_type = 'text',
             prompt,
-            options = {},
+            options: requestOptions = {},
             feature = 'recipe_package',
             cost = 1,
+            timezone_offset_minutes = 0,
+            // Extract common top-level fields for convenience if they are sent outside options
+            style,
+            dietary_tags,
+            context_snapshot
         } = body;
+
+        // Merge top-level fields into options if not already present
+        const mergedOptions = {
+            ...requestOptions,
+            ...(style ? { style } : {}),
+            ...(dietary_tags ? { dietary_tags } : {}),
+        };
 
         if (!prompt || typeof prompt !== 'string' || prompt.trim().length === 0) {
             return new Response(JSON.stringify({ error: 'Prompt is required' }), {
@@ -149,7 +160,13 @@ Deno.serve(async (req: Request) => {
         const supabaseService = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
         // Perform quick pre-check using cached context
-        const context = await getGenerationContext(supabaseService, userId, feature, cost);
+        const context = await getGenerationContext(
+            supabaseService,
+            userId,
+            feature,
+            cost,
+            timezone_offset_minutes
+        );
 
         console.log(`[enqueue] Context check result: allowed=${context.allowed}, reason=${context.reason}`);
 
@@ -181,12 +198,14 @@ Deno.serve(async (req: Request) => {
                 user_id: userId,
                 job_type,
                 prompt: prompt.trim(),
-                options,
+                options: mergedOptions,
                 status: 'pending',
                 metadata: {
                     feature,
                     cost,
                     enqueued_at: new Date().toISOString(),
+                    timezone_offset_minutes,
+                    context_snapshot,
                 },
             })
             .select()

@@ -1,5 +1,3 @@
-import { fetchLatestPatchNotes } from '../patchNotes';
-
 const mockLimit = jest.fn();
 const mockOrder = jest.fn(() => ({ limit: mockLimit }));
 const mockSelect = jest.fn(() => ({ order: mockOrder }));
@@ -10,6 +8,8 @@ jest.mock('@services/supabase', () => ({
     from: mockFrom,
   },
 }));
+
+const { fetchLatestPatchNotes } = require('../patchNotes');
 
 describe('fetchLatestPatchNote', () => {
   beforeEach(() => {

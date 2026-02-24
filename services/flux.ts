@@ -7,7 +7,7 @@
 
 import { supabase } from './supabase';
 import { generateStyleBasedImagePrompt } from './flux/prompts';
-import { sanitizeInput, containsPromptInjection } from '@utils';
+import { sanitizeInput, containsPromptInjection, appendCacheVersion } from '@utils';
 import { log } from '../lib/logger';
 import { pollJobStatus, enqueueJob } from './jobs';
 import { mapFunctionError } from '../lib/errors/recipe-generation';
@@ -75,6 +75,7 @@ export async function downloadAndStoreImage(
       .from('recipe-images')
       .upload(filename, imageBytes, {
         contentType: 'image/jpeg',
+        cacheControl: '31536000, immutable',
         upsert: true
       });
     
@@ -88,7 +89,7 @@ export async function downloadAndStoreImage(
       .from('recipe-images')
       .getPublicUrl(filename);
 
-    return urlData.publicUrl;
+    return appendCacheVersion(urlData.publicUrl, Date.now());
     
   } catch (error) {
     console.error('[Storage] Error downloading and storing image:', error);

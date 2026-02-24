@@ -3,6 +3,28 @@
  * Tests quota and rate limit error handling
  */
 
+jest.mock('expo-linking', () => ({
+  makeRedirectUri: jest.fn(() => 'forked://auth/callback'),
+  createURL: jest.fn(),
+}));
+
+jest.mock('expo-auth-session', () => ({
+  makeRedirectUri: jest.fn(() => 'forked://auth/callback'),
+  AuthRequest: jest.fn(),
+  AuthSession: jest.fn(),
+}));
+
+jest.mock('@stores/authStore', () => ({
+  useAuthStore: {
+    getState: jest.fn(() => ({ user: { id: 'user-123' } })),
+  },
+}));
+
+jest.mock('@services/recipeGeneration', () => ({
+  generateRecipeWithQuotaCheck: jest.fn(),
+  generateRecipeImageWithQuotaCheck: jest.fn(),
+}));
+
 import { createGenerationSlice, type GenerationSlice } from '../generationSlice';
 import { type RecipeGenerationError } from '../../../../lib/errors/recipe-generation';
 
@@ -164,18 +186,46 @@ describe('Generation Slice - Quota & Rate Limit Handling', () => {
 
   describe('State Clearing', () => {
     it('should clear quota and rate limit states on successful generation start', () => {
-      // This would be tested in integration, but we verify the initial state clearing
-      const initialSetCall = set.mock.calls.find(call =>
-        call[0].isGenerating === true && call[0].generationProgress === 0
-      );
+      const { generateRecipeWithQuotaCheck, generateRecipeImageWithQuotaCheck } = require('@services/recipeGeneration');
 
-      // The initial state should clear error states
-      expect(initialSetCall?.[0]).toMatchObject({
-        error: null,
-        quotaExceeded: null,
-        rateLimited: null,
-        isGenerating: true,
-        generationProgress: 0,
+      get.mockReturnValue({
+        saveGeneratedRecipe: jest.fn(),
+        saveRecipeToCookbook: jest.fn(),
+      });
+
+      (generateRecipeWithQuotaCheck as jest.Mock).mockResolvedValue({
+        title: 'Test Recipe',
+        description: 'Test',
+        ingredients: [],
+        steps: [],
+        prepTime: 1,
+        cookTime: 1,
+        servings: 1,
+        style: 'comfort',
+        dietaryTags: [],
+        difficulty: 'easy',
+        imagePrompt: 'test',
+      });
+
+      (generateRecipeImageWithQuotaCheck as jest.Mock).mockResolvedValue({
+        success: false,
+        skipped: true,
+        reason: 'skip',
+        nextRetryTime: null,
+      });
+
+      return slice.generateRecipe({ prompt: 'Test', dietaryTags: [] }).then(() => {
+        const initialSetCall = set.mock.calls.find(call =>
+          call[0].isGenerating === true && call[0].generationProgress === 0
+        );
+
+        expect(initialSetCall?.[0]).toMatchObject({
+          error: null,
+          quotaExceeded: null,
+          rateLimited: null,
+          isGenerating: true,
+          generationProgress: 0,
+        });
       });
     });
   });

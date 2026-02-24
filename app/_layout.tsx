@@ -4,7 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useFonts, DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
 import { View, ActivityIndicator, AppState } from 'react-native';
-import { ThemeProvider, SafeSuperwallProvider } from '@contexts';
+import { ThemeProvider } from '@contexts';
 import { useAuthStore, useRecipeStore } from '@stores';
 import { migrateLocalDraftsToDb } from '@stores/recipeStore';
 import { useEffect, useRef } from 'react';
@@ -14,7 +14,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ErrorBoundary } from '@components/base';
 import { initializePushNotifications } from '@services/pushNotifications';
 import { logTelemetry } from '@utils/telemetry';
-import Constants from 'expo-constants';
 import { shouldRequireBiometric, authenticateWithBiometric } from '@services/biometric';
 
 import { log, logSafeUserId } from '@lib/logger';
@@ -119,33 +118,12 @@ export default function RootLayout() {
     };
   }, [isAuthenticated]);
 
-  // AppState listener for subscription sync on foreground
+  // AppState listener for foreground-only actions
   useEffect(() => {
     if (!isAuthenticated || !user?.id) return;
 
     const subscription = AppState.addEventListener('change', async (state) => {
       if (state === 'active') {
-        // App came to foreground - sync subscription if last sync is older than 15 minutes
-        const { lastSubscriptionSyncAt } = useAuthStore.getState();
-        const now = Date.now();
-        const fifteenMinutes = 15 * 60 * 1000;
-
-        if (!lastSubscriptionSyncAt || (now - lastSubscriptionSyncAt) > fifteenMinutes) {
-          try {
-            const { syncSubscriptionStatus } = await import('@services/subscriptionState');
-            await syncSubscriptionStatus(user.id);
-            logTelemetry('subscription_foreground_sync', {
-              user_id: user.id,
-              time_since_last_sync_ms: lastSubscriptionSyncAt ? now - lastSubscriptionSyncAt : null
-            });
-          } catch (error) {
-            log.error('[AppLayout] Error syncing subscription on foreground', {
-              error,
-              userId: logSafeUserId(user.id),
-            });
-          }
-        }
-
         // Check if biometric authentication is required
         try {
           const requiresBiometric = await shouldRequireBiometric(5 * 60 * 1000); // 5 minutes
@@ -300,46 +278,32 @@ export default function RootLayout() {
   }
 
   const renderRoot = () => {
-    const superwallKey = Constants.expoConfig?.extra?.superwall?.publicApiKey;
-    if (!superwallKey) {
-      log.warn('[RootLayout] WARNING: EXPO_PUBLIC_SUPERWALL_API_KEY is not configured. Paywalls will not function.');
-    }
-
-    console.log(`[PAYWALL_DEBUG] Superwall API key configured: ${!!superwallKey}`);
-
     return (
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <SafeSuperwallProvider
-          apiKeys={{
-            ios: superwallKey || '',
-            android: superwallKey || '',
-          }}
-        >
-          <ThemeProvider>
-            <SafeAreaProvider>
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                }}
-              >
-                <Stack.Screen name="auth" options={{ headerShown: false }} />
-                <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
-                <Stack.Screen name="onboarding/index" options={{ headerShown: false }} />
-                <Stack.Screen name="generating" options={{ headerShown: false }} />
-                <Stack.Screen name="recipe-preview" options={{ headerShown: false }} />
-                <Stack.Screen name="recipe/[id]" options={{ headerShown: false }} />
-                <Stack.Screen name="settings" options={{ headerShown: false }} />
-                <Stack.Screen name="searchresults" options={{ headerShown: false }} />
-                <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
-                <Stack.Screen name="user/[username]" options={{ headerShown: false }} />
-                <Stack.Screen name="followers-following/[userId]" options={{ headerShown: false }} />
-                <Stack.Screen name="diagnostics" options={{ headerShown: false }} />
-                <Stack.Screen name="reset-password" options={{ headerShown: false }} />
-                <Stack.Screen name="index" options={{ headerShown: false }} />
-              </Stack>
-            </SafeAreaProvider>
-          </ThemeProvider>
-        </SafeSuperwallProvider>
+        <ThemeProvider>
+          <SafeAreaProvider>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+              }}
+            >
+              <Stack.Screen name="auth" options={{ headerShown: false }} />
+              <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
+              <Stack.Screen name="onboarding/index" options={{ headerShown: false }} />
+              <Stack.Screen name="generating" options={{ headerShown: false }} />
+              <Stack.Screen name="recipe-preview" options={{ headerShown: false }} />
+              <Stack.Screen name="recipe/[id]" options={{ headerShown: false }} />
+              <Stack.Screen name="settings" options={{ headerShown: false }} />
+              <Stack.Screen name="searchresults" options={{ headerShown: false }} />
+              <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
+              <Stack.Screen name="user/[username]" options={{ headerShown: false }} />
+              <Stack.Screen name="followers-following/[userId]" options={{ headerShown: false }} />
+              <Stack.Screen name="diagnostics" options={{ headerShown: false }} />
+              <Stack.Screen name="reset-password" options={{ headerShown: false }} />
+              <Stack.Screen name="index" options={{ headerShown: false }} />
+            </Stack>
+          </SafeAreaProvider>
+        </ThemeProvider>
       </GestureHandlerRootView>
     );
   };

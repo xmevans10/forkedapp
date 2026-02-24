@@ -5,7 +5,7 @@
 
 /**
  * Log telemetry event with optional metadata
- * Currently logs to console; integrate with Sentry/Mixpanel/etc. as needed
+ * Rule: analytics events are breadcrumbs only (not Sentry issues)
  */
 export function logTelemetry(event: string, data?: Record<string, any>) {
   // Log to console in development
@@ -13,14 +13,30 @@ export function logTelemetry(event: string, data?: Record<string, any>) {
     console.log(`[Telemetry] ${event}`, data);
   }
 
-  // Send to Sentry
   try {
-    const { captureMessage } = require('@services/sentry');
-    captureMessage(event, 'info');
-
-    // Add breadcrumb for context
     const { addBreadcrumb } = require('@services/sentry');
     addBreadcrumb('telemetry', event, data);
+  } catch (e) {
+    // Fail silently if Sentry is not available
+  }
+}
+
+/**
+ * Log an error-worthy telemetry event
+ * Rule: use this only for actionable failures (not user behavior)
+ */
+export function logErrorTelemetry(event: string, error?: Error, data?: Record<string, any>) {
+  if (__DEV__) {
+    console.warn(`[Telemetry Error] ${event}`, { error, ...data });
+  }
+
+  try {
+    const { captureException, captureMessage } = require('@services/sentry');
+    if (error) {
+      captureException(error, { event, ...data });
+      return;
+    }
+    captureMessage(event, 'error');
   } catch (e) {
     // Fail silently if Sentry is not available
   }
@@ -212,6 +228,68 @@ export function logImageRetryFailed(recipeId: string, error: string, latency: nu
     recipeId,
     error,
     latency,
+    timestamp: Date.now(),
+  });
+}
+
+/**
+ * Log image load performance events
+ */
+export function logImageLoadStart(imageUrl: string, context?: Record<string, any>) {
+  logTelemetry('image_load_start', {
+    imageUrl,
+    context,
+    timestamp: Date.now(),
+  });
+}
+
+export function logImageLoadEnd(
+  imageUrl: string,
+  durationMs: number,
+  cacheHitLikely: boolean,
+  context?: Record<string, any>
+) {
+  logTelemetry('image_load_end', {
+    imageUrl,
+    durationMs,
+    cacheHitLikely,
+    context,
+    timestamp: Date.now(),
+  });
+}
+
+export function logImageLoadError(imageUrl: string, error: string, context?: Record<string, any>) {
+  logTelemetry('image_load_error', {
+    imageUrl,
+    error,
+    context,
+    timestamp: Date.now(),
+  });
+}
+
+/**
+ * Log feed performance markers
+ */
+export function logFeedFirstPaint(durationMs: number, itemCount: number, context?: Record<string, any>) {
+  logTelemetry('feed_first_paint', {
+    durationMs,
+    itemCount,
+    context,
+    timestamp: Date.now(),
+  });
+}
+
+export function logFeedScrollJank(
+  totalEvents: number,
+  jankEvents: number,
+  maxFrameMs: number,
+  context?: Record<string, any>
+) {
+  logTelemetry('feed_scroll_jank', {
+    totalEvents,
+    jankEvents,
+    maxFrameMs,
+    context,
     timestamp: Date.now(),
   });
 }

@@ -4,68 +4,19 @@ import { useRouter } from 'expo-router';
 import { useRecipeStore } from '@stores';
 import { useAuthStore } from '@stores/authStore';
 import { logTelemetry } from '@utils/telemetry';
-import { usePlacement } from 'expo-superwall';
-import { SUPERWALL_PLACEMENTS } from '@constants/paywall';
 import { useNotification } from '@hooks';
 
 export function useRecipeGenerationFlow() {
   const { generateRecipeWithImage, isGenerating, currentRecipe, error, clearError } = useRecipeStore();
-  const { user, isPro } = useAuthStore();
+  const { user } = useAuthStore();
   const router = useRouter();
   const lastGenerateTime = useRef(0);
   const [wasGenerating, setWasGenerating] = useState(false);
+  const [isQuotaBlocked, setIsQuotaBlocked] = useState(false);
+  const [quotaBlockedDayKey, setQuotaBlockedDayKey] = useState<string | null>(null);
+  const [isQuotaModalVisible, setIsQuotaModalVisible] = useState(false);
 
   const { bannerVisible, bannerMessage, bannerType, showBanner, dismissBanner } = useNotification();
-
-  const { registerPlacement } = usePlacement({
-    onDismiss: (_, result) => {
-      const dismissTime = new Date().toISOString();
-      console.log(`[PAYWALL_DEBUG] [useRecipeGenerationFlow] Paywall dismissed at ${dismissTime}`);
-      console.log(`[PAYWALL_DEBUG] [useRecipeGenerationFlow] Dismiss result:`, {
-        result,
-        resultType: typeof result,
-        resultKeys: result ? Object.keys(result) : [],
-        fullResult: result,
-      });
-      logTelemetry('upgrade_flow_dismissed', { result });
-    },
-    onPresent: (info) => {
-      const presentTime = new Date().toISOString();
-      console.log(`[PAYWALL_DEBUG] [useRecipeGenerationFlow] ✅ Paywall presented at ${presentTime}`);
-      console.log(`[PAYWALL_DEBUG] [useRecipeGenerationFlow] Presentation info:`, {
-        placement: SUPERWALL_PLACEMENTS.UPGRADE_PRO,
-        infoType: typeof info,
-        infoKeys: info ? Object.keys(info) : [],
-        fullInfo: info,
-      });
-      console.log('[useRecipeGenerationFlow] Paywall presented:', info);
-      logTelemetry('paywall_presented', { placement: SUPERWALL_PLACEMENTS.UPGRADE_PRO, ...info });
-    },
-    onError: (err) => {
-      const errorTime = new Date().toISOString();
-      console.error(`[PAYWALL_DEBUG] [useRecipeGenerationFlow] ❌ Paywall error at ${errorTime}`);
-      console.error(`[PAYWALL_DEBUG] [useRecipeGenerationFlow] Error details:`, {
-        errorType: typeof err,
-        errorMessage: typeof err === 'string' ? err : (err as any)?.message || 'Unknown error',
-        errorStack: err instanceof Error ? err.stack : 'No stack trace',
-        errorKeys: err ? Object.keys(err) : [],
-        fullError: err,
-        placement: SUPERWALL_PLACEMENTS.UPGRADE_PRO,
-      });
-      console.error('[useRecipeGenerationFlow] Paywall error:', err);
-      const errorMessage = typeof err === 'string' ? err : (err as any)?.message || 'Unknown error';
-      logTelemetry('paywall_error', { placement: SUPERWALL_PLACEMENTS.UPGRADE_PRO, error: errorMessage });
-      // Show fallback error banner when paywall fails to present
-      showBanner('Unable to show upgrade options. Please try again or visit Settings to upgrade.', 'error');
-    },
-  });
-
-  // TODO: Design paywall in Superwall dashboard for 'upgrade_pro' placement
-  // Requirements:
-  // - Show current usage: "3 of 3 free recipes used this month"
-  // - Pro plan offer: "$9.99/month - Unlimited recipes & images"
-  // - Upgrade CTA button that triggers purchaseFromAppStore/purchaseFromGooglePlay
-  // - Handle pending/purchased/failed states from purchase controller
 
   // Watch for generation completion
   React.useEffect(() => {
@@ -86,6 +37,17 @@ export function useRecipeGenerationFlow() {
 
   const handleGenerateRecipe = async (prompt: string, imageStyle: string) => {
     console.log('[useRecipeGenerationFlow] handleGenerateRecipe called', { prompt, imageStyle });
+
+    if (isQuotaBlocked) {
+      const currentDayKey = getLocalDayKey(new Date());
+      if (quotaBlockedDayKey && currentDayKey !== quotaBlockedDayKey) {
+        setIsQuotaBlocked(false);
+        setQuotaBlockedDayKey(null);
+      } else {
+        setIsQuotaModalVisible(true);
+        return;
+      }
+    }
 
     const now = Date.now();
     if (now - lastGenerateTime.current < 1500) {
@@ -127,31 +89,23 @@ export function useRecipeGenerationFlow() {
       // Navigate back to create screen so banner is visible
       router.back();
 
-      // Check if error is quota-related and show paywall
-      if (error && typeof error === 'object' && 'code' in error) {
+      // Check if error is quota-related and show a simple message (paywalls disabled)
+      if (error && typeof error === 'object') {
         const err = error as any;
-        if (err.code === 'quota-exceeded' && user) {
-          console.log(`[PAYWALL_DEBUG] [useRecipeGenerationFlow] Quota exceeded - triggering paywall`);
-          console.log(`[PAYWALL_DEBUG] [useRecipeGenerationFlow] Error code: ${err.code}, User ID: ${user.id}`);
-          console.log('[useRecipeGenerationFlow] Quota exceeded - showing paywall');
+        const errorMessage = error instanceof Error ? error.message.toLowerCase() : '';
+        const isQuotaError =
+          err.code === 'quota-exceeded' ||
+          err.status === 402 ||
+          err.status === 429 ||
+          errorMessage.includes('quota') ||
+          errorMessage.includes('more recipes at midnight');
+
+        if (isQuotaError && user) {
+          console.log('[useRecipeGenerationFlow] Quota exceeded');
           logTelemetry('recipe_quota_exhausted', { user_id: user.id });
-          try {
-            console.log(`[PAYWALL_DEBUG] [useRecipeGenerationFlow] Calling registerPlacement with placement: ${SUPERWALL_PLACEMENTS.UPGRADE_PRO}`);
-            await registerPlacement({ placement: SUPERWALL_PLACEMENTS.UPGRADE_PRO });
-            console.log(`[PAYWALL_DEBUG] [useRecipeGenerationFlow] ✅ registerPlacement completed successfully`);
-          } catch (paywallError) {
-            console.error(`[PAYWALL_DEBUG] [useRecipeGenerationFlow] ❌ Paywall registration failed`);
-            console.error(`[PAYWALL_DEBUG] [useRecipeGenerationFlow] Paywall error details:`, {
-              errorType: paywallError?.constructor?.name || typeof paywallError,
-              errorMessage: paywallError instanceof Error ? paywallError.message : String(paywallError),
-              errorStack: paywallError instanceof Error ? paywallError.stack : 'No stack trace',
-              errorKeys: paywallError ? Object.keys(paywallError) : [],
-              fullError: paywallError,
-            });
-            console.error('[useRecipeGenerationFlow] Paywall registration failed:', paywallError);
-            // Fallback banner will be shown by onError callback, but also show here as backup
-            showBanner('Daily recipe limit reached. Upgrade to Pro for more access.', 'error');
-          }
+          setIsQuotaBlocked(true);
+          setQuotaBlockedDayKey(getLocalDayKey(new Date()));
+          setIsQuotaModalVisible(true);
           return;
         }
       }
@@ -170,5 +124,12 @@ export function useRecipeGenerationFlow() {
     bannerMessage,
     bannerType,
     dismissBanner,
+    isQuotaBlocked,
+    isQuotaModalVisible,
+    dismissQuotaModal: () => setIsQuotaModalVisible(false),
   };
+}
+
+function getLocalDayKey(date: Date): string {
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }

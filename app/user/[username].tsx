@@ -1,17 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { useLocalSearchParams, router } from 'expo-router';
 import { ProfileScreen } from '@components/profile';
 import { useUserProfileScreen } from '@hooks';
-import { useAuthStore } from '@stores';
-import { usePlacement } from 'expo-superwall';
-import { Alert } from 'react-native';
-import { SUPERWALL_PLACEMENTS } from '@constants/paywall';
 
 export default function UserProfilePage() {
   const { username } = useLocalSearchParams<{ username: string }>();
-  const { isPro } = useAuthStore();
-  const { registerPlacement } = usePlacement();
-  const [isUpgradeLoading, setIsUpgradeLoading] = useState(false);
 
   const {
     profileUser,
@@ -53,18 +46,6 @@ export default function UserProfilePage() {
     }
   }, [profileUser]);
 
-  const handleUpgradePress = useCallback(async () => {
-    try {
-      setIsUpgradeLoading(true);
-      await registerPlacement({ placement: SUPERWALL_PLACEMENTS.UPGRADE_PRO });
-    } catch (error) {
-      console.error('[UserProfile] Failed to show upgrade paywall:', error);
-      Alert.alert('Upgrade unavailable', 'Unable to open the paywall right now. Please try again later.');
-    } finally {
-      setIsUpgradeLoading(false);
-    }
-  }, [registerPlacement]);
-
   const handleViewHistoryPress = useCallback(() => {
     if (profileUser) {
       router.push(`/user/${profileUser.username}/cooking-history`);
@@ -87,9 +68,7 @@ export default function UserProfilePage() {
       showBackButton={true}
       showShareButton={true}
       showSettingsButton={false}
-      showUpgradeButton={isViewingOwnProfile && !isPro}
-      upgradeButtonLoading={isViewingOwnProfile ? isUpgradeLoading : false}
-      onUpgradePress={handleUpgradePress}
+      showUpgradeButton={false}
       onViewHistory={handleViewHistoryPress}
       cookingStats={cookingStats || undefined}
       recipesScale={recipesScale}

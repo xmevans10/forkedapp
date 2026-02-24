@@ -2,8 +2,6 @@
  * Tests for circuit breaker functionality in ai-generate-text edge function
  */
 
-import { assertEquals, assertExists } from "jsr:@std/assert";
-
 // Mock the circuit breaker variables and functions
 let circuitBreakerFailures = 0;
 let circuitBreakerLastFailure = 0;
@@ -29,25 +27,25 @@ function resetCircuitBreaker(): void {
 }
 
 // Test cases
-Deno.test("Circuit Breaker - should start inactive", () => {
+test("Circuit Breaker - should start inactive", () => {
   resetCircuitBreaker();
-  assertEquals(isCircuitBreakerActive(), false);
+  expect(isCircuitBreakerActive()).toBe(false);
 });
 
-Deno.test("Circuit Breaker - should activate after threshold failures", () => {
+test("Circuit Breaker - should activate after threshold failures", () => {
   resetCircuitBreaker();
 
   // Should not be active with fewer than threshold failures
   triggerCircuitBreaker();
   triggerCircuitBreaker();
-  assertEquals(isCircuitBreakerActive(), false);
+  expect(isCircuitBreakerActive()).toBe(false);
 
   // Should activate on threshold failure
   triggerCircuitBreaker();
-  assertEquals(isCircuitBreakerActive(), true);
+  expect(isCircuitBreakerActive()).toBe(true);
 });
 
-Deno.test("Circuit Breaker - should stay active within timeout period", () => {
+test("Circuit Breaker - should stay active within timeout period", () => {
   resetCircuitBreaker();
 
   // Activate circuit breaker
@@ -55,13 +53,14 @@ Deno.test("Circuit Breaker - should stay active within timeout period", () => {
   triggerCircuitBreaker();
   triggerCircuitBreaker();
 
-  assertEquals(isCircuitBreakerActive(), true);
+  expect(isCircuitBreakerActive()).toBe(true);
 
   // Should still be active immediately after
-  assertEquals(isCircuitBreakerActive(), true);
+  expect(isCircuitBreakerActive()).toBe(true);
 });
 
-Deno.test("Circuit Breaker - should reset after timeout period", async () => {
+test("Circuit Breaker - should reset after timeout period", async () => {
+  jest.useFakeTimers();
   resetCircuitBreaker();
 
   // Activate circuit breaker
@@ -69,16 +68,18 @@ Deno.test("Circuit Breaker - should reset after timeout period", async () => {
   triggerCircuitBreaker();
   triggerCircuitBreaker();
 
-  assertEquals(isCircuitBreakerActive(), true);
+  expect(isCircuitBreakerActive()).toBe(true);
 
   // Wait for timeout to expire
-  await new Promise(resolve => setTimeout(resolve, CIRCUIT_BREAKER_TIMEOUT_MS + 100));
+  jest.advanceTimersByTime(CIRCUIT_BREAKER_TIMEOUT_MS + 100);
+  await Promise.resolve();
 
   // Should auto-reset after timeout
-  assertEquals(isCircuitBreakerActive(), false);
+  expect(isCircuitBreakerActive()).toBe(false);
+  jest.useRealTimers();
 });
 
-Deno.test("Circuit Breaker - should reset manually", () => {
+test("Circuit Breaker - should reset manually", () => {
   resetCircuitBreaker();
 
   // Activate circuit breaker
@@ -86,59 +87,59 @@ Deno.test("Circuit Breaker - should reset manually", () => {
   triggerCircuitBreaker();
   triggerCircuitBreaker();
 
-  assertEquals(isCircuitBreakerActive(), true);
+  expect(isCircuitBreakerActive()).toBe(true);
 
   // Manual reset
   resetCircuitBreaker();
-  assertEquals(isCircuitBreakerActive(), false);
+  expect(isCircuitBreakerActive()).toBe(false);
 });
 
-Deno.test("Circuit Breaker - should track failure timestamps", () => {
+test("Circuit Breaker - should track failure timestamps", () => {
   resetCircuitBreaker();
 
   const beforeTime = Date.now();
   triggerCircuitBreaker();
   const afterTime = Date.now();
 
-  assertExists(circuitBreakerLastFailure);
-  assertEquals(circuitBreakerLastFailure >= beforeTime, true);
-  assertEquals(circuitBreakerLastFailure <= afterTime, true);
+  expect(circuitBreakerLastFailure).toBeTruthy();
+  expect(circuitBreakerLastFailure >= beforeTime).toBe(true);
+  expect(circuitBreakerLastFailure <= afterTime).toBe(true);
 });
 
-Deno.test("Circuit Breaker - should handle multiple failure sequences", () => {
+test("Circuit Breaker - should handle multiple failure sequences", () => {
   resetCircuitBreaker();
 
   // First sequence
   triggerCircuitBreaker();
   triggerCircuitBreaker();
   triggerCircuitBreaker();
-  assertEquals(isCircuitBreakerActive(), true);
+  expect(isCircuitBreakerActive()).toBe(true);
 
   // Reset and start second sequence
   resetCircuitBreaker();
-  assertEquals(isCircuitBreakerActive(), false);
+  expect(isCircuitBreakerActive()).toBe(false);
 
   // New failures should work independently
   triggerCircuitBreaker();
   triggerCircuitBreaker();
-  assertEquals(isCircuitBreakerActive(), false);
+  expect(isCircuitBreakerActive()).toBe(false);
 });
 
-Deno.test("Circuit Breaker - failure count should accumulate correctly", () => {
+test("Circuit Breaker - failure count should accumulate correctly", () => {
   resetCircuitBreaker();
 
-  assertEquals(circuitBreakerFailures, 0);
+  expect(circuitBreakerFailures).toBe(0);
 
   triggerCircuitBreaker();
-  assertEquals(circuitBreakerFailures, 1);
+  expect(circuitBreakerFailures).toBe(1);
 
   triggerCircuitBreaker();
-  assertEquals(circuitBreakerFailures, 2);
+  expect(circuitBreakerFailures).toBe(2);
 
   triggerCircuitBreaker();
-  assertEquals(circuitBreakerFailures, 3);
+  expect(circuitBreakerFailures).toBe(3);
 
   // Manual reset
   resetCircuitBreaker();
-  assertEquals(circuitBreakerFailures, 0);
+  expect(circuitBreakerFailures).toBe(0);
 });

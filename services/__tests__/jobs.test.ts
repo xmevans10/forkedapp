@@ -90,6 +90,7 @@ describe('Job Queue Utilities', () => {
           options: {},
           feature: 'recipe_package',
           cost: 1,
+          timezone_offset_minutes: expect.any(Number),
         },
       });
     });

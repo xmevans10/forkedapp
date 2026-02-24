@@ -9,10 +9,28 @@ jest.mock('@services/patchNotes', () => ({
 const mockFetch = fetchLatestPatchNotes as jest.Mock;
 
 describe('usePatchNotesStore', () => {
+  const storage = new Map<string, string>();
+
   beforeEach(async () => {
     jest.clearAllMocks();
     usePatchNotesStore.getState().reset();
-    await AsyncStorage.clear();
+
+    storage.clear();
+    (AsyncStorage.getItem as jest.Mock).mockImplementation((key: string) =>
+      Promise.resolve(storage.has(key) ? storage.get(key) ?? null : null)
+    );
+    (AsyncStorage.setItem as jest.Mock).mockImplementation((key: string, value: string) => {
+      storage.set(key, value);
+      return Promise.resolve();
+    });
+    (AsyncStorage.removeItem as jest.Mock).mockImplementation((key: string) => {
+      storage.delete(key);
+      return Promise.resolve();
+    });
+    (AsyncStorage.clear as jest.Mock).mockImplementation(() => {
+      storage.clear();
+      return Promise.resolve();
+    });
   });
 
   it('loads multiple notes and shows visible', async () => {

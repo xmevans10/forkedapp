@@ -121,6 +121,7 @@ export async function enqueueJob(
       options,
       feature,
       cost,
+      timezone_offset_minutes: getTimezoneOffsetMinutes(),
     },
   });
 
@@ -129,6 +130,10 @@ export async function enqueueJob(
   }
 
   return data.job_id;
+}
+
+function getTimezoneOffsetMinutes(): number {
+  return new Date().getTimezoneOffset();
 }
 
 

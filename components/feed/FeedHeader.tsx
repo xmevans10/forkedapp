@@ -17,12 +17,12 @@ export function FeedHeader({ onSearchPress }: FeedHeaderProps) {
         alignItems: 'center',
         justifyContent: 'center',
         paddingHorizontal: 12,
-        paddingTop: 0,
-        paddingBottom: 0,
+        height: 56, // Explicit header height
+        backgroundColor: colors.background,
         position: 'relative',
       }}
     >
-      <Logo size="lg" />
+      <Logo size="header" />
 
       <TouchableOpacity
         onPress={onSearchPress}

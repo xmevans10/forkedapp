@@ -1,35 +1,16 @@
-import { View, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@components/base';
 import { useTheme } from '@contexts';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { usePlacement } from 'expo-superwall';
-import { useAuthStore } from '@stores/authStore';
-import { useState } from 'react';
-import { SUPERWALL_PLACEMENTS } from '@constants/paywall';
 import { FEATURES } from '@constants/config';
 
 export default function SettingsIndexScreen() {
   const { colors } = useTheme();
-  const { isPro } = useAuthStore();
-  const { registerPlacement } = usePlacement();
-  const [upgradeLoading, setUpgradeLoading] = useState(false);
 
   const handleBack = () => {
     router.back();
-  };
-
-  const handleUpgradePress = async () => {
-    try {
-      setUpgradeLoading(true);
-      await registerPlacement({ placement: SUPERWALL_PLACEMENTS.UPGRADE_PRO });
-    } catch (error) {
-      console.error('[Settings] Failed to show upgrade paywall:', error);
-      Alert.alert('Upgrade unavailable', 'Unable to open the paywall right now. Please try again later.');
-    } finally {
-      setUpgradeLoading(false);
-    }
   };
 
   return (
@@ -47,33 +28,6 @@ export default function SettingsIndexScreen() {
 
         <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
           <View style={{ paddingHorizontal: 20 }}>
-            {/* Premium Section */}
-            {!isPro && (
-              <>
-                <Text size="sm" weight="bold" style={{ color: colors.textSecondary, marginBottom: 8, marginTop: 8, textTransform: 'uppercase' }}>
-                  premium
-                </Text>
-                
-                <TouchableOpacity
-                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.brandPrimaryLight, borderRadius: 8, marginBottom: 12 }}
-                  onPress={handleUpgradePress}
-                  disabled={upgradeLoading}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Ionicons name="star" size={20} color={colors.brandPrimaryDark} style={{ marginRight: 12 }} />
-                    <Text size="sm" weight="bold" style={{ color: colors.brandPrimaryDark }}>
-                      {upgradeLoading ? 'opening paywall…' : 'upgrade to pro'}
-                    </Text>
-                  </View>
-                  {upgradeLoading ? (
-                    <ActivityIndicator size="small" color={colors.brandPrimaryDark} />
-                  ) : (
-                    <Ionicons name="chevron-forward" size={16} color={colors.brandPrimaryDark} />
-                  )}
-                </TouchableOpacity>
-              </>
-            )}
-
             {/* Profile Section */}
             <Text size="sm" weight="bold" style={{ color: colors.textSecondary, marginBottom: 8, marginTop: 8, textTransform: 'uppercase' }}>
               profile
@@ -98,20 +52,6 @@ export default function SettingsIndexScreen() {
               settings
             </Text>
 
-            {/* Subscription Management */}
-            <TouchableOpacity
-              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.backgroundSecondary, borderRadius: 8, marginBottom: 12 }}
-              onPress={() => router.push('/settings/subscription')}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Ionicons name="card-outline" size={20} color={colors.text} style={{ marginRight: 12 }} />
-                <Text size="sm" weight="bold" style={{ color: colors.text }}>
-                  subscription
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
-            </TouchableOpacity>
-            
             {/* Account Settings */}
             <TouchableOpacity
               style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 16, paddingHorizontal: 16, backgroundColor: colors.backgroundSecondary, borderRadius: 8, marginBottom: 12 }}

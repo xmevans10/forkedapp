@@ -22,14 +22,15 @@ export default () => ({
   },
   ios: {
     supportsTablet: true,
-    bundleIdentifier: 'com.forked.app',
+    bundleIdentifier: 'com.forkedapp.app',
     usesAppleSignIn: true,
+    buildNumber: readEnv('EXPO_PUBLIC_IOS_BUILD_NUMBER', '1'),
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       CFBundleURLTypes: [
         {
           CFBundleURLName: 'App URL',
-          CFBundleURLSchemes: ['forked', 'com.forked.app'],
+          CFBundleURLSchemes: ['forked', 'com.forkedapp.app', 'exp+forked'],
         },
       ],
     },
@@ -43,7 +44,7 @@ export default () => ({
       foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#F9F8F6',
     },
-    package: 'com.forked.app',
+    package: 'com.forkedapp.app',
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
     intentFilters: [
@@ -54,7 +55,10 @@ export default () => ({
             scheme: 'forked',
           },
           {
-            scheme: 'com.forked.app',
+            scheme: 'com.forkedapp.app',
+          },
+          {
+            scheme: 'exp+forked',
           },
         ],
         category: ['BROWSABLE', 'DEFAULT'],
@@ -97,16 +101,12 @@ export default () => ({
     SUPABASE_URL: readEnv('EXPO_PUBLIC_SUPABASE_URL'),
     SUPABASE_ANON_KEY: readEnv('EXPO_PUBLIC_SUPABASE_ANON_KEY'),
     // OAuth Configuration
-    APPLE_SERVICES_ID: readEnv('EXPO_PUBLIC_APPLE_SERVICES_ID', 'com.forked.app.auth'),
+    APPLE_SERVICES_ID: readEnv('EXPO_PUBLIC_APPLE_SERVICES_ID', 'com.forkedapp.app.auth'),
     // Sentry Configuration
     SENTRY_DSN: readEnv('EXPO_PUBLIC_SENTRY_DSN', ''),
     // EAS Configuration
     eas: {
       projectId: 'aac3cb07-2def-4d70-b8b7-37ca140c8efb',
-    },
-    // Superwall Configuration
-    superwall: {
-      publicApiKey: readEnv('EXPO_PUBLIC_SUPERWALL_API_KEY', ''),
     },
   },
 });

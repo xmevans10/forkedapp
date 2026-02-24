@@ -20,11 +20,11 @@ import { renderHook, waitFor, act } from '@testing-library/react-native';
 import { useCookingHistory, type UseCookingHistoryReturn } from '../useCookingHistory';
 
 // Mock stores
+jest.mock('@stores', () => ({
+  useRecipeStore: jest.fn(),
+}));
 jest.mock('@stores/authStore', () => ({
   useAuthStore: jest.fn(),
-}));
-jest.mock('@stores/recipeStore', () => ({
-  useRecipeStore: jest.fn(),
 }));
 
 // Mock services
@@ -36,6 +36,10 @@ jest.mock('@services/recipes/crud', () => ({
   getRecipeById: jest.fn(),
 }));
 
+jest.mock('@services/reviewService', () => ({
+  getUserRecipeReviews: jest.fn(),
+}));
+
 jest.mock('@stores/selectors/cookingModeSelectors', () => ({
   cookingHistorySelectors: {
     getGroupedHistoryByDay: jest.fn(),
@@ -43,9 +47,10 @@ jest.mock('@stores/selectors/cookingModeSelectors', () => ({
 }));
 
 const { useAuthStore } = require('@stores/authStore');
-const { useRecipeStore } = require('@stores/recipeStore');
+const { useRecipeStore } = require('@stores');
 const { fetchRemoteCompletionHistory } = require('@services/cookingHistory');
 const { getRecipeById } = require('@services/recipes/crud');
+const { getUserRecipeReviews } = require('@services/reviewService');
 const { cookingHistorySelectors } = require('@stores/selectors/cookingModeSelectors');
 
 const waitForRemoteIdle = async (result: { current: UseCookingHistoryReturn }) => {
@@ -79,6 +84,7 @@ describe('useCookingHistory Hook', () => {
       {
         historyId: '1',
         recipeId: 'recipe-1',
+        recipeDbId: '11111111-1111-1111-1111-111111111111',
         completedAt: 1763436896764,
         durationMs: 1000,
         source: 'local',
@@ -101,6 +107,7 @@ describe('useCookingHistory Hook', () => {
     (cookingHistorySelectors.getGroupedHistoryByDay as jest.Mock).mockReturnValue(new Map());
     (fetchRemoteCompletionHistory as jest.Mock).mockResolvedValue([]);
     (getRecipeById as jest.Mock).mockResolvedValue({ title: 'Test Recipe' });
+    (getUserRecipeReviews as jest.Mock).mockResolvedValue({ data: new Map(), error: null });
   });
 
   describe('Initial State', () => {
@@ -123,7 +130,7 @@ describe('useCookingHistory Hook', () => {
       await waitForRemoteIdle(result);
       expect(fetchRemoteCompletionHistory).toHaveBeenCalled();
 
-      expect(result.current.groupedHistory).toBe(mockGroupedHistory);
+      expect(result.current.groupedHistory).toEqual(mockGroupedHistory);
     });
   });
 
@@ -146,7 +153,7 @@ describe('useCookingHistory Hook', () => {
         expect(fetchRemoteCompletionHistory).toHaveBeenCalledWith(mockUser.id, 100, 0);
       });
 
-      expect(mockMergeRemoteCompletionHistory).toHaveBeenCalledWith([mockRemoteItem]);
+      expect(mockMergeRemoteCompletionHistory).toHaveBeenCalledWith([mockRemoteItem], true);
     });
 
     it('loadMoreRemoteHistory fetches additional pages when available', async () => {
@@ -223,7 +230,7 @@ describe('useCookingHistory Hook', () => {
 
       await waitForRemoteIdle(result);
       await waitFor(() => {
-        expect(getRecipeById).toHaveBeenCalledWith('recipe-1');
+        expect(getRecipeById).toHaveBeenCalledWith('11111111-1111-1111-1111-111111111111');
       });
     });
 
@@ -237,6 +244,7 @@ describe('useCookingHistory Hook', () => {
           id: 'recipe-1',
           title: 'Test Recipe',
           isLoading: false,
+          review: null,
         });
       });
     });

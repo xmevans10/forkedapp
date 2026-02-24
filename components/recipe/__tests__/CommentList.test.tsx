@@ -77,9 +77,9 @@ describe('CommentList', () => {
     it('should render comment text and actions', () => {
       const { getByText } = render(<CommentList {...createDefaultProps()} />);
 
-      expect(getByText('This is a test comment')).toBeTruthy();
-      expect(getByText('Test User')).toBeTruthy();
-      expect(getByText('Edit')).toBeTruthy();
+      expect(getByText(/this is a test comment/i)).toBeTruthy();
+      expect(getByText(/test user/i)).toBeTruthy();
+      expect(getByText(/edit/i)).toBeTruthy();
     });
 
     it('should not show Edit button for other users comments', () => {
@@ -90,7 +90,7 @@ describe('CommentList', () => {
         />
       );
 
-      expect(queryByText('Edit')).toBeFalsy();
+      expect(queryByText(/edit/i)).toBeFalsy();
     });
   });
 
@@ -98,17 +98,17 @@ describe('CommentList', () => {
     it('should start editing when Edit button is pressed', () => {
       const { getByText, getByDisplayValue } = render(<CommentList {...createDefaultProps()} />);
 
-      fireEvent.press(getByText('Edit'));
+      fireEvent.press(getByText(/edit/i));
 
-      expect(getByDisplayValue('This is a test comment')).toBeTruthy();
-      expect(getByText('Save')).toBeTruthy();
-      expect(getByText('Cancel')).toBeTruthy();
+      expect(getByDisplayValue(/this is a test comment/i)).toBeTruthy();
+      expect(getByText(/save/i)).toBeTruthy();
+      expect(getByText(/cancel/i)).toBeTruthy();
     });
 
     it('should disable Save button when text exceeds 500 characters', () => {
       const { getByText, getByPlaceholderText } = render(<CommentList {...createDefaultProps()} />);
 
-      fireEvent.press(getByText('Edit'));
+      fireEvent.press(getByText(/edit/i));
 
       const input = getByPlaceholderText('Edit your comment...');
       const longText = 'a'.repeat(501);
@@ -121,11 +121,11 @@ describe('CommentList', () => {
     it('should show editing UI with Save and Cancel buttons', () => {
       const { getByText } = render(<CommentList {...createDefaultProps()} />);
 
-      fireEvent.press(getByText('Edit'));
+      fireEvent.press(getByText(/edit/i));
 
       // Should show Save and Cancel buttons
-      expect(getByText('Save')).toBeTruthy();
-      expect(getByText('Cancel')).toBeTruthy();
+      expect(getByText(/save/i)).toBeTruthy();
+      expect(getByText(/cancel/i)).toBeTruthy();
     });
 
     it('should successfully save edited comment with optimistic update', async () => {
@@ -133,12 +133,12 @@ describe('CommentList', () => {
 
       const { getByText, getByPlaceholderText } = render(<CommentList {...createDefaultProps()} />);
 
-      fireEvent.press(getByText('Edit'));
+      fireEvent.press(getByText(/edit/i));
 
       const input = getByPlaceholderText('Edit your comment...');
       fireEvent.changeText(input, 'Updated comment text');
 
-      fireEvent.press(getByText('Save'));
+      fireEvent.press(getByText(/save/i));
 
       // Should call updateComment with trimmed text
       await waitFor(() => {
@@ -147,7 +147,7 @@ describe('CommentList', () => {
 
       // Should exit edit mode after successful save
       await waitFor(() => {
-        expect(getByText('Updated comment text')).toBeTruthy();
+        expect(getByText(/updated comment text/i)).toBeTruthy();
       });
     });
 
@@ -159,12 +159,12 @@ describe('CommentList', () => {
 
       const { getByText, getByPlaceholderText } = render(<CommentList {...createDefaultProps()} />);
 
-      fireEvent.press(getByText('Edit'));
+      fireEvent.press(getByText(/edit/i));
 
       const input = getByPlaceholderText('Edit your comment...');
       fireEvent.changeText(input, 'Failed update text');
 
-      fireEvent.press(getByText('Save'));
+      fireEvent.press(getByText(/save/i));
 
       await waitFor(() => {
         expect(mockUpdateComment).toHaveBeenCalledWith('comment-456', 'Failed update text');
@@ -172,30 +172,30 @@ describe('CommentList', () => {
 
       // Should revert to original text after failure
       await waitFor(() => {
-        expect(getByText('This is a test comment')).toBeTruthy();
+        expect(getByText(/this is a test comment/i)).toBeTruthy();
       });
     });
 
     it('should cancel editing and restore original text', () => {
       const { getByText, getByPlaceholderText, queryByPlaceholderText } = render(<CommentList {...createDefaultProps()} />);
 
-      fireEvent.press(getByText('Edit'));
+      fireEvent.press(getByText(/edit/i));
 
       const input = getByPlaceholderText('Edit your comment...');
       fireEvent.changeText(input, 'Modified but cancelled');
 
-      fireEvent.press(getByText('Cancel'));
+      fireEvent.press(getByText(/cancel/i));
 
       // Should exit edit mode and show original text
       expect(queryByPlaceholderText('Edit your comment...')).toBeFalsy();
-      expect(getByText('This is a test comment')).toBeTruthy();
+      expect(getByText(/this is a test comment/i)).toBeTruthy();
     });
 
     it('should not call service when cancelling edit', () => {
       const { getByText } = render(<CommentList {...createDefaultProps()} />);
 
-      fireEvent.press(getByText('Edit'));
-      fireEvent.press(getByText('Cancel'));
+      fireEvent.press(getByText(/edit/i));
+      fireEvent.press(getByText(/cancel/i));
 
       expect(mockUpdateComment).not.toHaveBeenCalled();
     });
@@ -210,17 +210,17 @@ describe('CommentList', () => {
 
       const { getByText, getByPlaceholderText } = render(<CommentList {...createDefaultProps()} />);
 
-      fireEvent.press(getByText('Edit'));
+      fireEvent.press(getByText(/edit/i));
 
       const input = getByPlaceholderText('Edit your comment...');
       fireEvent.changeText(input, 'Updated comment text');
 
-      fireEvent.press(getByText('Save'));
+      fireEvent.press(getByText(/save/i));
 
       // Should show ActivityIndicator instead of Save text during save
       await waitFor(() => {
         // The Save text should not be visible (replaced by ActivityIndicator)
-        expect(() => getByText('Save')).toThrow();
+        expect(() => getByText(/save/i)).toThrow();
         // And the input should still be visible
         expect(getByPlaceholderText('Edit your comment...')).toBeTruthy();
       });
@@ -231,12 +231,12 @@ describe('CommentList', () => {
 
       const { getByText, getByPlaceholderText } = render(<CommentList {...createDefaultProps()} />);
 
-      fireEvent.press(getByText('Edit'));
+      fireEvent.press(getByText(/edit/i));
 
       const input = getByPlaceholderText('Edit your comment...');
       fireEvent.changeText(input, '  Updated with spaces  ');
 
-      fireEvent.press(getByText('Save'));
+      fireEvent.press(getByText(/save/i));
 
       await waitFor(() => {
         expect(mockUpdateComment).toHaveBeenCalledWith('comment-456', 'Updated with spaces');

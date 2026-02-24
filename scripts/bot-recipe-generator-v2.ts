@@ -74,12 +74,12 @@ console.log('✅ Successfully loaded environment variables');
 
 async function generateBotRecipe() {
   console.log('\n🤖 Calling Supabase Edge Function to generate bot recipe...');
-  
+
   // Call the deployed Supabase Edge Function
   const edgeFunctionUrl = `${supabaseUrl}/functions/v1/bot-recipe-poster`;
-  
+
   console.log(`📡 Calling Edge Function: ${edgeFunctionUrl}`);
-  
+
   try {
     const response = await fetch(edgeFunctionUrl, {
       method: 'POST',
@@ -87,6 +87,7 @@ async function generateBotRecipe() {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${supabaseAnonKey}`,
       },
+      body: JSON.stringify({ bot_id: 'facbfa0d-60b0-43c2-8fb2-28d8192f5670' }),
     });
 
     if (!response.ok) {
@@ -95,7 +96,7 @@ async function generateBotRecipe() {
     }
 
     const result = await response.json();
-    
+
     if (result.success) {
       console.log(`✅ Bot recipe created successfully: ${result.recipe_id}`);
       console.log(`📝 Title: ${result.title}`);
@@ -104,7 +105,7 @@ async function generateBotRecipe() {
     } else {
       throw new Error(`Edge Function returned error: ${result.error || 'Unknown error'}`);
     }
-    
+
   } catch (error) {
     console.error('❌ Edge Function call failed:', error);
     throw error;
