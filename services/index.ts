@@ -4,7 +4,6 @@ export * from './gemini';
 export * from './flux';
 export * from './recipeGeneration';
 export * from './quotaState';
-// export * from './infographicPromptBuilder'; // DEPRECATED - quarantined
 export {
   getRecipeById,
   createRecipe,
