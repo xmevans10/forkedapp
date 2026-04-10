@@ -50,3 +50,11 @@ export {
 
 
 
+
+// TODO: These functions still live only in services/recipes.ts (the old monolith).
+// Complete the migration by moving them into the appropriate modular files:
+//   - bulkUnsaveRecipes → social.ts
+//   - getSavedRecipes → social.ts
+//   - getLatestRecipes → feed.ts
+//   - getTrendingRecipesByGrowth → feed.ts
+// Then remove services/recipes.ts entirely.

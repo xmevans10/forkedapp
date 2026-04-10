@@ -1,6 +1,5 @@
 export { CookbookHeader } from './CookbookHeader';
 export { CookbookTabs } from './CookbookTabs';
-export { DraftsSection } from './DraftsSection';
 export { DraftsSectionEnhanced } from './DraftsSectionEnhanced';
 export { SavedSection } from './SavedSection';
 export { DraftFiltersBar } from './DraftFiltersBar';
