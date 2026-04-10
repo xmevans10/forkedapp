@@ -1,9 +1,6 @@
 name: Carlos Mendez Bot Recipe Generator
 
 on:
-  # Run once per day at 9:00 UTC
-  schedule:
-    - cron: '0 9 * * *'
 
   # Allow manual triggering for testing
   workflow_dispatch:
